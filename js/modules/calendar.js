@@ -136,8 +136,10 @@ var SYS_CATS_41 = {
     installment: { label: 'قسط',     color: '#dc2626', icon: '💳' },
     source:      { label: 'دریافتنی', color: '#10b981', icon: '📥' },
     external:    { label: 'خارجی',   color: '#64748b', icon: '🌐' },
-    /* ✅ v2.7.2 — چهار دستهٔ داخلی رویدادهای پیش‌فرض (قابل فیلتر از لجند) */
+    /* ✅ v2.7.2 — چهار دستهٔ داخلی رویدادهای پیش‌فرض (قابل فیلتر از لجند)
+       ✅ v2.7.4 — دستهٔ پنجم: مناسبت‌های قمری (روز مادر و ...) */
     holiday:     { label: 'تعطیلات رسمی ایران',  color: '#ef4444', icon: '🔴' },
+    lunar:       { label: 'مناسبت‌های قمری',      color: '#7c3aed', icon: '🌙' },
     iran:        { label: 'رویدادهای تقویم ایران', color: '#0d9488', icon: '🇮🇷' },
     world:       { label: 'رویدادهای جهانی',     color: '#8b5cf6', icon: '🌐' },
     ancient:     { label: 'ایران باستان',        color: '#d97706', icon: '🏺' }
@@ -1480,6 +1482,7 @@ function calRender() {
          +  '<div class="cws-body" id="cws-body">'
          +  '<div class="cws-note">تیک هر تقویم را بردارید تا در ویجت «تقویم هفتگی» صفحهٔ اول و ویجت اندروید نمایش داده <b>نشود</b>. تغییرات همان لحظه ذخیره می‌شود.</div>'
          +  '<label><input type="checkbox" data-calw="holiday" ' + (wset.holiday ? 'checked' : '') + '> 🔴 تعطیلات رسمی ایران</label>'
+         +  '<label><input type="checkbox" data-calw="lunar" ' + (wset.lunar ? 'checked' : '') + '> 🌙 مناسبت‌های قمری (روز مادر و ...)</label>'
          +  '<label><input type="checkbox" data-calw="iran" ' + (wset.iran ? 'checked' : '') + '> 🇮🇷 رویدادهای تقویم ایران</label>'
          +  '<label><input type="checkbox" data-calw="world" ' + (wset.world ? 'checked' : '') + '> 🌐 رویدادهای جهانی</label>'
          +  '<label><input type="checkbox" data-calw="ancient" ' + (wset.ancient ? 'checked' : '') + '> 🏺 ایران باستان</label>'

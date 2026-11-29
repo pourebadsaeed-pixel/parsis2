@@ -16,6 +16,9 @@
 'use strict';
 
 var ADMIN_USERNAME = 'سرپرست';
+/* ✅ v2.7.4 — این رشته دیگر «رمز» نیست؛ فقط برای تشخیص حساب‌های قدیمی
+   که هنوز رمز پیش‌فرض دارند و باید به‌صورت اجباری تغییرش دهند استفاده می‌شود.
+   هیچ کاربر جدیدی با این رشته ساخته نمی‌شود. */
 var ADMIN_DEFAULT_PASSWORD = 'گویندگان';
 var ADMIN_MAIN_ID = 'u_admin';
 
@@ -23,23 +26,49 @@ var ADMIN_MAIN_ID = 'u_admin';
    بخش ۱ — Defaults + Migration
    ============================================================ */
 function getDefaultUsers() {
-    /* ✅ v2.0.1 — رمز پیش‌فرض هش می‌شود؛ در صورت نبود ماژول به متن ساده fallback */
+    /* ✅ v2.7.4 — اصلاح امنیتی مهم:
+       قبلاً سرپرست با رمز پیش‌فرض معروف «گویندگان» ساخته می‌شد و هر کسی که
+       اپ را نصب می‌کرد (یا لینک رله را داشت) با همان رمز به دیتای کامل
+       دسترسی داشت. حالا حساب سرپرست با یک رمز تصادفیِ نامعلوم ساخته
+       می‌شود (فقط هشش ذخیره می‌شود) و کاربر باید بار اول، رمز سرپرست را
+       خودش از پنجرهٔ «تنظیم رمز سرپرست» تعیین کند.
+       حساب‌های قدیمی هم بعد از ورود با رمز پیش‌فرض، اجباراً به تغییر رمز
+       هدایت می‌شوند (تغییر اجباری رمز). */
     var admin = {
         id: ADMIN_MAIN_ID,
         username: ADMIN_USERNAME,
         personId: '',
         isAdmin: true,
-        active: true
+        active: true,
+        passSet: false   /* رمز هنوز توسط کاربر تنظیم نشده */
     };
     if (typeof parsisMakePasswordRecord === 'function') {
-        var rec = parsisMakePasswordRecord(ADMIN_DEFAULT_PASSWORD);
+        /* رمز تصادفی نامعلوم — فقط هش ذخیره می‌شود و به هیچ‌کس نشان داده نمی‌شود */
+        var secret = 'rnd-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-parsis';
+        var rec = parsisMakePasswordRecord(secret);
         admin.passHash = rec.passHash;
         admin.salt = rec.salt;
     } else {
-        admin.password = ADMIN_DEFAULT_PASSWORD;
+        admin.password = 'rnd-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-parsis';
     }
     return [admin];
 }
+
+/* ✅ v2.7.4 — آیا این کاربر هنوز رمز خودش را تنظیم نکرده؟
+   (حساب تازه‌ساخته با رمز تصادفی نامعلوم، یا حساب قدیمی که هنوز
+   رمز پیش‌فرض «گویندگان» رویش فعال است) */
+function userPassNeedsSetup(u) {
+    if (!u) return false;
+    if (u.passSet === true) return false;
+    try {
+        if (typeof parsisVerifyPassword === 'function'
+            && parsisVerifyPassword(u, ADMIN_DEFAULT_PASSWORD)) return true;
+    } catch (e) {}
+    if (u.passSet === false) return true;
+    if (!u.passHash && !u.password) return true;
+    return false;
+}
+window.userPassNeedsSetup = userPassNeedsSetup;
 
 function runUserMigrations() {
     try {
@@ -539,15 +568,18 @@ function bindUsersForm() {
                 u.groupId = groupId;
                 u.isAdmin = isAdmin;
                 u.active = active;
-                /* ✅ v2.0.1 — ذخیره امن رمز جدید (هش + salt، حذف متن ساده) */
+                /* ✅ v2.0.1 — ذخیره امن رمز جدید (هش + salt، حذف متن ساده)
+                   ✅ v2.7.4 — پرچم passSet هم ثبت می‌شود */
                 if (password) {
                     if (typeof parsisMakePasswordRecord === 'function') {
                         var recE = parsisMakePasswordRecord(password);
                         u.passHash = recE.passHash;
                         u.salt = recE.salt;
+                        u.passSet = true;
                         try { delete u.password; } catch (e) { u.password = undefined; }
                     } else {
                         u.password = password;
+                        u.passSet = true;
                     }
                 }
 
@@ -577,6 +609,7 @@ function bindUsersForm() {
                 };
                 if (recN) { newUser.passHash = recN.passHash; newUser.salt = recN.salt; }
                 else { newUser.password = password; }
+                newUser.passSet = true;
                 list.push(newUser);
                 /* ✅ v2.4.0 — ثبت در تاریخچه تغییر وضعیت */
                 if (typeof Hist !== 'undefined' && Hist.log) Hist.log('users', newUser.id, 'ایجاد', null, newUser);

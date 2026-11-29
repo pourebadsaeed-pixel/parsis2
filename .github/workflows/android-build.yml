@@ -1444,6 +1444,7 @@ jobs:
           import android.content.Context;
           import android.content.Intent;
           import android.net.Uri;
+          import android.util.TypedValue;
           import android.view.View;
           import android.widget.RemoteViews;
 
@@ -1461,15 +1462,43 @@ jobs:
            * داده از فایل calendar-widget.json خوانده می‌شود که لایهٔ وب با
            * ParsisPlugin.pushCalendarWidgetData به‌روزرسانی می‌کند.
            *
+           * ✅ v2.7.4 — بازطراحی زیبایی هم‌تراز ویجت داخل برنامه + تنظیمات
+           * جداگانه برای هر نمونه ویجت (درخواست کاربر: «ویجت‌ها به صورت جدا از
+           * هم تنظیمات زیبا سازی داشته باشن»):
+           *   • تم تیره/روشن، رنگ تأکیدی، اندازه فونت، نمایش تاریخ میلادی،
+           *     پس‌زمینهٔ سفارشی — ذخیره در SharedPreferences با کلید cfg_<id>
+           *   • دکمهٔ ⚙ روی سربرگ ویجت برای باز کردن تنظیمات همان نمونه
+           *
            * ساختار ویجت:
            *   • ساعتِ زندهٔ سیستمی (TextClock) — وسطِ بالای ویجت
            *   • تاریخ شمسی + میلادی
-           *   • نوار ۷ روزِ هفته (تعطیل‌ها قرمز: جمعه + تعطیلات رسمی)
+           *   • نوار ۷ روزِ هفته (امروز: گرادیان سبز، تعطیل‌ها: قرمز)
            *   • فهرست رویدادهای هفته با ListView — قابل اسکرول (درخواست کاربر)
            */
           public class CalendarWidgetProvider extends AppWidgetProvider {
 
               public static final String DATA_FILE = "calendar-widget.json";
+
+              /* رنگ‌های پیش‌فرض متن — تم تیره */
+              private static final int DARK_NAME = 0xFFB8C4DC;
+              private static final int DARK_NUM = 0xFFF1F5F9;
+              private static final int DARK_GD = 0xFF8FA0BC;
+              private static final int DARK_CLOCK = 0xFFFFFFFF;
+              private static final int DARK_JDATE = 0xFFDBEAFE;
+              private static final int DARK_GDATE = 0xFF93A6C4;
+              private static final int DARK_ROW_TITLE = 0xFFF1F5F9;
+              private static final int DARK_EMPTY = 0xFF8FA0BC;
+              /* رنگ‌های تم روشن */
+              private static final int LIGHT_NAME = 0xFF64748B;
+              private static final int LIGHT_NUM = 0xFF0F172A;
+              private static final int LIGHT_GD = 0xFF94A3B8;
+              private static final int LIGHT_CLOCK = 0xFF0F172A;
+              private static final int LIGHT_JDATE = 0xFF1E3A8A;
+              private static final int LIGHT_GDATE = 0xFF64748B;
+              private static final int LIGHT_ROW_TITLE = 0xFF1E293B;
+              private static final int LIGHT_EMPTY = 0xFF64748B;
+              /* رنگ تأکیدی پیش‌فرض = سبز زمردی (مثل ویجت داخل برنامه) */
+              private static final int DEFAULT_ACCENT = 0xFF10B981;
 
               private static final int[] DAY_CELL_IDS = {
                   R.id.cw_c0, R.id.cw_c1, R.id.cw_c2, R.id.cw_c3, R.id.cw_c4, R.id.cw_c5, R.id.cw_c6
@@ -1498,6 +1527,17 @@ jobs:
                   } finally {
                       if (fis != null) try { fis.close(); } catch (Exception e2) {}
                   }
+              }
+
+              /* ✅ v2.7.4 — تنظیمات هر نمونه ویجت (تقویم) — همان مخزن cfg_<id> سایر ویجت‌ها */
+              public static JSONObject readCalCfg(Context ctx, int appWidgetId) {
+                  JSONObject cfg = ParsisWidgetProvider.readCfg(ctx, appWidgetId);
+                  /* پیش‌فرض‌های ویجت تقویم اگر کلیدها نبودند */
+                  if (!cfg.has("calTheme")) try { cfg.put("calTheme", "dark"); } catch (Exception e) {}
+                  if (!cfg.has("calAccent")) try { cfg.put("calAccent", 0); } catch (Exception e) {}
+                  if (!cfg.has("calShowGreg")) try { cfg.put("calShowGreg", true); } catch (Exception e) {}
+                  if (!cfg.has("scale")) try { cfg.put("scale", 1.0); } catch (Exception e) {}
+                  return cfg;
               }
 
               @Override
@@ -1529,15 +1569,55 @@ jobs:
                           PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               }
 
+              /* ✅ v2.7.4 — باز کردن تنظیمات همین نمونه ویجت با ⚙ */
+              private PendingIntent openConfig(Context ctx, int appWidgetId) {
+                  Intent it = new Intent(ctx, WidgetConfigActivity.class);
+                  it.setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                  it.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+                  it.putExtra("providerClass", CalendarWidgetProvider.class.getName());
+                  it.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  return PendingIntent.getActivity(ctx, 7788 + appWidgetId, it,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+              }
+
               private RemoteViews buildViews(Context ctx, JSONObject data, int appWidgetId) {
+                  JSONObject cfg = readCalCfg(ctx, appWidgetId);
+                  boolean light = "light".equals(cfg.optString("calTheme", "dark"));
+                  double scale = 1.0;
+                  try { scale = cfg.optDouble("scale", 1.0); } catch (Exception e) {}
+                  if (scale <= 0) scale = 1.0;
+                  boolean showGreg = cfg.optBoolean("calShowGreg", true);
+                  int accent = (int) cfg.optLong("calAccent", 0);
+                  if (accent == 0) accent = DEFAULT_ACCENT;
+                  int bgColor = (int) cfg.optLong("bgColor", 0);
+
                   RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_cal);
                   rv.setOnClickPendingIntent(R.id.cw_root, openApp(ctx));
+                  rv.setOnClickPendingIntent(R.id.cw_gear, openConfig(ctx, appWidgetId));
 
-                  /* تاریخ شمسی + میلادی */
+                  /* ✅ تم — پس‌زمینه و سربرگ */
+                  rv.setInt(R.id.cw_root, "setBackgroundResource", light ? R.drawable.widget_bg_light : R.drawable.widget_bg);
+                  /* پس‌زمینهٔ سفارشی اگر کاربر رنگی انتخاب کرده باشد (روی تم اعمال می‌شود) */
+                  if (bgColor != 0) rv.setInt(R.id.cw_root, "setBackgroundColor", bgColor);
+
+                  int clockCol = light ? LIGHT_CLOCK : DARK_CLOCK;
+                  int jCol = light ? LIGHT_JDATE : DARK_JDATE;
+                  int gCol = light ? LIGHT_GDATE : DARK_GDATE;
+                  int nameCol = light ? LIGHT_NAME : DARK_NAME;
+                  int numCol = light ? LIGHT_NUM : DARK_NUM;
+                  int gdCol = light ? LIGHT_GD : DARK_GD;
+
+                  /* تاریخ شمسی + میلادی + ساعت */
                   rv.setTextViewText(R.id.cw_jdate, data.optString("jDate", "📅 تقویم هفتگی پارسیس"));
                   rv.setTextViewText(R.id.cw_gdate, data.optString("gDate", ""));
+                  rv.setTextColor(R.id.cw_clock, clockCol);
+                  rv.setTextColor(R.id.cw_jdate, jCol);
+                  rv.setTextColor(R.id.cw_gdate, gCol);
+                  rv.setTextViewTextSize(R.id.cw_clock, TypedValue.COMPLEX_UNIT_SP, (float) (24 * scale));
+                  rv.setTextViewTextSize(R.id.cw_jdate, TypedValue.COMPLEX_UNIT_SP, (float) (12 * scale));
+                  rv.setTextViewTextSize(R.id.cw_gdate, TypedValue.COMPLEX_UNIT_SP, (float) (9 * scale));
 
-                  /* نوار ۷ روز هفته — تعطیل‌ها قرمز، امروز سبز */
+                  /* نوار ۷ روز هفته */
                   JSONArray days = data.optJSONArray("days");
                   int dayCount = (days == null) ? 0 : Math.min(days.length(), 7);
                   for (int i = 0; i < 7; i++) {
@@ -1550,22 +1630,40 @@ jobs:
                           rv.setTextViewText(DAY_NAME_IDS[i], d.optString("n", ""));
                           rv.setTextViewText(DAY_NUM_IDS[i], d.optString("jd", ""));
                           rv.setTextViewText(DAY_GD_IDS[i], d.optString("gd", ""));
+                          rv.setViewVisibility(DAY_GD_IDS[i], showGreg ? View.VISIBLE : View.GONE);
+
+                          /* پس‌زمینهٔ خانهٔ روز */
                           if (today) {
-                              rv.setTextColor(DAY_NAME_IDS[i], 0xFF6EE7B7);
-                              rv.setTextColor(DAY_NUM_IDS[i], 0xFFFFFFFF);
-                              rv.setTextColor(DAY_GD_IDS[i], 0xFFA7F3D0);
-                              rv.setInt(DAY_CELL_IDS[i], "setBackgroundColor", 0x3310B981);
+                              /* رنگ تأکیدی پیش‌فرض = گرادیان سبز؛ رنگ سفارشی = رنگ تخت */
+                              if (accent == DEFAULT_ACCENT) {
+                                  rv.setInt(DAY_CELL_IDS[i], "setBackgroundResource", R.drawable.wdg_cell_today);
+                              } else {
+                                  rv.setInt(DAY_CELL_IDS[i], "setBackgroundColor", (accent & 0x00FFFFFF) | 0xE6000000);
+                              }
                           } else if (hol) {
-                              rv.setTextColor(DAY_NAME_IDS[i], 0xFFFECACA);
-                              rv.setTextColor(DAY_NUM_IDS[i], 0xFFFCA5A5);
-                              rv.setTextColor(DAY_GD_IDS[i], 0xFFFECACA);
-                              rv.setInt(DAY_CELL_IDS[i], "setBackgroundColor", 0x33DC2626);
+                              rv.setInt(DAY_CELL_IDS[i], "setBackgroundResource", R.drawable.wdg_cell_holiday);
                           } else {
-                              rv.setTextColor(DAY_NAME_IDS[i], 0xFFCBD5E1);
-                              rv.setTextColor(DAY_NUM_IDS[i], 0xFFF1F5F9);
-                              rv.setTextColor(DAY_GD_IDS[i], 0x99FFFFFF);
-                              rv.setInt(DAY_CELL_IDS[i], "setBackgroundColor", 0x14FFFFFF);
+                              rv.setInt(DAY_CELL_IDS[i], "setBackgroundResource", light ? R.drawable.wdg_cell_light : R.drawable.wdg_cell);
                           }
+
+                          /* دایرهٔ عدد روز */
+                          if (today) {
+                              rv.setInt(DAY_NUM_IDS[i], "setBackgroundResource", R.drawable.wdg_circle_today);
+                              rv.setTextColor(DAY_NUM_IDS[i], 0xFFFFFFFF);
+                          } else if (hol) {
+                              rv.setInt(DAY_NUM_IDS[i], "setBackgroundResource", light ? R.drawable.wdg_circle_holiday_light : R.drawable.wdg_circle_holiday);
+                              rv.setTextColor(DAY_NUM_IDS[i], 0xFFFFFFFF);
+                          } else {
+                              rv.setInt(DAY_NUM_IDS[i], "setBackgroundResource", light ? R.drawable.wdg_circle_light : R.drawable.wdg_circle);
+                              rv.setTextColor(DAY_NUM_IDS[i], numCol);
+                          }
+
+                          rv.setTextColor(DAY_NAME_IDS[i], today ? 0xFF6EE7B7 : (hol ? (light ? 0xFFB91C1C : 0xFFFECACA) : nameCol));
+                          rv.setTextColor(DAY_GD_IDS[i], today ? 0xFFD1FAE5 : gdCol);
+
+                          rv.setTextViewTextSize(DAY_NAME_IDS[i], TypedValue.COMPLEX_UNIT_SP, (float) (9 * scale));
+                          rv.setTextViewTextSize(DAY_NUM_IDS[i], TypedValue.COMPLEX_UNIT_SP, (float) (14 * scale));
+                          rv.setTextViewTextSize(DAY_GD_IDS[i], TypedValue.COMPLEX_UNIT_SP, (float) (8 * scale));
                       } else {
                           rv.setViewVisibility(DAY_CELL_IDS[i], View.GONE);
                       }
@@ -1577,6 +1675,7 @@ jobs:
                   svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
                   rv.setRemoteAdapter(R.id.cw_events, svc);
                   rv.setEmptyView(R.id.cw_events, R.id.cw_empty);
+                  rv.setTextColor(R.id.cw_empty, light ? LIGHT_EMPTY : DARK_EMPTY);
                   Intent open = new Intent(ctx, MainActivity.class);
                   open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                   rv.setPendingIntentTemplate(R.id.cw_events, PendingIntent.getActivity(ctx, appWidgetId, open,
@@ -1592,6 +1691,7 @@ jobs:
 
           import android.content.Context;
           import android.content.Intent;
+          import android.util.TypedValue;
           import android.widget.RemoteViews;
           import android.widget.RemoteViewsService;
 
@@ -1600,18 +1700,32 @@ jobs:
 
           import ir.parsis.app.R;
 
-          /** ✅ v2.7.3 — فهرست رویدادهای هفته در ویجت تقویم (قابل اسکرول) */
+          /**
+           * ✅ v2.7.3 — فهرست رویدادهای هفته در ویجت تقویم (قابل اسکرول)
+           * ✅ v2.7.4 — تنظیمات هر نمونه ویجت (تم روشن/تیره + رنگ تأکیدی +
+           * اندازه فونت) روی ردیف‌ها هم اعمال می‌شود.
+           */
           public class CalendarWidgetViewsService extends RemoteViewsService {
               @Override
               public RemoteViewsFactory onGetViewFactory(Intent intent) {
-                  return new CalViewsFactory(getApplicationContext());
+                  return new CalViewsFactory(getApplicationContext(), intent);
               }
 
               private static class CalViewsFactory implements RemoteViewsFactory {
                   private final Context ctx;
+                  private final int appWidgetId;
                   private JSONArray events = new JSONArray();
 
-                  CalViewsFactory(Context ctx) { this.ctx = ctx; }
+                  /* تنظیمات همان نمونه ویجت — در onDataSetChanged خوانده می‌شود */
+                  private boolean light = false;
+                  private double scale = 1.0;
+                  private int accent = 0;
+
+                  CalViewsFactory(Context ctx, Intent intent) {
+                      this.ctx = ctx;
+                      this.appWidgetId = (intent != null)
+                              ? intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, -1) : -1;
+                  }
 
                   @Override public void onCreate() { onDataSetChanged(); }
 
@@ -1619,6 +1733,14 @@ jobs:
                       JSONObject data = CalendarWidgetProvider.readData(ctx);
                       JSONArray ev = data.optJSONArray("events");
                       events = (ev == null) ? new JSONArray() : ev;
+
+                      JSONObject cfg = (appWidgetId >= 0)
+                              ? CalendarWidgetProvider.readCalCfg(ctx, appWidgetId) : new JSONObject();
+                      light = "light".equals(cfg.optString("calTheme", "dark"));
+                      try { scale = cfg.optDouble("scale", 1.0); } catch (Exception e) { scale = 1.0; }
+                      if (scale <= 0) scale = 1.0;
+                      accent = (int) cfg.optLong("calAccent", 0);
+                      if (accent == 0) accent = 0xFF10B981; /* سبز زمردی پیش‌فرض */
                   }
 
                   @Override public void onDestroy() { }
@@ -1631,12 +1753,25 @@ jobs:
                       if (e == null) return null;
                       boolean hol = e.optBoolean("hol", false);
                       RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_cal_row);
+
+                      /* پس‌زمینهٔ ردیف */
+                      rv.setInt(R.id.cwr_row, "setBackgroundResource",
+                              hol ? (light ? R.drawable.wdg_row_holiday_light : R.drawable.wdg_row_holiday)
+                                  : (light ? R.drawable.wdg_row_light : R.drawable.wdg_row));
+
                       rv.setTextViewText(R.id.cwr_date, e.optString("d", ""));
                       String title = e.optString("t", "");
                       String tm = e.optString("tm", "");
                       rv.setTextViewText(R.id.cwr_title, tm.length() > 0 ? title + " — " + tm : title);
-                      rv.setTextColor(R.id.cwr_date, hol ? 0xFFFCA5A5 : 0xFF6EE7B7);
-                      rv.setTextColor(R.id.cwr_title, hol ? 0xFFFECACA : 0xFFF1F5F9);
+
+                      int dateCol = hol ? (light ? 0xFFB91C1C : 0xFFFCA5A5) : accent;
+                      int titleCol = hol ? (light ? 0xFF991B1B : 0xFFFECACA)
+                                         : (light ? 0xFF1E293B : 0xFFF1F5F9);
+                      rv.setTextColor(R.id.cwr_date, dateCol);
+                      rv.setTextColor(R.id.cwr_title, titleCol);
+                      rv.setTextViewTextSize(R.id.cwr_date, TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
+                      rv.setTextViewTextSize(R.id.cwr_title, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+
                       Intent fill = new Intent();
                       rv.setOnClickFillInIntent(R.id.cwr_row, fill);
                       return rv;
@@ -1983,13 +2118,16 @@ jobs:
           import android.content.Intent;
           import android.graphics.Color;
           import android.os.Bundle;
+          import android.view.Gravity;
           import android.view.View;
           import android.widget.AdapterView;
           import android.widget.ArrayAdapter;
           import android.widget.Button;
           import android.widget.CheckBox;
           import android.widget.CompoundButton;
+          import android.widget.LinearLayout;
           import android.widget.RadioGroup;
+          import android.widget.RadioButton;
           import android.widget.Spinner;
           import android.widget.TextView;
           import android.widget.Toast;
@@ -1999,21 +2137,27 @@ jobs:
           import java.util.ArrayList;
           import java.util.List;
 
+          import ir.parsis.app.MainActivity;
           import ir.parsis.app.R;
 
           /**
            * ✅ v2.1.0 — تنظیمات ویجت صفحه اصلی پارسیس.
            *
            * سه راه باز شدن:
-           *   ۱) آیکن ⚙ داخل خود ویجت (همیشه کار می‌کند)
+           *   ۱) آیکن ⚙ داخل خود ویجت (همیشه کار می‌کند — ✅ v2.7.4 برای ویجت تقویم هم)
            *   ۲) دکمه Edit لانچرهای اندروید ۱۲+ (widgetFeatures=reconfigurable)
            *   ۳) هنگام افزودن ویجت به صفحه اصلی (android:configure)
            *
-           * تنظیمات: اندازه فونت، رنگ متن، رنگ مقادیر، رنگ پس‌زمینه، نمایش عنوان.
+           * ✅ v2.7.4 — برای ویجت «تقویم هفتگی» رابط اختصاصی دارد (درخواست کاربر:
+           * «ویجت‌ها به صورت جدا از هم تنظیمات زیبا سازی داشته باشن»):
+           *   • تم تیره/روشن، رنگ تأکیدی، اندازه فونت، نمایش تاریخ میلادی،
+           *     پس‌زمینهٔ سفارشی — هر نمونه ویجت تنظیمات خودش را دارد.
+           * سایر ویجت‌ها (بانک/صندوق/یادآور/...) رابط قبلی را دارند.
            */
           public class WidgetConfigActivity extends Activity {
 
               private int appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+              private boolean isCalendarWidget = false;
 
               /* گزینه‌های رنگ: [نام فارسی، آرگب] */
               private static final Object[][] TEXT_COLORS = {
@@ -2036,10 +2180,26 @@ jobs:
                       {"کرم روشن", 0xFFFFF7ED}
               };
 
+              /* ✅ v2.7.4 — رنگ‌های تأکیدی ویجت تقویم */
+              private static final Object[][] CAL_ACCENTS = {
+                      {"سبز زمردی (پیش‌فرض)", 0xFF10B981},
+                      {"آبی", 0xFF3B82F6},
+                      {"بنفش", 0xFF8B5CF6},
+                      {"کهربایی", 0xFFF59E0B},
+                      {"قرمز", 0xFFEF4444},
+                      {"فیروزه‌ای", 0xFF06B6D4},
+                      {"صورتی", 0xFFEC4899}
+              };
+
               private Spinner spText, spVal, spBg;
               private CheckBox cbTitle;
               private RadioGroup rgScale;
               private JSONObject original;
+
+              /* کنترل‌های ویجت تقویم */
+              private Spinner calSpTheme, calSpAccent, calSpBg;
+              private RadioGroup calRgScale;
+              private CheckBox calCbGreg;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -2053,10 +2213,206 @@ jobs:
                       return;
                   }
 
+                  /* ✅ v2.7.4 — تشخیص نوع ویجت: اول از Extra، بعد از AppWidgetManager
+                     (چون وقتی از configure لانچر باز می‌شود providerClass موجود نیست) */
+                  String providerClass = getIntent().getStringExtra("providerClass");
+                  if (providerClass == null || providerClass.length() == 0) {
+                      try {
+                          AppWidgetManager mgr = AppWidgetManager.getInstance(this);
+                          android.content.ComponentName pn = mgr.getAppWidgetInfo(appWidgetId).provider;
+                          if (pn != null && pn.getClassName() != null) providerClass = pn.getClassName();
+                      } catch (Exception e) {}
+                  }
+                  isCalendarWidget = (providerClass != null && providerClass.contains("Calendar"));
+
+                  original = ParsisWidgetProvider.readCfg(this, appWidgetId);
+
+                  if (isCalendarWidget) {
+                      buildCalendarUI(providerClass);
+                  } else {
+                      buildGenericUI(providerClass);
+                  }
+              }
+
+              /* ============================================================
+                 ✅ v2.7.4 — رابط اختصاصی ویجت تقویم هفتگی
+                 ============================================================ */
+              private void buildCalendarUI(String providerClass) {
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(dp(18), dp(16), dp(18), dp(12));
+                  root.setBackgroundColor(Color.parseColor("#F8FAFC"));
+                  root.setScrollbarFadingEnabled(true);
+
+                  TextView title = styledLabel("⚙ تنظیمات ویجت تقویم هفتگی", 17, Color.parseColor("#0F172A"), true);
+                  root.addView(title);
+                  TextView note = styledLabel("هر نمونه ویجت تقویم تنظیمات جداگانهٔ خودش را دارد. پیش‌نمایش بعد از ذخیره روی صفحهٔ اصلی اعمال می‌شود.", 12, Color.parseColor("#64748B"), false);
+                  root.addView(note, pad(0, dp(4), 0, dp(10)));
+
+                  /* تم */
+                  root.addView(styledLabel("تم رنگی", 13, Color.parseColor("#334155"), true));
+                  calSpTheme = new Spinner(this);
+                  String[] themes = {"🌙 تیره (پیش‌فرض)", "☀️ روشن"};
+                  ArrayAdapter<String> adT = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, themes);
+                  adT.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                  calSpTheme.setAdapter(adT);
+                  calSpTheme.setSelection("light".equals(original.optString("calTheme", "dark")) ? 1 : 0);
+                  root.addView(calSpTheme, pad(0, dp(4), 0, dp(10)));
+
+                  /* رنگ تأکیدی */
+                  root.addView(styledLabel("رنگ تأکیدی (روز امروز و تاریخ رویدادها)", 13, Color.parseColor("#334155"), true));
+                  calSpAccent = new Spinner(this);
+                  ArrayAdapter<String> adA = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, namesOf(CAL_ACCENTS));
+                  adA.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                  calSpAccent.setAdapter(adA);
+                  calSpAccent.setSelection(indexOf(CAL_ACCENTS, (int) original.optLong("calAccent", 0)));
+                  root.addView(calSpAccent, pad(0, dp(4), 0, dp(10)));
+
+                  /* پس‌زمینهٔ سفارشی */
+                  root.addView(styledLabel("پس‌زمینهٔ سفارشی", 13, Color.parseColor("#334155"), true));
+                  calSpBg = new Spinner(this);
+                  ArrayAdapter<String> adB = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, namesOf(BG_COLORS));
+                  adB.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                  calSpBg.setAdapter(adB);
+                  calSpBg.setSelection(indexOf(BG_COLORS, (int) original.optLong("bgColor", 0)));
+                  root.addView(calSpBg, pad(0, dp(4), 0, dp(10)));
+
+                  /* اندازه فونت */
+                  root.addView(styledLabel("اندازهٔ فونت", 13, Color.parseColor("#334155"), true));
+                  calRgScale = new RadioGroup(this);
+                  calRgScale.setOrientation(RadioGroup.HORIZONTAL);
+                  RadioButton rbS = radio("کوچک"), rbN = radio("عادی"), rbL = radio("بزرگ");
+                  rbS.setId(View.generateViewId()); rbN.setId(View.generateViewId()); rbL.setId(View.generateViewId());
+                  calRgScale.addView(rbS); calRgScale.addView(rbN); calRgScale.addView(rbL);
+                  double sc = 1.0;
+                  try { sc = original.optDouble("scale", 1.0); } catch (Exception e) {}
+                  if (sc < 0.92) calRgScale.check(rbS.getId());
+                  else if (sc > 1.08) calRgScale.check(rbL.getId());
+                  else calRgScale.check(rbN.getId());
+                  root.addView(calRgScale, pad(0, dp(4), 0, dp(10)));
+
+                  /* نمایش تاریخ میلادی */
+                  calCbGreg = new CheckBox(this);
+                  calCbGreg.setText("نمایش تاریخ میلادی زیر روزها");
+                  calCbGreg.setTextSize(13);
+                  calCbGreg.setTextColor(Color.parseColor("#334155"));
+                  calCbGreg.setChecked(original.optBoolean("calShowGreg", true));
+                  root.addView(calCbGreg, pad(0, dp(2), 0, dp(14)));
+
+                  /* دکمه‌ها */
+                  LinearLayout btns = new LinearLayout(this);
+                  btns.setOrientation(LinearLayout.HORIZONTAL);
+                  btns.setGravity(Gravity.END);
+                  Button cancel = new Button(this);
+                  cancel.setText("انصراف");
+                  cancel.setBackgroundColor(Color.parseColor("#E2E8F0"));
+                  cancel.setTextColor(Color.parseColor("#334155"));
+                  Button save = new Button(this);
+                  save.setText("💾 ذخیره");
+                  save.setBackgroundColor(Color.parseColor("#10B981"));
+                  save.setTextColor(Color.WHITE);
+                  LinearLayout.LayoutParams lpC = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  lpC.setMargins(0, 0, dp(8), 0);
+                  btns.addView(cancel, lpC);
+                  btns.addView(save, new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                  root.addView(btns);
+
+                  setContentView(scrollWrap(root));
+
+                  save.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          try {
+                              JSONObject cfg = new JSONObject();
+                              double sc2 = 1.0;
+                              int rid = calRgScale.getCheckedRadioButtonId();
+                              View s = findViewById(rid);
+                              if (s == rbS) sc2 = 0.85;
+                              else if (s == rbL) sc2 = 1.25;
+                              cfg.put("scale", sc2);
+                              cfg.put("calTheme", calSpTheme.getSelectedItemPosition() == 1 ? "light" : "dark");
+                              cfg.put("calAccent", (int) colorOf(calSpAccent, CAL_ACCENTS));
+                              cfg.put("bgColor", (int) colorOf(calSpBg, BG_COLORS));
+                              cfg.put("calShowGreg", calCbGreg.isChecked());
+                              ParsisWidgetProvider.writeCfg(WidgetConfigActivity.this, appWidgetId, cfg);
+                          } catch (Exception e) {
+                              Toast.makeText(WidgetConfigActivity.this, "خطا در ذخیره تنظیمات", Toast.LENGTH_SHORT).show();
+                          }
+                          CalendarWidgetProvider.refreshAll(WidgetConfigActivity.this);
+
+                          Intent result = new Intent();
+                          result.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+                          setResult(RESULT_OK, result);
+                          Toast.makeText(WidgetConfigActivity.this, "✅ تنظیمات ویجت تقویم ذخیره شد", Toast.LENGTH_SHORT).show();
+                          finish();
+                      }
+                  });
+                  cancel.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          Intent result = new Intent();
+                          result.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+                          setResult(RESULT_OK, result);
+                          finish();
+                      }
+                  });
+              }
+
+              /* ---------- helperهای رابط برنامه‌نویسی‌شدهٔ ویجت تقویم ---------- */
+              private android.widget.ScrollView scrollWrap(View v) {
+                  android.widget.ScrollView sv = new android.widget.ScrollView(this);
+                  sv.addView(v);
+                  return sv;
+              }
+
+              private TextView styledLabel(String t, int sp, int color, boolean bold) {
+                  TextView tv = new TextView(this);
+                  tv.setText(t);
+                  tv.setTextSize(sp);
+                  tv.setTextColor(color);
+                  tv.setTypeface(null, bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                  return tv;
+              }
+
+              private RadioButton radio(String t) {
+                  RadioButton rb = new RadioButton(this);
+                  rb.setText(t);
+                  rb.setTextSize(13);
+                  rb.setTextColor(Color.parseColor("#334155"));
+                  return rb;
+              }
+
+              private LinearLayout.LayoutParams pad(int l, int t, int r, int b) {
+                  return new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+              }
+
+              private int dp(int v) {
+                  return Math.round(v * getResources().getDisplayMetrics().density);
+              }
+
+              private String[] namesOf(Object[][] items) {
+                  String[] names = new String[items.length];
+                  for (int i = 0; i < items.length; i++) names[i] = (String) items[i][0];
+                  return names;
+              }
+
+              private int indexOf(Object[][] items, int current) {
+                  for (int i = 0; i < items.length; i++) {
+                      if (((Number) items[i][1]).intValue() == current) return i;
+                  }
+                  return 0;
+              }
+
+              /* ============================================================
+                 رابط قبلی — سایر ویجت‌ها (بانک/صندوق/یادآور/خلاصه/یادداشت/اقساط)
+                 ============================================================ */
+              private void buildGenericUI(String providerClass) {
                   setContentView(R.layout.activity_widget_config);
 
                   TextView title = findViewById(R.id.wcfg_title);
-                  String providerClass = getIntent().getStringExtra("providerClass");
                   if (providerClass != null && providerClass.contains("Bank")) title.setText("⚙ تنظیمات ویجت بانک‌ها");
                   else if (providerClass != null && providerClass.contains("Cash")) title.setText("⚙ تنظیمات ویجت صندوق‌ها");
                   else if (providerClass != null && providerClass.contains("Agenda")) title.setText("⚙ تنظیمات ویجت یادآورها");
@@ -2064,8 +2420,6 @@ jobs:
                   else if (providerClass != null && providerClass.contains("Notes")) title.setText("⚙ تنظیمات ویجت یادداشت‌ها");
                   else if (providerClass != null && providerClass.contains("Facility")) title.setText("⚙ تنظیمات ویجت اقساط");
                   else title.setText("⚙ تنظیمات ویجت پارسیس");
-
-                  original = ParsisWidgetProvider.readCfg(this, appWidgetId);
 
                   /* اندازه فونت */
                   rgScale = findViewById(R.id.wcfg_scale);
@@ -2189,6 +2543,9 @@ jobs:
           mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml android/app/src/main/res/drawable
           cat > android/app/src/main/res/layout/widget_cal.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
+          <!-- ✅ v2.7.4 — بازطراحی ویجت «تقویم هفتگی» هم‌تراز با ویجت داخل برنامه:
+               خانه‌های روز با گوشهٔ گرد، عدد روز درون دایره، امروز با گرادیان سبز زمردی،
+               تعطیل‌ها با گرادیان قرمز، سربرگ گرادیانی با ساعت زنده، دکمهٔ ⚙ تنظیمات -->
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/cw_root"
               android:layout_width="match_parent"
@@ -2197,109 +2554,129 @@ jobs:
               android:layoutDirection="rtl"
               android:background="@drawable/widget_bg">
 
-              <!-- ✅ v2.7.3 — سربرگ: ساعت زندهٔ سیستمی + تاریخ شمسی/میلادی -->
-              <LinearLayout
+              <!-- سربرگ: ساعت زندهٔ سیستمی + تاریخ شمسی/میلادی + دکمهٔ تنظیمات -->
+              <FrameLayout
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
-                  android:orientation="vertical"
-                  android:gravity="center_horizontal"
                   android:background="@drawable/widget_header_bg"
-                  android:paddingStart="10dp"
-                  android:paddingEnd="10dp"
-                  android:paddingTop="8dp"
+                  android:paddingStart="12dp"
+                  android:paddingEnd="12dp"
+                  android:paddingTop="10dp"
                   android:paddingBottom="8dp">
 
-                  <TextClock
-                      android:id="@+id/cw_clock"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:format12Hour="hh:mm:ss a"
-                      android:format24Hour="HH:mm:ss"
-                      android:textColor="#FFFFFF"
-                      android:textSize="26sp"
-                      android:textStyle="bold"
-                      android:letterSpacing="0.06" />
-
-                  <TextView
-                      android:id="@+id/cw_jdate"
+                  <LinearLayout
                       android:layout_width="match_parent"
                       android:layout_height="wrap_content"
-                      android:layout_marginTop="3dp"
-                      android:gravity="center_horizontal"
-                      android:textColor="#E0E7FF"
-                      android:textSize="13sp"
-                      android:textStyle="bold"
-                      android:singleLine="true"
-                      android:ellipsize="end"
-                      android:text="تقویم هفتگی پارسیس" />
+                      android:orientation="vertical"
+                      android:gravity="center_horizontal">
 
+                      <TextClock
+                          android:id="@+id/cw_clock"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:format12Hour="hh:mm:ss a"
+                          android:format24Hour="HH:mm:ss"
+                          android:textColor="#FFFFFF"
+                          android:textSize="24sp"
+                          android:textStyle="bold"
+                          android:letterSpacing="0.05" />
+
+                      <TextView
+                          android:id="@+id/cw_jdate"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="3dp"
+                          android:gravity="center_horizontal"
+                          android:textColor="#DBEAFE"
+                          android:textSize="12sp"
+                          android:textStyle="bold"
+                          android:singleLine="true"
+                          android:ellipsize="end"
+                          android:text="تقویم هفتگی پارسیس" />
+
+                      <TextView
+                          android:id="@+id/cw_gdate"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="1dp"
+                          android:gravity="center_horizontal"
+                          android:textColor="#93A6C4"
+                          android:textSize="9sp"
+                          android:singleLine="true"
+                          android:ellipsize="end"
+                          android:text="" />
+                  </LinearLayout>
+
+                  <!-- ✅ v2.7.4 — دکمهٔ تنظیمات هر نمونه ویجت (تنظیمات جداگانه) -->
                   <TextView
-                      android:id="@+id/cw_gdate"
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="1dp"
-                      android:gravity="center_horizontal"
-                      android:textColor="#94A3B8"
-                      android:textSize="9sp"
-                      android:singleLine="true"
-                      android:ellipsize="end"
-                      android:text="" />
-              </LinearLayout>
+                      android:id="@+id/cw_gear"
+                      android:layout_width="34dp"
+                      android:layout_height="34dp"
+                      android:layout_gravity="start|center_vertical"
+                      android:gravity="center"
+                      android:text="⚙"
+                      android:textColor="#B9C6E4"
+                      android:textSize="16sp"
+                      android:background="#26FFFFFF" />
+              </FrameLayout>
 
-              <!-- نوار ۷ روز هفته: شنبه از راست؛ تعطیل‌ها قرمز، امروز سبز -->
+              <!-- نوار ۷ روز هفته: شنبه از راست؛ امروز سبز زمردی، تعطیل‌ها قرمز -->
               <LinearLayout
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
                   android:orientation="horizontal"
-                  android:padding="6dp">
+                  android:paddingStart="7dp"
+                  android:paddingEnd="7dp"
+                  android:paddingTop="8dp"
+                  android:paddingBottom="4dp">
 
-                  <LinearLayout android:id="@+id/cw_c0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:padding="4dp" android:background="#14FFFFFF" android:layout_margin="2dp">
-                      <TextView android:id="@+id/cw_d0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#CBD5E1" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_n0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#F1F5F9" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_g0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#99FFFFFF" android:textSize="8sp" android:singleLine="true" />
+                  <LinearLayout android:id="@+id/cw_c0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wdg_cell" android:layout_margin="2dp">
+                      <TextView android:id="@+id/cw_d0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#B8C4DC" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_n0" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" android:background="@drawable/wdg_circle" />
+                      <TextView android:id="@+id/cw_g0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center_horizontal" android:textColor="#8FA0BC" android:textSize="8sp" android:singleLine="true" />
                   </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_c1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:padding="4dp" android:background="#14FFFFFF" android:layout_margin="2dp">
-                      <TextView android:id="@+id/cw_d1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#CBD5E1" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_n1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#F1F5F9" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_g1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#99FFFFFF" android:textSize="8sp" android:singleLine="true" />
+                  <LinearLayout android:id="@+id/cw_c1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wdg_cell" android:layout_margin="2dp">
+                      <TextView android:id="@+id/cw_d1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#B8C4DC" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_n1" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" android:background="@drawable/wdg_circle" />
+                      <TextView android:id="@+id/cw_g1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center_horizontal" android:textColor="#8FA0BC" android:textSize="8sp" android:singleLine="true" />
                   </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_c2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:padding="4dp" android:background="#14FFFFFF" android:layout_margin="2dp">
-                      <TextView android:id="@+id/cw_d2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#CBD5E1" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_n2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#F1F5F9" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_g2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#99FFFFFF" android:textSize="8sp" android:singleLine="true" />
+                  <LinearLayout android:id="@+id/cw_c2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wdg_cell" android:layout_margin="2dp">
+                      <TextView android:id="@+id/cw_d2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#B8C4DC" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_n2" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" android:background="@drawable/wdg_circle" />
+                      <TextView android:id="@+id/cw_g2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center_horizontal" android:textColor="#8FA0BC" android:textSize="8sp" android:singleLine="true" />
                   </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_c3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:padding="4dp" android:background="#14FFFFFF" android:layout_margin="2dp">
-                      <TextView android:id="@+id/cw_d3" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#CBD5E1" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_n3" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#F1F5F9" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_g3" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#99FFFFFF" android:textSize="8sp" android:singleLine="true" />
+                  <LinearLayout android:id="@+id/cw_c3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wdg_cell" android:layout_margin="2dp">
+                      <TextView android:id="@+id/cw_d3" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#B8C4DC" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_n3" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" android:background="@drawable/wdg_circle" />
+                      <TextView android:id="@+id/cw_g3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center_horizontal" android:textColor="#8FA0BC" android:textSize="8sp" android:singleLine="true" />
                   </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_c4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:padding="4dp" android:background="#14FFFFFF" android:layout_margin="2dp">
-                      <TextView android:id="@+id/cw_d4" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#CBD5E1" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_n4" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#F1F5F9" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_g4" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#99FFFFFF" android:textSize="8sp" android:singleLine="true" />
+                  <LinearLayout android:id="@+id/cw_c4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wdg_cell" android:layout_margin="2dp">
+                      <TextView android:id="@+id/cw_d4" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#B8C4DC" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_n4" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" android:background="@drawable/wdg_circle" />
+                      <TextView android:id="@+id/cw_g4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center_horizontal" android:textColor="#8FA0BC" android:textSize="8sp" android:singleLine="true" />
                   </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_c5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:padding="4dp" android:background="#14FFFFFF" android:layout_margin="2dp">
-                      <TextView android:id="@+id/cw_d5" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#CBD5E1" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_n5" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#F1F5F9" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_g5" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#99FFFFFF" android:textSize="8sp" android:singleLine="true" />
+                  <LinearLayout android:id="@+id/cw_c5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wdg_cell" android:layout_margin="2dp">
+                      <TextView android:id="@+id/cw_d5" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#B8C4DC" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_n5" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" android:background="@drawable/wdg_circle" />
+                      <TextView android:id="@+id/cw_g5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center_horizontal" android:textColor="#8FA0BC" android:textSize="8sp" android:singleLine="true" />
                   </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_c6" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:padding="4dp" android:background="#14FFFFFF" android:layout_margin="2dp">
-                      <TextView android:id="@+id/cw_d6" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#CBD5E1" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_n6" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#F1F5F9" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_g6" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#99FFFFFF" android:textSize="8sp" android:singleLine="true" />
+                  <LinearLayout android:id="@+id/cw_c6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wdg_cell" android:layout_margin="2dp">
+                      <TextView android:id="@+id/cw_d6" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:textColor="#B8C4DC" android:textSize="9sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_n6" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:singleLine="true" android:background="@drawable/wdg_circle" />
+                      <TextView android:id="@+id/cw_g6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center_horizontal" android:textColor="#8FA0BC" android:textSize="8sp" android:singleLine="true" />
                   </LinearLayout>
               </LinearLayout>
 
-              <!-- ✅ درخواست کاربر: فهرست رویدادها قابل اسکرول باشد -->
+              <!-- ✅ فهرست رویدادها قابل اسکرول — ردیف‌ها در widget_cal_row.xml -->
               <ListView
                   android:id="@+id/cw_events"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:divider="#1EF1F5F9"
-                  android:dividerHeight="1dp"
-                  android:paddingStart="6dp"
-                  android:paddingEnd="6dp"
+                  android:divider="@null"
+                  android:dividerHeight="0dp"
+                  android:paddingStart="7dp"
+                  android:paddingEnd="7dp"
                   android:paddingBottom="6dp"
                   android:cacheColorHint="#00000000"
                   android:scrollbars="none" />
@@ -2311,7 +2688,7 @@ jobs:
                   android:gravity="center"
                   android:padding="12dp"
                   android:text="رویدادی در این هفته نیست"
-                  android:textColor="#94A3B8"
+                  android:textColor="#8FA0BC"
                   android:textSize="11sp"
                   android:visibility="gone" />
           </LinearLayout>
@@ -2319,6 +2696,7 @@ jobs:
 
           cat > android/app/src/main/res/layout/widget_cal_row.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
+          <!-- ✅ v2.7.4 — ردیف رویداد ویجت با پس‌زمینهٔ گرد و تاریخ به‌صورت برچسب -->
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/cwr_row"
               android:layout_width="match_parent"
@@ -2326,16 +2704,18 @@ jobs:
               android:orientation="horizontal"
               android:gravity="center_vertical"
               android:layoutDirection="rtl"
-              android:paddingStart="8dp"
-              android:paddingEnd="8dp"
-              android:paddingTop="7dp"
-              android:paddingBottom="7dp">
+              android:layout_marginTop="3dp"
+              android:paddingStart="10dp"
+              android:paddingEnd="10dp"
+              android:paddingTop="8dp"
+              android:paddingBottom="8dp"
+              android:background="@drawable/wdg_row">
 
               <TextView
                   android:id="@+id/cwr_date"
                   android:layout_width="wrap_content"
                   android:layout_height="wrap_content"
-                  android:minWidth="58dp"
+                  android:minWidth="54dp"
                   android:textColor="#6EE7B7"
                   android:textSize="10sp"
                   android:textStyle="bold"
@@ -2346,7 +2726,7 @@ jobs:
                   android:layout_width="0dp"
                   android:layout_height="wrap_content"
                   android:layout_weight="1"
-                  android:layout_marginStart="7dp"
+                  android:layout_marginStart="8dp"
                   android:textColor="#F1F5F9"
                   android:textSize="11sp"
                   android:maxLines="2"
@@ -4778,6 +5158,8 @@ jobs:
           XML
           cat > android/app/src/main/res/xml/parsis_cal_widget_info.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
+          <!-- ✅ v2.7.4 — پیکربندی هنگام افزودن ویجت + دکمهٔ ویرایش لانچرهای اندروید ۱۲+
+               + پیش‌نمایش واقعی (previewLayout) — تنظیمات هر نمونه ویجت جداگانه است -->
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="250dp"
               android:minHeight="180dp"
@@ -4787,6 +5169,8 @@ jobs:
               android:initialLayout="@layout/widget_cal"
               android:previewImage="@mipmap/ic_launcher"
               android:description="@string/widget_cal_desc"
+              android:configure="ir.parsis.app.widget.WidgetConfigActivity"
+              android:widgetFeatures="reconfigurable"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen"/>
           XML
@@ -4880,20 +5264,140 @@ jobs:
           cat > android/app/src/main/res/drawable/widget_bg.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <corners android:radius="18dp"/>
-              <solid android:color="#F00F172A"/>
-              <stroke android:width="1dp" android:color="#FF1E3A8A"/>
+              <gradient android:startColor="#F10F172A" android:endColor="#F5061E33" android:angle="270"/>
+              <corners android:radius="22dp"/>
+              <stroke android:width="1dp" android:color="#332563EB"/>
           </shape>
           XML
 
           cat > android/app/src/main/res/drawable/widget_header_bg.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <corners android:topLeftRadius="18dp" android:topRightRadius="18dp"/>
-              <solid android:color="#FF1E3A8A"/>
+              <gradient android:startColor="#FF1D4ED8" android:centerColor="#FF1E3A8A" android:endColor="#FF172554" android:angle="270"/>
+              <corners android:topLeftRadius="22dp" android:topRightRadius="22dp"/>
           </shape>
           XML
 
+
+          cat > android/app/src/main/res/drawable/widget_bg_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:startColor="#F5FFFFFF" android:endColor="#F7EEF4FF" android:angle="270"/>
+              <corners android:radius="22dp"/>
+              <stroke android:width="1dp" android:color="#449EB8F5"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/widget_header_bg_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:startColor="#FFDBEAFE" android:centerColor="#FFE0E7FF" android:endColor="#FFC7D2FE" android:angle="270"/>
+              <corners android:topLeftRadius="22dp" android:topRightRadius="22dp"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_cell.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#17FFFFFF"/>
+              <corners android:radius="12dp"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_cell_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#0D1E293B"/>
+              <corners android:radius="12dp"/>
+              <stroke android:width="1dp" android:color="#33CBD5E1"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_cell_today.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:startColor="#EA10B981" android:endColor="#FA047857" android:angle="270"/>
+              <corners android:radius="12dp"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_cell_holiday.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:startColor="#2EDC2626" android:endColor="#22991B1B" android:angle="270"/>
+              <corners android:radius="12dp"/>
+              <stroke android:width="1dp" android:color="#55F87171"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_circle.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#24FFFFFF"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_circle_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#140F172A"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_circle_today.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#40FFFFFF"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_circle_holiday.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <gradient android:startColor="#DCEF4444" android:endColor="#B8DC2626" android:angle="270"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_circle_holiday_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <gradient android:startColor="#55FCA5A5" android:endColor="#33FECACA" android:angle="270"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_row.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#0FFFFFFF"/>
+              <corners android:radius="10dp"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_row_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#0D0F172A"/>
+              <corners android:radius="10dp"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_row_holiday.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#24DC2626"/>
+              <corners android:radius="10dp"/>
+              <stroke android:width="1dp" android:color="#44F87171"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_row_holiday_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#2CFEF2F2"/>
+              <corners android:radius="10dp"/>
+              <stroke android:width="1dp" android:color="#55FCA5A5"/>
+          </shape>
+          XML
           cat > android/app/src/main/AndroidManifest.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"

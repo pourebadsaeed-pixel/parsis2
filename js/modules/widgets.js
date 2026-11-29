@@ -448,6 +448,7 @@ window.__calWidgetExpanded = window.__calWidgetExpanded || false;
 /* ---------- تنظیمات ویجت: کدام دسته‌ها نمایش داده شوند ---------- */
 var CALW_DEF_SETTINGS = {
     holiday: true,      /* 🔴 تعطیلات رسمی ایران */
+    lunar: true,       /* 🌙 مناسبت‌های قمری (روز مادر و ...) — ✅ v2.7.4 */
     iran: true,        /* 🇮🇷 رویدادهای تقویم ایران */
     world: true,       /* 🌐 رویدادهای جهانی */
     ancient: true,      /* 🏺 ایران باستان */

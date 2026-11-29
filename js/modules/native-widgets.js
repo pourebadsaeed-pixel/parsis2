@@ -483,15 +483,218 @@
         return s + '…';
     }
 
-    /* پیش‌نمایش پس‌زمینه (در مرورگر هم کار می‌کند — با دانلود تصویر) */
+    /* ✅ v2.7.4 — پس‌زمینهٔ «ماه کامل» برای صفحهٔ قفل — درخواست کاربر:
+       «می‌خوام از این ویجت لایو به عنوان لاک اسکرین گوشم استفاده کنم».
+       اندروید ۱۳ اجازهٔ ویجت زنده روی صفحهٔ قفل را نمی‌دهد (از اندروید ۵ حذف شده)؛
+       بهترین راه‌حل استاندارد: رندر کل ماه (شبکهٔ روزها + امروز + تعطیل‌ها +
+       مناسبت‌های امروز) به تصویر PNG و تنظیم روی Wallpaper قفل (FLAG_LOCK). */
+    function drawCalendarMonthWallpaper(scale) {
+        scale = scale || 1;
+        var W = 1080 * scale, H = 2160 * scale;
+        var PE = window.ParsisCalendarEvents;
+        if (!PE || typeof toJalali !== 'function') return null;
+
+        var now = new Date();
+        var tJ = toJalali(now.getFullYear(), now.getMonth() + 1, now.getDate());
+        var jy = tJ[0], jm = tJ[1];
+
+        /* مرزهای ماه جاری شمسی */
+        var firstG = PE.jalaliToGregorianLocal(jy, jm, 1);
+        var nm = jm + 1, ny = jy;
+        if (nm > 12) { nm = 1; ny++; }
+        var nextG = PE.jalaliToGregorianLocal(ny, nm, 1);
+        var gEndD = new Date(nextG[0], nextG[1] - 1, nextG[2]);
+        gEndD.setDate(gEndD.getDate() - 1);
+        var eJ = toJalali(gEndD.getFullYear(), gEndD.getMonth() + 1, gEndD.getDate());
+        var lastDay = eJ[2];
+
+        var startStr = jy + '/' + pad2(jm) + '/' + pad2(1);
+        var endStr = jy + '/' + pad2(jm) + '/' + pad2(lastDay);
+
+        /* رویدادهای ماه (پیش‌فرض + ثبت‌شدهٔ کاربر) به تفکیک روز */
+        var evByDay = {};
+        var allEv = [];
+        try { allEv = allEv.concat(PE.getEventsInRange(startStr, endStr) || []); } catch (e1) {}
+        try {
+            if (typeof calBuildAllEvents === 'function') {
+                calBuildAllEvents().forEach(function (ev) {
+                    if (ev.builtin) return;
+                    if (ev.date < startStr || ev.date > endStr) return;
+                    allEv.push(ev);
+                });
+            }
+        } catch (e2) {}
+        allEv.forEach(function (ev) {
+            if (!evByDay[ev.date]) evByDay[ev.date] = [];
+            evByDay[ev.date].push(ev);
+        });
+
+        var canvas = document.createElement('canvas');
+        canvas.width = W; canvas.height = H;
+        var x = canvas.getContext('2d');
+
+        /* پس‌زمینه — همان زبان بصری ویجت هفتگی */
+        var g = x.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, '#04241b');
+        g.addColorStop(0.5, '#033528');
+        g.addColorStop(1, '#02160f');
+        x.fillStyle = g;
+        x.fillRect(0, 0, W, H);
+        x.fillStyle = 'rgba(255,255,255,0.045)';
+        var dotGap = 34 * scale;
+        for (var py = dotGap / 2; py < H; py += dotGap) {
+            for (var px = dotGap / 2; px < W; px += dotGap) {
+                x.beginPath();
+                x.arc(px, py, 1.6 * scale, 0, Math.PI * 2);
+                x.fill();
+            }
+        }
+
+        var faFont = '"Vazirmatn", Tahoma, sans-serif';
+        var cx = W / 2;
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+
+        /* سربرگ: نام ماه + سال */
+        x.fillStyle = '#ffffff';
+        x.font = '900 ' + Math.round(96 * scale) + 'px ' + faFont;
+        x.fillText(JALALI_MONTHS[jm - 1] + ' ' + toFa(jy), cx, 220 * scale);
+        x.fillStyle = 'rgba(209,250,229,0.6)';
+        x.font = '700 ' + Math.round(34 * scale) + 'px ' + faFont;
+        x.fillText('تقویم ماه — پارسیس', cx, 300 * scale);
+
+        /* امروز — نوار سبز */
+        var todayStr = tJ[0] + '/' + pad2(tJ[1]) + '/' + pad2(tJ[2]);
+        var todayEvents = evByDay[todayStr] || [];
+        x.textAlign = 'center';
+        x.fillStyle = 'rgba(16,185,129,0.22)';
+        roundedRect(x, 90 * scale, 350 * scale, W - 180 * scale, 120 * scale, 26 * scale);
+        x.fill();
+        x.strokeStyle = 'rgba(52,211,153,0.55)';
+        x.lineWidth = 2.5 * scale;
+        roundedRect(x, 90 * scale, 350 * scale, W - 180 * scale, 120 * scale, 26 * scale);
+        x.stroke();
+        x.fillStyle = '#6ee7b7';
+        x.font = '900 ' + Math.round(42 * scale) + 'px ' + faFont;
+        x.fillText(WEEKDAYS_FA[tJ.wd === undefined ? new Date().getDay() : tJ.wd] + ' ' + toFa(tJ[2]) + ' ' + JALALI_MONTHS[tJ[1] - 1] + ' ' + toFa(tJ[0]), cx, 412 * scale);
+
+        /* سطر نام روزها — از راست: شنبه */
+        var gridTop = 530 * scale;
+        var gridPad = 70 * scale;
+        var gap = 10 * scale;
+        var cellW = (W - 2 * gridPad - 6 * gap) / 7;
+        var cellH = 130 * scale;
+        var FA_WD = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+        x.font = '800 ' + Math.round(34 * scale) + 'px ' + faFont;
+        for (var w = 0; w < 7; w++) {
+            var wcol = 6 - w;
+            var wx = gridPad + wcol * (cellW + gap) + cellW / 2;
+            x.fillStyle = (w === 6) ? '#fca5a5' : 'rgba(255,255,255,0.65)';
+            x.fillText(FA_WD[w], wx, gridTop + 20 * scale);
+        }
+        gridTop += 60 * scale;
+
+        /* شبکهٔ روزها — ردیف‌ها از بالا */
+        var maxRows = 6;
+        var firstG = new Date(firstG[0], firstG[1] - 1, firstG[2]);
+        var firstWd = (firstG.getDay() + 1) % 7; /* شنبه = 0 */
+        for (var row = 0; row < maxRows; row++) {
+            var rowY = gridTop + row * (cellH + gap);
+            if (rowY + cellH > 1540 * scale) break;
+            for (var colIdx = 0; colIdx < 7; colIdx++) {
+                var col = 6 - colIdx; /* راست = شنبه */
+                var dayNum = row * 7 + colIdx + 1 - firstWd;
+                if (dayNum < 1 || dayNum > lastDay) continue;
+                var dateStr = jy + '/' + pad2(jm) + '/' + pad2(dayNum);
+                var cellX = gridPad + col * (cellW + gap);
+                var dayEvs = evByDay[dateStr] || [];
+                var isHol = false;
+                for (var q = 0; q < dayEvs.length; q++) { if (dayEvs[q].cat === 'holiday') { isHol = true; break; } }
+                var isFri = (((dayNum - 1 + firstWd) % 7) === 6);
+                var isToday = (dateStr === todayStr);
+
+                if (isToday) {
+                    x.fillStyle = 'rgba(16,185,129,0.32)';
+                    roundedRect(x, cellX, rowY, cellW, cellH, 18 * scale);
+                    x.fill();
+                    x.strokeStyle = '#34d399';
+                    x.lineWidth = 3.5 * scale;
+                    roundedRect(x, cellX, rowY, cellW, cellH, 18 * scale);
+                    x.stroke();
+                } else if (isHol || isFri) {
+                    x.fillStyle = 'rgba(220,38,38,0.18)';
+                    roundedRect(x, cellX, rowY, cellW, cellH, 18 * scale);
+                    x.fill();
+                } else {
+                    x.fillStyle = 'rgba(255,255,255,0.06)';
+                    roundedRect(x, cellX, rowY, cellW, cellH, 18 * scale);
+                    x.fill();
+                }
+
+                x.textAlign = 'center';
+                x.fillStyle = isToday ? '#ffffff' : (isHol || isFri ? '#fda4a4' : '#f1f5f9');
+                x.font = '900 ' + Math.round(46 * scale) + 'px ' + faFont;
+                x.fillText(toFa(dayNum), cellX + cellW / 2, rowY + cellH / 2 - 12 * scale);
+
+                /* نقطه‌های رویداد زیر عدد (حداکثر ۵ نقطه) */
+                var dots = dayEvs.slice(0, 5);
+                if (dots.length) {
+                    var dGap = 18 * scale;
+                    var dStart = cellX + cellW / 2 - ((dots.length - 1) * dGap) / 2;
+                    for (var dq = 0; dq < dots.length; dq++) {
+                        var dc = dots[dq].cat === 'holiday' ? '#f87171'
+                               : dots[dq].cat === 'lunar' ? '#a78bfa'
+                               : dots[dq].cat === 'iran' ? '#2dd4bf'
+                               : dots[dq].cat === 'world' ? '#c4b5fd'
+                               : dots[dq].cat === 'ancient' ? '#fbbf24'
+                               : '#60a5fa';
+                        x.fillStyle = dc;
+                        x.beginPath();
+                        x.arc(dStart + dq * dGap, rowY + cellH / 2 + 34 * scale, 5 * scale, 0, Math.PI * 2);
+                        x.fill();
+                    }
+                }
+            }
+        }
+
+        /* مناسبت‌های امروز */
+        x.textAlign = 'right';
+        x.fillStyle = 'rgba(255,255,255,0.8)';
+        x.font = '900 ' + Math.round(40 * scale) + 'px ' + faFont;
+        x.fillText('مناسبت‌های امروز', W - 90 * scale, 1620 * scale);
+        var sigY = 1700 * scale;
+        if (!todayEvents.length) {
+            x.fillStyle = 'rgba(255,255,255,0.45)';
+            x.font = '700 ' + Math.round(32 * scale) + 'px ' + faFont;
+            x.fillText('— مناسبت ویژه‌ای امروز نیست', W - 90 * scale, sigY);
+        } else {
+            var tEvs = todayEvents.slice(0, 4);
+            for (var tq = 0; tq < tEvs.length; tq++) {
+                var tRowY = sigY + tq * 74 * scale;
+                var tEv = tEvs[tq];
+                var holB = tEv.cat === 'holiday';
+                x.fillStyle = holB ? 'rgba(220,38,38,0.24)' : 'rgba(255,255,255,0.07)';
+                roundedRect(x, 60 * scale, tRowY, W - 120 * scale, 62 * scale, 16 * scale);
+                x.fill();
+                x.fillStyle = holB ? '#fca5a5' : '#6ee7b7';
+                x.font = '800 ' + Math.round(30 * scale) + 'px ' + faFont;
+                x.fillText(tEv.title, W - 100 * scale, tRowY + 31 * scale);
+            }
+        }
+
+        /* امضا */
+        x.textAlign = 'center';
+        x.fillStyle = 'rgba(255,255,255,0.35)';
+        x.font = '700 ' + Math.round(30 * scale) + 'px ' + faFont;
+        x.fillText('پارسیس — حسابداری هوشمند' + (typeof APP_VERSION !== 'undefined' ? ' (' + toFa(APP_VERSION) + ')' : ''), cx, H - 70 * scale);
+
+        return canvas;
+    }
+
+    /* پیش‌نمایش پس‌زمینه (در مرورگر هم کار می‌کند — با دانلود تصویر)
+       ✅ v2.7.4 — دو نمای هفتگی/ماه کامل + دکمهٔ «هر دو» + توضیح اندروید ۱۳ */
     function openWallpaperPreview() {
-        var canvas = drawCalendarWallpaper(0.5);
-        if (!canvas) { toast('داده‌ای برای ساخت پس‌زمینه نیست'); return; }
-        var url = canvas.toDataURL('image/png');
-        var old = document.getElementById('calw-wp-modal');
-        var oldO = document.getElementById('calw-wp-overlay');
-        if (old) old.parentNode.removeChild(old);
-        if (oldO) oldO.parentNode.removeChild(oldO);
+        var __view = 'week';
         var ov = document.createElement('div');
         ov.id = 'calw-wp-overlay';
         ov.className = 'overlay show';
@@ -499,22 +702,48 @@
         var m = document.createElement('div');
         m.id = 'calw-wp-modal';
         m.className = 'modal show';
-        m.style.maxWidth = '360px';
+        m.style.maxWidth = '380px';
         m.style.zIndex = '965';
         m.innerHTML = ''
-            + '<div class="modal-head"><h2>🖼 پیش‌نمایش پس‌زمینهٔ تقویم هفتگی</h2><button id="calw-wp-close" class="close-btn">×</button></div>'
+            + '<div class="modal-head"><h2>🖼 پس‌زمینهٔ تقویم — صفحه قفل / صفحه اصلی</h2><button id="calw-wp-close" class="close-btn">×</button></div>'
             + '<div class="modal-body" style="text-align:center">'
-            +   '<img src="' + url + '" alt="پیش‌نمایش" style="width:100%;max-width:260px;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.35)">'
-            +   '<p style="font-size:.72rem;color:#64748b;line-height:1.9;margin-top:10px">این تصویر از تقویم همین هفتهٔ شما ساخته می‌شود (ساعتِ لحظه‌ای فقط در ویجت زنده است). برای دیدنِ روزها و رویدادهای تازه، دوباره بسازید و تنظیم کنید.</p>'
+            +   '<div style="display:flex;gap:8px;margin-bottom:10px">'
+            +     '<button id="calw-wp-vw" class="btn-secondary" style="flex:1">🗓 نمای هفتگی</button>'
+            +     '<button id="calw-wp-vm" class="btn-secondary" style="flex:1">📅 ماه کامل</button>'
+            +   '</div>'
+            +   '<div id="calw-wp-imgbox"><img id="calw-wp-img" alt="پیش‌نمایش" style="width:100%;max-width:260px;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.35)"></div>'
+            +   '<p style="font-size:.72rem;color:#64748b;line-height:1.9;margin-top:10px">'
+            +     '⚠️ اندروید ۱۳ اجازه نمی‌دهد ویجت زنده روی صفحهٔ قفل قرار بگیرد؛ این تصویر بهترین جایگزین استودارد. برای تازه‌شدن روزها و مناسبت‌ها، هر چند روز یک‌بار دوباره تنظیمش کنید (فقط یک لمس).'
+            +   '</p>'
             + '</div>'
             + '<div class="modal-foot" style="display:flex;gap:8px;flex-wrap:wrap">'
             +   '<button id="calw-wp-close2" class="btn-secondary" style="flex:1">بستن</button>'
-            +   '<a id="calw-wp-dl" class="btn-secondary" style="flex:1;text-decoration:none;text-align:center;padding:10px 12px" download="parsis-calendar-wallpaper.png" href="' + url + '">⬇️ دانلود</a>'
-            +   '<button id="calw-wp-lock" class="btn-primary" style="flex:1">🖼 پس‌زمینهٔ قفل</button>'
-            +   '<button id="calw-wp-home" class="btn-primary" style="flex:1">🖼 پس‌زمینهٔ صفحهٔ اصلی</button>'
+            +   '<a id="calw-wp-dl" class="btn-secondary" style="flex:1;text-decoration:none;text-align:center;padding:10px 12px" download="parsis-calendar-wallpaper.png" href="#">⬇️ دانلود</a>'
+            +   '<button id="calw-wp-lock" class="btn-primary" style="flex:1">🖼 صفحه قفل</button>'
+            +   '<button id="calw-wp-home" class="btn-primary" style="flex:1">🖼 صفحه اصلی</button>'
+            +   '<button id="calw-wp-both" class="btn-primary" style="flex:1;min-width:120px">🖼 هر دو</button>'
             + '</div>';
         document.body.appendChild(ov);
         document.body.appendChild(m);
+
+        function draw() {
+            var canvas = (__view === 'month') ? drawCalendarMonthWallpaper(0.5) : drawCalendarWallpaper(0.5);
+            if (!canvas) {
+                document.getElementById('calw-wp-imgbox').innerHTML = '<p style="color:#b45309;font-size:.75rem">داده‌ای برای ساخت تصویر نیست</p>';
+                return;
+            }
+            var url = canvas.toDataURL('image/png');
+            var img = document.getElementById('calw-wp-img');
+            if (img) { img.src = url; img.style.display = ''; }
+            var dl = document.getElementById('calw-wp-dl');
+            if (dl) dl.href = url;
+        }
+        function markViewBtns() {
+            var bw = document.getElementById('calw-wp-vw');
+            var bm = document.getElementById('calw-wp-vm');
+            if (bw) bw.style.background = (__view === 'week') ? 'var(--primary,#0ea5e9)' : '';
+            if (bm) bm.style.background = (__view === 'month') ? 'var(--primary,#0ea5e9)' : '';
+        }
         function close() {
             if (ov.parentNode) ov.parentNode.removeChild(ov);
             if (m.parentNode) m.parentNode.removeChild(m);
@@ -522,18 +751,23 @@
         document.getElementById('calw-wp-close').onclick = close;
         document.getElementById('calw-wp-close2').onclick = close;
         ov.onclick = close;
-        document.getElementById('calw-wp-lock').onclick = function () { setCalendarWallpaper('lock'); };
-        document.getElementById('calw-wp-home').onclick = function () { setCalendarWallpaper('system'); };
+        document.getElementById('calw-wp-vw').onclick = function () { __view = 'week'; markViewBtns(); draw(); };
+        document.getElementById('calw-wp-vm').onclick = function () { __view = 'month'; markViewBtns(); draw(); };
+        document.getElementById('calw-wp-lock').onclick = function () { setCalendarWallpaper(__view, 'lock'); };
+        document.getElementById('calw-wp-home').onclick = function () { setCalendarWallpaper(__view, 'system'); };
+        document.getElementById('calw-wp-both').onclick = function () { setCalendarWallpaper(__view, 'both'); };
+        markViewBtns();
+        draw();
     }
 
-    async function setCalendarWallpaper(target) {
+    async function setCalendarWallpaper(view, target) {
         var P = getParsis();
         if (!P || !P.setWallpaperFromBase64) {
             toast('تنظیم پس‌زمینه فقط در اپ اندروید است — می‌توانید تصویر را دانلود کنید.');
             return;
         }
         try {
-            var canvas = drawCalendarWallpaper(1);
+            var canvas = (view === 'month') ? drawCalendarMonthWallpaper(1) : drawCalendarWallpaper(1);
             if (!canvas) { toast('ساخت تصویر ناموفق بود'); return; }
             var b64 = canvas.toDataURL('image/png').split(',')[1];
             toast('⏳ در حال تنظیم پس‌زمینه…');
@@ -761,12 +995,13 @@
         var calLockWpBtn = document.getElementById('set-calw-lock-btn');
         if (calLockWpBtn && !calLockWpBtn._awBound) {
             calLockWpBtn._awBound = true;
-            calLockWpBtn.addEventListener('click', function () { setCalendarWallpaper('lock'); });
+            /* ✅ v2.7.4 — نمای ماه کامل (زیباتر و کاربردی‌تر برای قفل) */
+            calLockWpBtn.addEventListener('click', function () { setCalendarWallpaper('month', 'lock'); });
         }
         var calHomeWpBtn = document.getElementById('set-calw-home-btn');
         if (calHomeWpBtn && !calHomeWpBtn._awBound) {
             calHomeWpBtn._awBound = true;
-            calHomeWpBtn.addEventListener('click', function () { setCalendarWallpaper('system'); });
+            calHomeWpBtn.addEventListener('click', function () { setCalendarWallpaper('week', 'system'); });
         }
 
         /* وضعیت اولیه بخش‌ها */
@@ -820,6 +1055,7 @@
         openWallpaperPreview: openWallpaperPreview,
         setCalendarWallpaper: setCalendarWallpaper,
         drawCalendarWallpaper: drawCalendarWallpaper,
+        drawCalendarMonthWallpaper: drawCalendarMonthWallpaper,
         updateWidgetStatus: updateWidgetStatus,
         updateSmsStatus: updateSmsStatus,
         updateCameraStatus: updateCameraStatus,
@@ -827,5 +1063,5 @@
         requestAlarmPerm: requestAlarmPerm
     };
 
-    console.log('✅ [modules/native-widgets.js] loaded');
+    console.log('✅ [modules/native-widgets.js] loaded — v2.7.4 (والپیپر ماه کامل برای صفحهٔ قفل + نمای هفتگی)');
 })();

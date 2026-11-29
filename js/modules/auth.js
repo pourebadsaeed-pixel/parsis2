@@ -13,16 +13,142 @@
     try {
         var users = DB.load('users', null);
         if (!users || !Array.isArray(users) || users.length === 0) {
-            /* ✅ v2.0.1 — رمز پیش‌فرض هم حالا هش می‌شود (SHA-256 + salt) */
-            var rec = (typeof parsisMakePasswordRecord === 'function')
-                ? parsisMakePasswordRecord('گویندگان') : null;
-            var admin = { id: 'u_admin', username: 'سرپرست', personId: '', isAdmin: true, active: true };
-            if (rec) { admin.passHash = rec.passHash; admin.salt = rec.salt; }
-            else { admin.password = 'گویندگان'; } /* fallback در صورت نبود ماژول */
-            DB.save('users', [admin]);
+            /* ✅ v2.7.4 — اصلاح امنیتی: هیچ رمز پیش‌فرض معروفی دیگر ساخته نمی‌شود.
+               حساب سرپرست با یک رمز تصادفیِ نامعلوم ساخته می‌شود (فقط هش) و کاربر
+               باید بار اول از پنجرهٔ «تنظیم رمز سرپرست» رمز خودش را تعیین کند. */
+            if (typeof getDefaultUsers === 'function') {
+                DB.save('users', getDefaultUsers());
+            } else {
+                var admin = { id: 'u_admin', username: 'سرپرست', personId: '', isAdmin: true, active: true, passSet: false };
+                if (typeof parsisMakePasswordRecord === 'function') {
+                    var secret = 'rnd-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-parsis';
+                    var rec = parsisMakePasswordRecord(secret);
+                    admin.passHash = rec.passHash; admin.salt = rec.salt;
+                } else {
+                    admin.password = secret;
+                }
+                DB.save('users', [admin]);
+            }
         }
     } catch (e) {}
 })();
+
+/* ============================================================
+   ✅ v2.7.4 — تنظیم/تغییر اجباری رمز سرپرست
+   دو حالت:
+     • first  — نصب تازه: رمز سرپرست هنوز تنظیم نشده (پنجره روی صفحهٔ ورود)
+     • forced — حساب قدیمی که هنوز با رمز پیش‌فرض «گویندگان» وارد می‌شود؛
+       بعد از ورود موفق، اجباراً رمز جدید تعیین می‌کند و بدون آن وارد اپ نمی‌شود
+   ============================================================ */
+var _adminSetupMode = null;
+
+function openAdminPassSetup(mode) {
+    _adminSetupMode = mode || 'first';
+    var oldOv = document.getElementById('admin-setup-overlay');
+    var oldM = document.getElementById('admin-setup-modal');
+    if (oldOv) oldOv.parentNode.removeChild(oldOv);
+    if (oldM) oldM.parentNode.removeChild(oldM);
+
+    var forced = (_adminSetupMode === 'forced');
+    var ov = document.createElement('div');
+    ov.id = 'admin-setup-overlay';
+    ov.className = 'overlay show';
+    ov.style.zIndex = '1000';
+    var m = document.createElement('div');
+    m.id = 'admin-setup-modal';
+    m.className = 'modal show';
+    m.style.maxWidth = '420px';
+    m.style.zIndex = '1005';
+    m.innerHTML = ''
+        + '<div class="modal-head"><h2>🔐 ' + (forced ? 'تغییر اجباری رمز سرپرست' : 'تنظیم رمز سرپرست') + '</h2></div>'
+        + '<div class="modal-body">'
+        +   '<div style="background:' + (forced ? '#fef2f2' : '#eff6ff') + ';border:1px solid ' + (forced ? '#fecaca' : '#bfdbfe') + ';border-radius:10px;padding:10px 12px;font-size:.74rem;color:#334155;line-height:1.9;margin-bottom:12px">'
+        +     (forced
+        ?     '⚠️ حساب سرپرست این برنامه هنوز با رمز <b>پیش‌فرض قدیمی</b> کار می‌کند. این یعنی هر کسی که اپ یا لینک رله را داشته باشد می‌تواند به دیتای کامل دسترسی پیدا کند. لطفاً همین حالا یک رمز شخصی انتخاب کنید — بدون این کار وارد برنامه نمی‌شوید.'
+        :     'این اولین اجرای برنامه است. برای امنیت دیتای شما، حساب سرپرست هیچ رمز پیش‌فرضی ندارد. لطفاً همین حالا یک رمز شخصی تعیین کنید؛ بعد از آن با نام کاربری «سرپرست» و این رمز وارد می‌شوید.')
+        +   '</div>'
+        +   '<div style="margin-bottom:10px"><label style="font-size:.75rem;font-weight:800;color:#334155;display:block;margin-bottom:4px">رمز جدید (حداقل ۶ کاراکتر)</label>'
+        +   '<input type="password" id="admin-new-pass" dir="ltr" autocomplete="new-password" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:.9rem;box-sizing:border-box"></div>'
+        +   '<div style="margin-bottom:10px"><label style="font-size:.75rem;font-weight:800;color:#334155;display:block;margin-bottom:4px">تکرار رمز جدید</label>'
+        +   '<input type="password" id="admin-new-pass2" dir="ltr" autocomplete="new-password" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:.9rem;box-sizing:border-box"></div>'
+        +   '<div id="admin-setup-err" style="display:none;color:#dc2626;font-size:.72rem;font-weight:800"></div>'
+        + '</div>'
+        + '<div class="modal-foot"><button id="admin-setup-save" class="btn-primary" style="width:100%">💾 ذخیره رمز' + (forced ? ' و ورود به برنامه' : '') + '</button></div>';
+    document.body.appendChild(ov);
+    document.body.appendChild(m);
+
+    document.getElementById('admin-setup-save').onclick = submitAdminPassSetup;
+    setTimeout(function () {
+        var inp = document.getElementById('admin-new-pass');
+        if (inp) inp.focus();
+    }, 100);
+}
+
+function _adminSetupError(msg) {
+    var el = document.getElementById('admin-setup-err');
+    if (el) { el.textContent = msg; el.style.display = 'block'; }
+}
+
+function submitAdminPassSetup() {
+    var p1 = (document.getElementById('admin-new-pass') || {}).value || '';
+    var p2 = (document.getElementById('admin-new-pass2') || {}).value || '';
+    if (p1.length < 6) return _adminSetupError('⚠️ رمز باید حداقل ۶ کاراکتر باشد.');
+    if (p1 !== p2) return _adminSetupError('⚠️ تکرار رمز با رمز جدید یکسان نیست.');
+    try {
+        if (typeof ADMIN_DEFAULT_PASSWORD !== 'undefined' && p1 === ADMIN_DEFAULT_PASSWORD) {
+            return _adminSetupError('⛔ نمی‌توانید همان رمز پیش‌فرض قدیمی را انتخاب کنید.');
+        }
+    } catch (eC) {}
+
+    var users = DB.load('users', []);
+    var found = users.find(function (u) { return u.id === 'u_admin' || u.username === 'سرپرست'; });
+    if (!found) return _adminSetupError('حساب سرپرست یافت نشد.');
+
+    if (typeof parsisMakePasswordRecord === 'function') {
+        var rec = parsisMakePasswordRecord(p1);
+        found.passHash = rec.passHash;
+        found.salt = rec.salt;
+        try { delete found.password; } catch (e) { found.password = undefined; }
+    } else {
+        found.password = p1;
+    }
+    found.passSet = true;
+    DB.save('users', users);
+
+    var ov = document.getElementById('admin-setup-overlay');
+    var m = document.getElementById('admin-setup-modal');
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+
+    if (_adminSetupMode === 'forced') {
+        try { sessionStorage.setItem('parsis.session', JSON.stringify(found)); } catch (e) {}
+        try { DB.save(LS_KEYS.LAST_USER_ID, found.id); } catch (e2) {}
+        try { window.dispatchEvent(new Event('parsisUserChanged')); } catch (e3) {}
+        if (typeof showToast === 'function') showToast('✅ رمز سرپرست تغییر کرد — به برنامه خوش آمدید');
+        setTimeout(function () { location.reload(); }, 250);
+    } else {
+        if (typeof showToast === 'function') showToast('✅ رمز سرپرست تنظیم شد — حالا وارد شوید');
+        setTimeout(function () { location.reload(); }, 250);
+    }
+}
+
+/* بررسی خودکار روی صفحهٔ ورود: اگر رمز سرپرست اصلاً تنظیم نشده باشد
+   (نصب تازه) پنجرهٔ تنظیم رمز باز می‌شود. */
+function checkAdminPassSetupOnLoginScreen() {
+    try {
+        var users = DB.load('users', []);
+        if (!Array.isArray(users) || !users.length) return;
+        var admin = users.find(function (u) { return u.id === 'u_admin' || u.isAdmin === true; });
+        if (!admin) return;
+        if (typeof userPassNeedsSetup !== 'function' || !userPassNeedsSetup(admin)) return;
+        /* اگر هنوز با رمز پیش‌فرض قدیمی قابل ورود باشد، ورود عادی انجام می‌شود
+           و بعد از ورود، تغییر اجباری رمز شروع می‌شود (حالت forced). */
+        var legacy = false;
+        try { legacy = (typeof ADMIN_DEFAULT_PASSWORD !== 'undefined' && typeof parsisVerifyPassword === 'function' && parsisVerifyPassword(admin, ADMIN_DEFAULT_PASSWORD)); } catch (e2) {}
+        if (!legacy) openAdminPassSetup('first');
+    } catch (e) {}
+}
+window.openAdminPassSetup = openAdminPassSetup;
 
 function normalizeFaLogin(s) {
     return String(s || '').replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim().toLowerCase();
@@ -380,14 +506,11 @@ function login() {
 
         var users = DB.load('users', []);
         if (!Array.isArray(users) || users.length === 0) {
-            /* ✅ v2.0.1 — کاربر پیش‌فرض با رمز هش‌شده */
-            var recD = (typeof parsisMakePasswordRecord === 'function')
-                ? parsisMakePasswordRecord('گویندگان') : null;
-            var adminD = { id: 'u_admin', username: 'سرپرست', personId: '', isAdmin: true, active: true };
-            if (recD) { adminD.passHash = recD.passHash; adminD.salt = recD.salt; }
-            else { adminD.password = 'گویندگان'; }
-            users = [adminD];
-            DB.save('users', users);
+            /* ✅ v2.7.4 — دیگر هیچ کاربر پیش‌فرضی با رمز معروف ساخته نمی‌شود؛
+               پنجرهٔ تنظیم رمز سرپرست باز می‌شود. */
+            if (errEl) { errEl.textContent = 'برای شروع، ابتدا رمز سرپرست را تنظیم کنید.'; errEl.style.display = 'block'; }
+            try { openAdminPassSetup('first'); } catch (eS) {}
+            return;
         }
 
         /* ✅ v2.0.1 — ابتدا کاربر با نام کاربری پیدا می‌شود، سپس رمز به‌صورت
@@ -409,6 +532,14 @@ function login() {
                 DB.save('users', users);
                 console.log('[auth] ✅ رمز کاربر به حالت هش‌شده ارتقا یافت');
             } catch (e) { console.warn('[auth] password upgrade failed', e); }
+        }
+
+        /* ✅ v2.7.4 — امنیت: اگر این حساب هنوز با رمز پیش‌فرض قدیمی کار می‌کند،
+           بدون تعیین رمز شخصی جدید اجازه ورود به برنامه داده نمی‌شود. */
+        if (typeof userPassNeedsSetup === 'function' && userPassNeedsSetup(found)) {
+            if (errEl) { errEl.textContent = '🔐 برای امنیت دیتای شما، ابتدا رمز جدید تعیین کنید.'; errEl.style.display = 'block'; }
+            openAdminPassSetup('forced');
+            return;
         }
 
         if (found.active === false) {
@@ -463,6 +594,9 @@ function bindAuthUI() {
     });
 
     updateBiometricUI();
+
+    /* ✅ v2.7.4 — نصب تازه: پنجرهٔ تنظیم رمز سرپرست روی صفحهٔ ورود */
+    setTimeout(checkAdminPassSetupOnLoginScreen, 400);
 }
 
 window.checkAuth = checkAuth;
