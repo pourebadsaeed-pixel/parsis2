@@ -6062,7 +6062,7 @@ jobs:
                             "implementation 'androidx.biometric:biometric:1.1.0'\n    implementation 'org.nanohttpd:nanohttpd:2.3.1'\n    implementation project(':capacitor-android')")
           if 'digital-ink-recognition' not in g:
               g = g.replace("implementation project(':capacitor-android')",
-                            "implementation 'com.google.mlkit:digital-ink-recognition:19.0.0'\n    implementation project(':capacitor-android')")
+                            "implementation 'com.google.mlkit:digital-ink-recognition:18.1.0'\n    implementation project(':capacitor-android')")
           open(bg, 'w', encoding='utf-8').write(g)
           print('gradle deps patched')
 
