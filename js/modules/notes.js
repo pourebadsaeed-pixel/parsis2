@@ -38,6 +38,8 @@ function switchNotesTab(tabName) {
             var titleInp = activePage.querySelector('#nt-title');
             if (titleInp) titleInp.focus();
         }, 120);
+        /* ✅ v2.7.5 — هم‌اندازه‌سازی بوم نقاشی وقتی فرم باز می‌شود */
+        setTimeout(function () { _ntResizeCanvas(); _ntRedraw(); }, 220);
     } else {
         if (addContent) addContent.classList.remove('active');
         if (listContent) listContent.classList.add('active');
@@ -270,6 +272,113 @@ function renderNoteChecklist() {
     }
 }
 
+/* ============================================================
+   ✅ v2.7.5 — نقاشی با انگشت (دست‌نویس) در یادداشت
+   بعد از ذخیرهٔ یادداشت، در صفحهٔ مشاهده، دکمهٔ «تبدیل به متن» هست
+   که با دستیار هوشمند (AI بینایی) متن فارسیِ دست‌نویس را استخراج می‌کند.
+   ============================================================ */
+var _ntDraw = { strokes: [], tool: 'pen', width: 4, drawing: false, baseImg: null, dirty: false };
+var _ntDrawRef = null; /* ref نقاشی ذخیره‌شدهٔ یادداشت جاری */
+
+function _ntCanvas() { return document.getElementById('nt-draw-canvas'); }
+
+function _ntResizeCanvas() {
+    var c = _ntCanvas(); if (!c) return;
+    var dpr = window.devicePixelRatio || 1;
+    var w = c.clientWidth || 600, h = c.clientHeight || 260;
+    if (!w || !h) return;
+    var needW = Math.max(1, Math.round(w * dpr)), needH = Math.max(1, Math.round(h * dpr));
+    if (c.width !== needW || c.height !== needH) {
+        var tmp = document.createElement('canvas');
+        tmp.width = Math.max(1, c.width); tmp.height = Math.max(1, c.height);
+        try { tmp.getContext('2d').drawImage(c, 0, 0); } catch (eT) {}
+        c.width = needW; c.height = needH;
+        _ntRedraw();
+        /* بازکشیدن تصویر پایه (ویرایش نقاشی قبلی) */
+        try { var x = c.getContext('2d'); if (_ntDraw.baseImg) x.drawImage(_ntDraw.baseImg, 0, 0, c.width, c.height); } catch (eB) {}
+    }
+}
+
+function _ntRedraw() {
+    var c = _ntCanvas(); if (!c) return;
+    var x = c.getContext('2d');
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+    if (_ntDraw.baseImg) { try { x.drawImage(_ntDraw.baseImg, 0, 0, c.width, c.height); } catch (eB) {} }
+    _ntDraw.strokes.forEach(function (s) {
+        if (!s || s.pts.length < 1) return;
+        x.strokeStyle = (s.tool === 'eraser') ? '#ffffff' : (s.color || '#111827');
+        x.lineWidth = (s.tool === 'eraser') ? s.w * 3 : s.w;
+        x.lineCap = 'round'; x.lineJoin = 'round';
+        x.beginPath();
+        s.pts.forEach(function (p, i) {
+            var px = p.nx * c.width, py = p.ny * c.height;
+            if (i === 0) { x.moveTo(px, py); x.lineTo(px + 0.01, py); } else x.lineTo(px, py);
+        });
+        x.stroke();
+    });
+}
+
+function _ntBindCanvas() {
+    var c = _ntCanvas(); if (!c || c._ntBound) return;
+    c._ntBound = true;
+    function pos(e) {
+        var r = c.getBoundingClientRect();
+        return {
+            nx: Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))),
+            ny: Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)))
+        };
+    }
+    c.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        _ntResizeCanvas();
+        _ntDraw.drawing = true;
+        try { c.setPointerCapture(e.pointerId); } catch (ec) {}
+        _ntDraw.strokes.push({ tool: _ntDraw.tool, w: _ntDraw.width, color: '#111827', pts: [pos(e)] });
+        _ntRedraw();
+    });
+    c.addEventListener('pointermove', function (e) {
+        if (!_ntDraw.drawing) return;
+        e.preventDefault();
+        var s = _ntDraw.strokes[_ntDraw.strokes.length - 1]; if (!s) return;
+        var p = pos(e);
+        var lp = s.pts[s.pts.length - 1];
+        if (lp && Math.abs(lp.nx - p.nx) < 0.002 && Math.abs(lp.ny - p.ny) < 0.002) return;
+        s.pts.push(p);
+        var x = c.getContext('2d');
+        x.strokeStyle = (s.tool === 'eraser') ? '#ffffff' : (s.color || '#111827');
+        x.lineWidth = ((s.tool === 'eraser') ? s.w * 3 : s.w);
+        x.lineCap = 'round'; x.lineJoin = 'round';
+        x.beginPath();
+        x.moveTo((lp ? lp.nx : p.nx) * c.width, (lp ? lp.ny : p.ny) * c.height);
+        x.lineTo(p.nx * c.width, p.ny * c.height);
+        x.stroke();
+        _ntDraw.dirty = true;
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+        c.addEventListener(ev, function () { _ntDraw.drawing = false; });
+    });
+    var penB = document.getElementById('nt-draw-pen');
+    var erB = document.getElementById('nt-draw-eraser');
+    var unB = document.getElementById('nt-draw-undo');
+    var clB = document.getElementById('nt-draw-clear');
+    var wR = document.getElementById('nt-draw-width');
+    function markTool() {
+        if (penB) penB.style.background = (_ntDraw.tool === 'pen') ? 'var(--primary-light)' : '';
+        if (erB) erB.style.background = (_ntDraw.tool === 'eraser') ? 'var(--primary-light)' : '';
+    }
+    if (penB) penB.onclick = function () { _ntDraw.tool = 'pen'; markTool(); };
+    if (erB) erB.onclick = function () { _ntDraw.tool = 'eraser'; markTool(); };
+    if (unB) unB.onclick = function () { _ntDraw.strokes.pop(); _ntDraw.dirty = true; _ntRedraw(); };
+    if (clB) clB.onclick = function () {
+        if (!_ntDraw.strokes.length && !_ntDraw.baseImg) return;
+        if (!confirm('کل نقاشی پاک شود؟')) return;
+        _ntDraw.strokes = []; _ntDraw.baseImg = null; _ntDraw.dirty = true; _ntRedraw();
+    };
+    if (wR) wR.oninput = function () { _ntDraw.width = Number(this.value) || 4; };
+    markTool();
+    window.addEventListener('resize', function () { setTimeout(_ntResizeCanvas, 120); });
+}
+
 function clearNoteForm() {
     document.getElementById('nt-id').value = '';
     document.getElementById('nt-title').value = '';
@@ -279,9 +388,13 @@ function clearNoteForm() {
     if (catEl) catEl.value = 'personal';
     noteChecklist = []; renderNoteChecklist();
     noteImageRefs = []; renderNoteImages();
+    /* ✅ v2.7.5 — پاک‌کردن بوم نقاشی */
+    _ntDraw.strokes = []; _ntDraw.baseImg = null; _ntDraw.dirty = false; _ntDraw.tool = 'pen';
+    _ntDrawRef = null;
+    _ntResizeCanvas(); _ntRedraw();
 }
 
-function saveNote() {
+async function saveNote() {
     var id = document.getElementById('nt-id').value;
     var title = document.getElementById('nt-title').value.trim();
     if (!title) { alert('عنوان اجباری است.'); return; }
@@ -293,9 +406,36 @@ function saveNote() {
     var checklist = noteChecklist.filter(function (c) { return c.text && c.text.trim(); });
     var existing = id ? DB.load('notes', []).find(function (x) { return x.id === id; }) : null;
 
+    /* ✅ v2.7.5 — ذخیرهٔ نقاشی دست‌نویس به‌صورت تصویر در حافظهٔ تصاویر یادداشت */
+    try {
+        var cc = _ntCanvas();
+        if (cc && (_ntDraw.strokes.length > 0 || _ntDraw.dirty)) {
+            if (_ntDrawRef && _ntDrawRef.id) { _noteImageDB.del(_ntDrawRef.id).catch(function () {}); }
+            _ntDrawRef = null;
+            if (_ntDraw.strokes.length > 0) {
+                var b64 = cc.toDataURL('image/jpeg', 0.92);
+                var bin = atob(b64.split(',')[1]);
+                var arr = new Uint8Array(bin.length);
+                for (var ib = 0; ib < bin.length; ib++) arr[ib] = bin.charCodeAt(ib);
+                var blob2 = new Blob([arr], { type: 'image/jpeg' });
+                var id2 = 'drw-' + uid();
+                await _noteImageDB.open().then(function (db) {
+                    return new Promise(function (res2, rej2) {
+                        var tx = db.transaction('handles', 'readwrite');
+                        tx.objectStore('handles').put({ id: id2, blob: blob2, name: 'handwriting', type: 'image/jpeg', isBlob: true, savedAt: Date.now() });
+                        tx.oncomplete = function () { res2(); };
+                        tx.onerror = function (e3) { rej2(e3.target.error); };
+                    });
+                });
+                _ntDrawRef = { id: id2, name: 'handwriting', isBlob: true, type: 'image/jpeg' };
+            }
+        }
+    } catch (eD) { console.warn('[notes] drawing save failed', eD); }
+
     var note = {
         id: id || uid(), title: title, date: date, content: content, category: category,
         checklist: checklist, imageRefs: noteImageRefs.slice(),
+        drawingRef: _ntDrawRef ? JSON.parse(JSON.stringify(_ntDrawRef)) : (existing && existing.drawingRef && !_ntDraw.dirty ? existing.drawingRef : null),
         archived: existing ? !!existing.archived : false, savedAt: Date.now()
     };
 
@@ -461,6 +601,13 @@ async function openNoteView(noteId) {
         html += '<h3 style="margin:14px 0 10px;color:var(--primary-dark);font-size:0.95rem">🖼 تصاویر (' + toFa(n.imageRefs.length) + ')</h3><div class="note-images" id="note-view-images"></div>';
     }
 
+    /* ✅ v2.7.5 — نقاشی دست‌نویس + دکمهٔ تبدیل به متن */
+    if (n.drawingRef) {
+        html += '<h3 style="margin:14px 0 10px;color:var(--primary-dark);font-size:0.95rem">✍️ نقاشی دست‌نویس</h3>'
+            + '<div class="note-images" id="note-view-draw"></div>'
+            + '<button type="button" id="note-convert-btn" class="btn-primary" style="margin-top:10px;width:100%">🔤 تبدیل به متن (دستیار هوشمند)</button>';
+    }
+
     body.innerHTML = html;
 
     var archBtn = document.getElementById('noteview-archive');
@@ -490,7 +637,22 @@ async function openNoteView(noteId) {
             noteChecklist = JSON.parse(JSON.stringify(note.checklist || []));
             noteImageRefs = (note.imageRefs || []).slice();
             renderNoteChecklist(); renderNoteImages();
+            /* ✅ v2.7.5 — بارگذاری نقاشی قبلی روی بوم برای ویرایش */
+            _ntDrawRef = note.drawingRef || null;
+            _ntDraw.strokes = []; _ntDraw.dirty = false; _ntDraw.baseImg = null;
             switchNotesTab('add');
+            setTimeout(function () {
+                _ntResizeCanvas(); _ntRedraw();
+                if (_ntDrawRef) {
+                    var dLoader = _ntDrawRef.isBlob ? loadNoteImageRefBlob(_ntDrawRef) : loadNoteImageRef(_ntDrawRef);
+                    dLoader.then(function (du) {
+                        if (!du) { _ntRedraw(); return; }
+                        var dimg = new Image();
+                        dimg.onload = function () { _ntDraw.baseImg = dimg; _ntRedraw(); };
+                        dimg.src = du;
+                    }).catch(function () { _ntRedraw(); });
+                }
+            }, 200);
         }, 150);
     };
 
@@ -526,6 +688,30 @@ async function openNoteView(noteId) {
                 });
             })(n.imageRefs[ii]);
         }
+    }
+
+    /* ✅ v2.7.5 — نمایش نقاشی دست‌نویس + دکمهٔ تبدیل به متن */
+    if (n.drawingRef) {
+        var dBox = document.getElementById('note-view-draw');
+        if (dBox) {
+            var dLoading = document.createElement('div'); dLoading.className = 'note-img-loading'; dLoading.textContent = '⏳'; dBox.appendChild(dLoading);
+            var dLoader = n.drawingRef.isBlob ? loadNoteImageRefBlob(n.drawingRef) : loadNoteImageRef(n.drawingRef);
+            dLoader.then(function (dUrl) {
+                if (dLoading.parentNode) dLoading.parentNode.removeChild(dLoading);
+                if (dUrl) {
+                    var dImg = document.createElement('img');
+                    dImg.src = dUrl; dImg.alt = 'نقاشی دست‌نویس';
+                    dImg.style.cssText = 'max-width:100%;border-radius:10px;border:1px solid var(--border);cursor:zoom-in';
+                    dImg.addEventListener('click', function () { openImageView(dUrl); });
+                    dBox.appendChild(dImg);
+                } else {
+                    var dPh = document.createElement('div'); dPh.className = 'note-img-missing'; dPh.textContent = '❌'; dPh.title = 'تصویر نقاشی یافت نشد';
+                    dBox.appendChild(dPh);
+                }
+            });
+        }
+        var convBtn = document.getElementById('note-convert-btn');
+        if (convBtn) convBtn.onclick = function () { convertNoteDrawingToText(n.id); };
     }
 
     var selAllBtn = document.getElementById('note-sel-all');
@@ -608,6 +794,8 @@ function bindNotesForm() {
         saveBtn.dataset.bound = '1';
         saveBtn.addEventListener('click', saveNote);
     }
+    /* ✅ v2.7.5 — اتصال بوم نقاشی با انگشت */
+    _ntBindCanvas();
 
     var newBtn = document.getElementById('nt-new');
     if (newBtn && !newBtn.dataset.bound) {
@@ -657,6 +845,60 @@ function bindNotesForm() {
         });
     }
 }
+
+/* ============================================================
+   ✅ v2.7.5 — تبدیل نقاشی دست‌نویس به متن با دستیار هوشمند
+   (درخواست کاربر: «در یادداشت با انگشت بکشم و تبدیل به متن بشه
+   انگار انگشتم خودکاره و پس از ذخیره سازی دکمه تبدیل به متن داشته باشه»)
+   ============================================================ */
+async function convertNoteDrawingToText(noteId) {
+    var n = DB.load('notes', []).find(function (x) { return x.id === noteId; });
+    if (!n || !n.drawingRef) { showToast('نقاشی‌ای برای تبدیل نیست.'); return; }
+    try {
+        if (typeof aiCallAPI !== 'function') { showToast('دستیار هوشمند در دسترس نیست.'); return; }
+        try {
+            if (typeof AI !== 'undefined' && !AI.apiKey) {
+                showToast('🔑 کلید دستیار تنظیم نشده — از «دستیار ← ⚙ تنظیمات» کلید را وارد کنید.', 6000);
+                return;
+            }
+        } catch (eK) {}
+        showToast('⏳ در حال خواندن دست‌نویس با هوش مصنوعی…');
+        var url = await (n.drawingRef.isBlob ? loadNoteImageRefBlob(n.drawingRef) : loadNoteImageRef(n.drawingRef));
+        if (!url) { showToast('تصویر نقاشی یافت نشد.'); return; }
+        var img = new Image();
+        await new Promise(function (res3, rej3) { img.onload = res3; img.onerror = rej3; img.src = url; });
+        /* بزرگ‌نمایی دست‌نویس‌های کوچک برای دقت بهتر مدل */
+        var cv = document.createElement('canvas');
+        var sc = Math.max(1, Math.min(2.5, 1000 / Math.max(1, img.width)));
+        cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+        var cx3 = cv.getContext('2d');
+        cx3.fillStyle = '#ffffff'; cx3.fillRect(0, 0, cv.width, cv.height);
+        cx3.drawImage(img, 0, 0, cv.width, cv.height);
+        var dataUrl = cv.toDataURL('image/jpeg', 0.95);
+        var prompt = 'این تصویر یک دست‌نویس فارسی است که با انگشت نوشته شده. فقط متن فارسیِ نوشته‌شده را دقیقاً و بدون هیچ توضیح اضافه‌ای، عین همان استخراج و برگردان. املای کلمات را اصلاح نکن؛ همان را بنویس. اگر کلمه‌ای خوانا نیست با [؟] نشانش بده. اگر تصویر فقط نقاشی است و هیچ متنی ندارد، فقط بنویس: [بدون متن]';
+        var r = await aiCallAPI(prompt, { dataUrl: dataUrl });
+        var txt = '';
+        if (typeof r === 'string') txt = r;
+        else if (r && r.type === 'text') txt = r.content || '';
+        else if (r && r.content) txt = r.content;
+        txt = String(txt || '').trim().replace(/^"|"$/g, '');
+        if (!txt) { showToast('متنِ خوانا پیدا نشد.'); return; }
+        if (txt === '[بدون متن]') { showToast('🖼 این نقاشی متن قابل‌تشخیص ندارد.'); return; }
+        if (!confirm('متن استخراج‌شده از دست‌نویس:\n\n' + txt + '\n\nبه متن یادداشت اضافه شود؟')) return;
+        n.content = (n.content ? n.content + '\n' : '') + txt;
+        var l = DB.load('notes', []);
+        for (var i = 0; i < l.length; i++) { if (l[i].id === n.id) l[i].content = n.content; }
+        DB.save('notes', l);
+        try { if (typeof Hist !== 'undefined' && Hist.log) Hist.log('notes', n.id, 'تبدیل دست‌نویس به متن', null, null, n.title || ''); } catch (eH) {}
+        showToast('✅ متن به یادداشت اضافه شد');
+        renderNotesList();
+        closeNoteView();
+        openNoteView(n.id);
+    } catch (e) {
+        showToast('⚠️ تبدیل ناموفق: ' + ((e && e.persian) || (e && e.message) || 'خطای نامشخص'), 6000);
+    }
+}
+window.convertNoteDrawingToText = convertNoteDrawingToText;
 
 window.noteChecklist      = noteChecklist;
 window.noteImageRefs      = noteImageRefs;

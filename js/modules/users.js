@@ -54,16 +54,19 @@ function getDefaultUsers() {
     return [admin];
 }
 
-/* ✅ v2.7.4 — آیا این کاربر هنوز رمز خودش را تنظیم نکرده؟
-   (حساب تازه‌ساخته با رمز تصادفی نامعلوم، یا حساب قدیمی که هنوز
-   رمز پیش‌فرض «گویندگان» رویش فعال است) */
+/* ✅ v2.7.5 — آیا این کاربر هنوز رمز خودش را تنظیم نکرده؟
+   قاعدهٔ اصلی: اگر رمز حساب هنوز همان رمز پیش‌فرض قدیمی باشد — حتی اگر
+   passSet=true شده باشد — حساب «نیازمند تنظیم رمز» است. این باعث می‌شود
+   هیچ مسیری (ورود با نام کاربری، بازیابی نشست، اثر انگشت) نتواند با رمز
+   پیش‌فرض وارد برنامه شود. */
 function userPassNeedsSetup(u) {
     if (!u) return false;
-    if (u.passSet === true) return false;
+    var isDefault = false;
     try {
-        if (typeof parsisVerifyPassword === 'function'
-            && parsisVerifyPassword(u, ADMIN_DEFAULT_PASSWORD)) return true;
+        isDefault = (typeof parsisVerifyPassword === 'function'
+            && parsisVerifyPassword(u, ADMIN_DEFAULT_PASSWORD));
     } catch (e) {}
+    if (isDefault) return true;
     if (u.passSet === false) return true;
     if (!u.passHash && !u.password) return true;
     return false;

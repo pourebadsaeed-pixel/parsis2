@@ -306,6 +306,13 @@ async function registerBiometric() {
 
 /* ورود موفق بعد از احراز هویت بیومتریک */
 function _finishBiometricLogin(found) {
+    /* ✅ v2.7.5 — امنیت: اگر رمز حساب هنوز رمز پیش‌فرض قدیمی باشد، اثر انگشت
+       هم اجازهٔ ورود نمی‌دهد؛ پنجرهٔ «تغییر اجباری رمز» باز می‌شود. */
+    if (typeof userPassNeedsSetup === 'function' && userPassNeedsSetup(found)) {
+        try { showToast('🔐 برای امنیت دیتای شما، ابتدا رمز جدید تعیین کنید.'); } catch (eS) {}
+        try { openAdminPassSetup('forced'); } catch (eF) {}
+        return;
+    }
     try { sessionStorage.setItem('parsis.session', JSON.stringify(found)); } catch (e) {}
     /* ✅ v2.3.0 — اعلام تغییر کاربر تا منو/دسترسی‌ها فوراً هم‌تراز شوند */
     try { window.dispatchEvent(new Event('parsisUserChanged')); } catch (eUC) {}
@@ -477,6 +484,17 @@ function checkAuth() {
         if (found) {
             if (found.active === false) {
                 sessionStorage.removeItem('parsis.session');
+                return false;
+            }
+            /* ✅ v2.7.5 — امنیت: حتی اگر نشست قبلی روی دستگاه مانده باشد،
+               حسابی که هنوز رمز پیش‌فرض قدیمی دارد اجازه ورود ندارد؛
+               نشست باطل و پنجرهٔ «تغییر اجباری رمز» باز می‌شود. */
+            if (typeof userPassNeedsSetup === 'function' && userPassNeedsSetup(found)) {
+                sessionStorage.removeItem('parsis.session');
+                state.currentUser = null;
+                setTimeout(function () {
+                    try { if (typeof openAdminPassSetup === 'function') openAdminPassSetup('forced'); } catch (eF) {}
+                }, 350);
                 return false;
             }
             state.currentUser.isAdmin = found.isAdmin === true;

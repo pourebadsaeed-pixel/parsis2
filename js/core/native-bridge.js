@@ -195,12 +195,14 @@
             var d = (e && e.detail) ? e.detail : {};
             /* Capacitor داده رویداد را مستقیماً روی شیء رویداد هم می‌گذارد */
             var body = String(d.body || (e && e.body) || '');
+            var sender = String(d.sender || (e && e.sender) || '').trim();
             if (!body) return;
             var live = true;
             try { live = DB.load('androidSmsLive', true) !== false; } catch (e0) {}
             if (!live) return;
             if (typeof window.handleMultipleIncomingSms === 'function') {
-                window.handleMultipleIncomingSms(body, 'android', false);
+                /* ✅ v2.7.5 — سرشمارهٔ فرستنده هم ارسال می‌شود (فیلتر الگو) */
+                window.handleMultipleIncomingSms(body, 'android', false, sender);
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
             } else if (typeof window.addSmsToInbox === 'function') {
                 window.addSmsToInbox(body, 'android');
@@ -223,7 +225,8 @@
                     try { live = DB.load('androidSmsLive', true) !== false; } catch (e1) {}
                     if (!live) break;
                     if (typeof window.handleMultipleIncomingSms === 'function') {
-                        var r2 = window.handleMultipleIncomingSms(String(items[i].body || ''), 'android-buffer', false);
+                        /* ✅ v2.7.5 — سرشمارهٔ بافر نیتیو هم پاس داده می‌شود */
+                        var r2 = window.handleMultipleIncomingSms(String(items[i].body || ''), 'android-buffer', false, String(items[i].sender || ''));
                         if (r2 && r2.ok && (r2.matched + r2.unmatched) > 0) added++;
                     } else if (typeof window.addSmsToInbox === 'function' && window.addSmsToInbox(String(items[i].body || ''), 'android-buffer').ok) added++;
                 }

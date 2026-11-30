@@ -237,7 +237,9 @@
             jDate: WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aJ.d) + ' ' + JALALI_MONTHS[aJ.m - 1] + ' ' + toFa(aJ.y),
             gDate: WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aG.d) + ' ' + GREG_MONTHS[aG.m] + ' ' + toFa(aG.y),
             days: [],
-            events: []
+            events: [],
+            /* ✅ v2.7.5 — پنج هفته (‎-۲ تا +۲) برای دکمه‌های «هفتهٔ قبل/بعد» ویجت */
+            weeks: []
         };
         try { data.updatedAt = todayJalaliStr() + ' — ' + tsToJalaliTime(Date.now()); } catch (eT) {}
         d.days.forEach(function (dd) {
@@ -251,6 +253,31 @@
                 tm: ev.time ? toFaTime(ev.time) : '',
                 hol: !!ev.isHoliday
             });
+        });
+        /* ✅ v2.7.5 — هفته‌های مجاور برای ناوبری ویجت */
+        [-2, -1, 0, 1, 2].forEach(function (off) {
+            var w;
+            try { w = window.buildCalendarWidgetData(off); } catch (eW) { return; }
+            if (!w || !w.days || !w.days.length) return;
+            var week = {
+                off: off,
+                label: WEEKDAYS_FA[w.anchorJ.wd] + ' ' + toFa(w.anchorJ.d) + ' ' + JALALI_MONTHS[w.anchorJ.m - 1] + ' ' + toFa(w.anchorJ.y),
+                days: [],
+                events: []
+            };
+            w.days.forEach(function (dd) {
+                week.days.push({ n: dd.name, jd: dd.jd, gd: dd.gd, hol: !!dd.isHoliday, today: !!dd.isToday });
+            });
+            w.events.slice(0, 30).forEach(function (ev) {
+                var dd = String(ev.date).split('/');
+                week.events.push({
+                    d: toFa(dd[2]) + ' ' + JALALI_MONTHS[Number(dd[1]) - 1],
+                    t: String(ev.title || ''),
+                    tm: ev.time ? toFaTime(ev.time) : '',
+                    hol: !!ev.isHoliday
+                });
+            });
+            data.weeks.push(week);
         });
         return data;
     }
@@ -769,19 +796,59 @@
         try {
             var canvas = (view === 'month') ? drawCalendarMonthWallpaper(1) : drawCalendarWallpaper(1);
             if (!canvas) { toast('ساخت تصویر ناموفق بود'); return; }
-            var b64 = canvas.toDataURL('image/png').split(',')[1];
-            toast('⏳ در حال تنظیم پس‌زمینه…');
+            /* ✅ v2.7.5 — JPEG با کیفیت بالا: حجم پل چند برابر کمتر و تنظیم سریع‌تر */
+            var b64 = canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
+            var label = target === 'lock' ? 'صفحهٔ قفل' : (target === 'system' ? 'صفحهٔ اصلی' : 'قفل و صفحهٔ اصلی');
+            toast('⏳ در حال تنظیم پس‌زمینهٔ ' + label + '…');
             var r = await P.setWallpaperFromBase64({ base64: b64, target: target || 'lock' });
-            if (r && r.ok) {
-                toast(r.lockOk && r.systemOk
-                    ? '✅ پس‌زمینهٔ قفل و صفحهٔ اصلی تنظیم شد'
-                    : (r.lockOk ? '✅ پس‌زمینهٔ صفحه قفل تنظیم شد' : '✅ پس‌زمینهٔ صفحه اصلی تنظیم شد'));
+            if (!r) { toast('⚠️ تنظیم پس‌زمینه پاسخ نداد — دوباره تلاش کنید'); return; }
+            var lockOk = r.lockOk === true, sysOk = r.systemOk === true;
+            var wantLock = (target === 'lock' || target === 'both');
+            var wantSys = (target === 'system' || target === 'both');
+            if (r.ok && ((wantLock && lockOk) || (wantSys && sysOk))) {
+                if (wantLock && wantSys && lockOk && sysOk) toast('✅ پس‌زمینهٔ قفل و صفحهٔ اصلی تنظیم شد');
+                else if (wantLock && lockOk) toast('✅ پس‌زمینهٔ صفحهٔ قفل تنظیم شد — قفل گوشی را باز کنید و ببینید');
+                else if (wantSys && sysOk) toast('✅ پس‌زمینهٔ صفحهٔ اصلی تنظیم شد');
+                /* اگر یکی از دو مسیر رد شد، راهنمای دستگاه نشان داده می‌شود */
+                if (wantLock && !lockOk && wantSys && sysOk) {
+                    toast('⚠️ صفحهٔ اصلی تنظیم شد؛ ولی قفل رد شد — راهنمای پایین را ببینید');
+                    setTimeout(function () { showLockWallpaperHelp(view); }, 900);
+                }
             } else {
-                toast('⚠️ تنظیم پس‌زمینه ناموفق بود');
+                toast('⚠️ تنظیم پس‌زمینهٔ ' + label + ' ناموفق بود');
+                if (wantLock) setTimeout(function () { showLockWallpaperHelp(view); }, 700);
             }
         } catch (e) {
-            toast('⚠️ خطا در ساخت/تنظیم تصویر');
+            toast('⚠️ خطا در ساخت/تنظیم تصویر' + (e && e.message ? ' — ' + e.message : ''));
         }
+    }
+
+    /* ✅ v2.7.5 — راهنمای گوشی‌هایی که والپیپر قفل را از سرویس خودشان می‌گیرند */
+    function showLockWallpaperHelp(view) {
+        try {
+            var old = document.getElementById('calw-wp-help');
+            if (old) old.remove();
+            var box = document.createElement('div');
+            box.id = 'calw-wp-help';
+            box.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(3px)';
+            box.innerHTML = '<div style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:18px 16px;max-height:80vh;overflow:auto">'
+                + '<div style="font-weight:900;color:#b91c1c;font-size:.95rem;margin-bottom:8px">🖼 والپیپر صفحهٔ قفل اعمال نشد؟</div>'
+                + '<div style="font-size:.78rem;color:#334155;line-height:2">'
+                + 'بسیاری از گوشی‌ها روی صفحهٔ قفل از «سرویس پس‌زمینهٔ خودشان» استفاده می‌کنند و والپیپر برنامه را نادیده می‌گیرند. بسته به برند گوشی:'
+                + '<ul style="margin:8px 0 8px 0;padding-inline-start:20px">'
+                + '<li><b>سامسونگ:</b> تنظیمات ← صفحهٔ قفل ← اگر «Dynamic Lock Screen / Wallpapers» یا «Wallpaper Carousel» فعال است خاموشش کنید و دوباره دکمهٔ «صفحه قفل» را بزنید.</li>'
+                + '<li><b>شیائومی (MIUI):</b> تنظیمات ← Always-on display &amp; Lock screen ← گزینهٔ «Carousel / مجلهٔ قفل» را خاموش کنید.</li>'
+                + '<li><b>هواوی/جی‌بلاگ:</b> تنظیمات ← Home &amp; Wallpaper ← Lock screen magazine را خاموش کنید.</li>'
+                + '</ul>'
+                + 'همچنین گاهی لازم است گوشی را یک بار قفل و باز کنید تا تصویر نو شود. اگر باز هم نشد، تصویر را «دانلود» کنید و از خود اپ تنظیم تصویر گوشی روی قفل بگذارید.'
+                + '</div>'
+                + '<button id="calw-wp-help-close" class="btn-primary" style="width:100%;margin-top:12px">فهمیدم</button>'
+                + '</div>';
+            document.body.appendChild(box);
+            box.onclick = function (ev) { if (ev.target === box) box.remove(); };
+            var btn = document.getElementById('calw-wp-help-close');
+            if (btn) btn.onclick = function () { box.remove(); };
+        } catch (e) {}
     }
 
     /* ============================================================

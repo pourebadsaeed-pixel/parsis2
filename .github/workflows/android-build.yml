@@ -337,7 +337,10 @@ jobs:
                   }
               }
 
-              /* تنظیم تصویر (base64 PNG) به‌عنوان پس‌زمینهٔ قفل/صفحه اصلی */
+              /* تنظیم تصویر (base64) به‌عنوان پس‌زمینهٔ قفل/صفحه اصلی
+                 ✅ v2.7.5 — هم‌اندازه‌سازی تصویر با نمایشگر (سرعت و مصرف حافظه) +
+                 گزارش خطای دقیق هر مسیر (lockError/systemError) تا لایهٔ وب بتواند
+                 راهنمای مشخص نشان دهد (مثلاً خاموش‌کردن «قفل صفحهٔ پویا» سامسونگ). */
               @PluginMethod
               public void setWallpaperFromBase64(PluginCall call) {
                   Context ctx = getContext();
@@ -351,23 +354,46 @@ jobs:
                       byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
                       android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
                       if (bmp == null) { res.put("ok", false); call.reject("decode-failed"); return; }
+
+                      /* هم‌اندازه‌سازی با نمایشگر — اگر تصویر خیلی بزرگ‌تر است کوچک شود */
+                      try {
+                          android.view.WindowManager wmi = (android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+                          if (wmi != null && android.os.Build.VERSION.SDK_INT >= 17) {
+                              android.graphics.Point p = new android.graphics.Point();
+                              wmi.getDefaultDisplay().getRealSize(p);
+                              int maxW = Math.max(p.x, p.y), maxH = Math.min(p.x, p.y);
+                              int bw = bmp.getWidth(), bh = bmp.getHeight();
+                              if (bw > 0 && bh > 0 && (bw > maxW * 1.25f || bh > maxH * 1.25f)) {
+                                  float f = Math.min((float) maxW / bw, (float) maxH / bh) * 1.25f;
+                                  android.graphics.Bitmap sc = android.graphics.Bitmap.createScaledBitmap(bmp,
+                                          Math.max(1, (int) (bw * f)), Math.max(1, (int) (bh * f)), true);
+                                  if (sc != null) { bmp = sc; }
+                              }
+                          }
+                      } catch (Exception eR) {}
+
                       WallpaperManager wm = WallpaperManager.getInstance(ctx);
                       boolean lockOk = false, systemOk = false;
+                      String lockErr = null, sysErr = null;
                       boolean wantLock = "lock".equals(target) || "both".equals(target);
                       boolean wantSystem = "system".equals(target) || "both".equals(target);
                       if (Build.VERSION.SDK_INT >= 24) {
                           if (wantLock) {
-                              try { wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK); lockOk = true; } catch (Exception eL) {}
+                              try { wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK); lockOk = true; }
+                              catch (Exception eL) { lockErr = (eL.getMessage() == null) ? "lock-exception" : eL.getMessage(); }
                           }
                           if (wantSystem) {
-                              try { wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_SYSTEM); systemOk = true; } catch (Exception eS) {}
+                              try { wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_SYSTEM); systemOk = true; }
+                              catch (Exception eS) { sysErr = (eS.getMessage() == null) ? "system-exception" : eS.getMessage(); }
                           }
                       } else {
-                          try { wm.setBitmap(bmp); systemOk = true; } catch (Exception eO) {}
+                          try { wm.setBitmap(bmp); systemOk = true; } catch (Exception eO) { sysErr = eO.getMessage(); }
                       }
                       res.put("ok", lockOk || systemOk);
                       res.put("lockOk", lockOk);
                       res.put("systemOk", systemOk);
+                      if (lockErr != null) res.put("lockError", lockErr);
+                      if (sysErr != null) res.put("systemError", sysErr);
                       call.resolve(res);
                   } catch (Exception e) {
                       res.put("ok", false);
@@ -1469,15 +1495,31 @@ jobs:
            *     پس‌زمینهٔ سفارشی — ذخیره در SharedPreferences با کلید cfg_<id>
            *   • دکمهٔ ⚙ روی سربرگ ویجت برای باز کردن تنظیمات همان نمونه
            *
+           * ✅ v2.7.5 — درخواست کاربر:
+           *   • راست‌چین‌سازی قوی‌تر (setLayoutDirection روی همهٔ بخش‌ها از جاوا)
+           *   • دکمه‌های «هفتهٔ قبل / این هفته / هفتهٔ بعد» — دادهٔ ۵ هفته
+           *     (‎-۲ تا +۲) از لایهٔ وب در data.weeks ارسال می‌شود و افست هر
+           *     نمونه ویجت در SharedPreferences با کلید wk_<id> ذخیره می‌شود.
+           *
            * ساختار ویجت:
            *   • ساعتِ زندهٔ سیستمی (TextClock) — وسطِ بالای ویجت
            *   • تاریخ شمسی + میلادی
+           *   • نوار ناوبری هفته (قبل / این هفته / بعد)
            *   • نوار ۷ روزِ هفته (امروز: گرادیان سبز، تعطیل‌ها: قرمز)
-           *   • فهرست رویدادهای هفته با ListView — قابل اسکرول (درخواست کاربر)
+           *   • فهرست رویدادهای هفتهٔ انتخابی با ListView — قابل اسکرول
            */
           public class CalendarWidgetProvider extends AppWidgetProvider {
 
               public static final String DATA_FILE = "calendar-widget.json";
+
+              /* ✅ v2.7.5 — اکشن‌های ناوبری هفته */
+              public static final String ACTION_CAL_PREV = "ir.parsis.app.widget.CAL_PREV";
+              public static final String ACTION_CAL_NEXT = "ir.parsis.app.widget.CAL_NEXT";
+              public static final String ACTION_CAL_TODAY = "ir.parsis.app.widget.CAL_TODAY";
+
+              /* محدودهٔ مجاز افست هفته — لایهٔ وب ۵ هفته (‎-۲ تا +۲) را ارسال می‌کند */
+              private static final int MIN_OFF = -2;
+              private static final int MAX_OFF = 2;
 
               /* رنگ‌های پیش‌فرض متن — تم تیره */
               private static final int DARK_NAME = 0xFFB8C4DC;
@@ -1540,12 +1582,48 @@ jobs:
                   return cfg;
               }
 
+              /* ✅ v2.7.5 — افست هفتهٔ هر نمونه ویجت (wk_<id>) */
+              public static int readWeekOffset(Context ctx, int appWidgetId) {
+                  try {
+                      return ParsisWidgetProvider.readCfg(ctx, appWidgetId).optInt("wk", 0);
+                  } catch (Exception e) { return 0; }
+              }
+
+              public static void writeWeekOffset(Context ctx, int appWidgetId, int off) {
+                  try {
+                      JSONObject cfg = ParsisWidgetProvider.readCfg(ctx, appWidgetId);
+                      cfg.put("wk", off);
+                      ParsisWidgetProvider.writeCfg(ctx, appWidgetId, cfg);
+                  } catch (Exception e) {}
+              }
+
               @Override
               public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
                   JSONObject data = readData(ctx);
                   for (int id : ids) {
                       mgr.updateAppWidget(id, buildViews(ctx, data, id));
                   }
+              }
+
+              @Override
+              public void onReceive(Context ctx, Intent intent) {
+                  super.onReceive(ctx, intent);
+                  String a = (intent == null) ? null : intent.getAction();
+                  boolean prev = ACTION_CAL_PREV.equals(a);
+                  boolean next = ACTION_CAL_NEXT.equals(a);
+                  boolean today = ACTION_CAL_TODAY.equals(a);
+                  if (!prev && !next && !today) return;
+                  int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+                  if (id < 0) return;
+                  int off = readWeekOffset(ctx, id);
+                  if (today) off = 0;
+                  else off = Math.max(MIN_OFF, Math.min(MAX_OFF, off + (prev ? -1 : 1)));
+                  writeWeekOffset(ctx, id, off);
+                  JSONObject data = readData(ctx);
+                  AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
+                  mgr.updateAppWidget(id, buildViews(ctx, data, id));
+                  /* ListView باید دوباره داده بخواند */
+                  mgr.notifyAppWidgetViewDataChanged(id, R.id.cw_events);
               }
 
               public void push(Context ctx) {
@@ -1580,6 +1658,44 @@ jobs:
                           PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               }
 
+              /* ✅ v2.7.5 — PendingIntents ناوبری هفته */
+              private PendingIntent navPI(Context ctx, String action, int appWidgetId, int req) {
+                  Intent it = new Intent(ctx, CalendarWidgetProvider.class);
+                  it.setAction(action);
+                  it.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+                  return PendingIntent.getBroadcast(ctx, req, it,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+              }
+
+              /* ✅ v2.7.5 — انتخاب هفتهٔ موردنظر از data.weeks بر اساس افست */
+              static JSONObject weekFor(JSONObject data, int off) {
+                  JSONArray weeks = data.optJSONArray("weeks");
+                  if (weeks != null && weeks.length() > 0) {
+                      for (int i = 0; i < weeks.length(); i++) {
+                          JSONObject w = weeks.optJSONObject(i);
+                          if (w != null && w.optInt("off", 99) == off) return w;
+                      }
+                      /* اگر افست درخواستی ارسال نشده بود، نزدیک‌ترین هفته را برگردان */
+                      int bestIdx = -1, bestDist = Integer.MAX_VALUE;
+                      for (int i = 0; i < weeks.length(); i++) {
+                          JSONObject w = weeks.optJSONObject(i);
+                          if (w == null) continue;
+                          int dist = Math.abs(w.optInt("off", 99) - off);
+                          if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+                      }
+                      if (bestIdx >= 0) return weeks.optJSONObject(bestIdx);
+                  }
+                  /* fallback سازگاری با دادهٔ قدیمی: سطح بالای فایل */
+                  JSONObject top = new JSONObject();
+                  try {
+                      top.put("off", 0);
+                      if (data.has("days")) top.put("days", data.optJSONArray("days"));
+                      if (data.has("events")) top.put("events", data.optJSONArray("events"));
+                      top.put("label", data.optString("jDate", "تقویم هفتگی پارسیس"));
+                  } catch (Exception e) {}
+                  return top;
+              }
+
               private RemoteViews buildViews(Context ctx, JSONObject data, int appWidgetId) {
                   JSONObject cfg = readCalCfg(ctx, appWidgetId);
                   boolean light = "light".equals(cfg.optString("calTheme", "dark"));
@@ -1590,10 +1706,40 @@ jobs:
                   int accent = (int) cfg.optLong("calAccent", 0);
                   if (accent == 0) accent = DEFAULT_ACCENT;
                   int bgColor = (int) cfg.optLong("bgColor", 0);
+                  int off = Math.max(MIN_OFF, Math.min(MAX_OFF, cfg.optInt("wk", 0)));
+                  JSONObject week = weekFor(data, off);
 
                   RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_cal);
                   rv.setOnClickPendingIntent(R.id.cw_root, openApp(ctx));
                   rv.setOnClickPendingIntent(R.id.cw_gear, openConfig(ctx, appWidgetId));
+
+                  /* ✅ v2.7.5 — راست‌چین‌سازی قوی از جاوا (برای همهٔ لانچرها) */
+                  rv.setInt(R.id.cw_root, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_head, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_navrow, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_weekstrip, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_events, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_empty, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+
+                  /* ✅ v2.7.5 — ناوبری هفته: قبل / این هفته / بعد */
+                  rv.setOnClickPendingIntent(R.id.cw_prev, navPI(ctx, ACTION_CAL_PREV, appWidgetId, 91001 + appWidgetId));
+                  rv.setOnClickPendingIntent(R.id.cw_next, navPI(ctx, ACTION_CAL_NEXT, appWidgetId, 92001 + appWidgetId));
+                  rv.setOnClickPendingIntent(R.id.cw_now, navPI(ctx, ACTION_CAL_TODAY, appWidgetId, 93001 + appWidgetId));
+                  rv.setInt(R.id.cw_prev, "setBackgroundResource", light ? R.drawable.wdg_nav_light : R.drawable.wdg_nav);
+                  rv.setInt(R.id.cw_next, "setBackgroundResource", light ? R.drawable.wdg_nav_light : R.drawable.wdg_nav);
+                  rv.setInt(R.id.cw_now, "setBackgroundResource", light ? R.drawable.wdg_nav_now_light : R.drawable.wdg_nav_now);
+                  int navCol = light ? 0xFF334155 : 0xFFC7D4EE;
+                  rv.setTextColor(R.id.cw_prev, navCol);
+                  rv.setTextColor(R.id.cw_next, navCol);
+                  rv.setTextColor(R.id.cw_now, off == 0 ? (light ? 0xFF0369A1 : 0xFF7DD3FC) : navCol);
+                  rv.setTextViewTextSize(R.id.cw_prev, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                  rv.setTextViewTextSize(R.id.cw_next, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                  rv.setTextViewTextSize(R.id.cw_now, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                  /* برچسب هفته: این هفته / ‎+۱ هفته / ‎-۱ هفته ... */
+                  String wkLabel = "این هفته";
+                  if (off > 0) wkLabel = "+" + toFaDigits(off) + " هفته بعد";
+                  else if (off < 0) wkLabel = toFaDigits(-off) + " هفته قبل";
+                  rv.setTextViewText(R.id.cw_now, wkLabel);
 
                   /* ✅ تم — پس‌زمینه و سربرگ */
                   rv.setInt(R.id.cw_root, "setBackgroundResource", light ? R.drawable.widget_bg_light : R.drawable.widget_bg);
@@ -1607,7 +1753,8 @@ jobs:
                   int numCol = light ? LIGHT_NUM : DARK_NUM;
                   int gdCol = light ? LIGHT_GD : DARK_GD;
 
-                  /* تاریخ شمسی + میلادی + ساعت */
+                  /* تاریخ شمسی + میلادی + ساعت — سربرگ همیشه «امروز» است؛
+                     برچسب بازهٔ هفتهٔ انتخابی زیر آن نشان داده می‌شود */
                   rv.setTextViewText(R.id.cw_jdate, data.optString("jDate", "📅 تقویم هفتگی پارسیس"));
                   rv.setTextViewText(R.id.cw_gdate, data.optString("gDate", ""));
                   rv.setTextColor(R.id.cw_clock, clockCol);
@@ -1617,8 +1764,8 @@ jobs:
                   rv.setTextViewTextSize(R.id.cw_jdate, TypedValue.COMPLEX_UNIT_SP, (float) (12 * scale));
                   rv.setTextViewTextSize(R.id.cw_gdate, TypedValue.COMPLEX_UNIT_SP, (float) (9 * scale));
 
-                  /* نوار ۷ روز هفته */
-                  JSONArray days = data.optJSONArray("days");
+                  /* نوار ۷ روز هفتهٔ انتخابی */
+                  JSONArray days = week.optJSONArray("days");
                   int dayCount = (days == null) ? 0 : Math.min(days.length(), 7);
                   for (int i = 0; i < 7; i++) {
                       if (i < dayCount) {
@@ -1669,7 +1816,7 @@ jobs:
                       }
                   }
 
-                  /* فهرست رویدادها — ListView قابل اسکرول */
+                  /* فهرست رویدادهای هفتهٔ انتخابی — ListView قابل اسکرول */
                   Intent svc = new Intent(ctx, CalendarWidgetViewsService.class);
                   svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
                   svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
@@ -1682,6 +1829,20 @@ jobs:
                           PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
                   return rv;
+              }
+
+              /* ✅ v2.7.5 — تبدیل عدد به رقم فارسی برای برچسب هفته */
+              private static String toFaDigits(int n) {
+                  String s = String.valueOf(n);
+                  char[] fa = {'۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'};
+                  StringBuilder b = new StringBuilder();
+                  for (int i = 0; i < s.length(); i++) {
+                      char c = s.charAt(i);
+                      if (c == '-') b.append('−');
+                      else if (c >= '0' && c <= '9') b.append(fa[c - '0']);
+                      else b.append(c);
+                  }
+                  return b.toString();
               }
           }
           JAVA
@@ -1741,6 +1902,17 @@ jobs:
                       if (scale <= 0) scale = 1.0;
                       accent = (int) cfg.optLong("calAccent", 0);
                       if (accent == 0) accent = 0xFF10B981; /* سبز زمردی پیش‌فرض */
+
+                      /* ✅ v2.7.5 — اگر نمونهٔ ویجت روی «هفتهٔ قبل/بعد» است، رویدادهای
+                         همان هفته از data.weeks خوانده می‌شود */
+                      try {
+                          int off = cfg.optInt("wk", 0);
+                          if (off != 0) {
+                              JSONObject w = CalendarWidgetProvider.weekFor(data, off);
+                              JSONArray wev = (w == null) ? null : w.optJSONArray("events");
+                              if (wev != null) events = wev;
+                          }
+                      } catch (Exception eW) {}
                   }
 
                   @Override public void onDestroy() { }
@@ -2556,6 +2728,7 @@ jobs:
 
               <!-- سربرگ: ساعت زندهٔ سیستمی + تاریخ شمسی/میلادی + دکمهٔ تنظیمات -->
               <FrameLayout
+                  android:id="@+id/cw_head"
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
                   android:background="@drawable/widget_header_bg"
@@ -2620,14 +2793,77 @@ jobs:
                       android:background="#26FFFFFF" />
               </FrameLayout>
 
+              <!-- ✅ v2.7.5 — ناوبری هفته: «قبل» در راست (اولین فرزند در RTL)، «این هفته» وسط، «بعد» در چپ -->
+              <LinearLayout
+                  android:id="@+id/cw_navrow"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="horizontal"
+                  android:layoutDirection="rtl"
+                  android:gravity="center"
+                  android:paddingStart="8dp"
+                  android:paddingEnd="8dp"
+                  android:paddingTop="7dp"
+                  android:paddingBottom="2dp">
+
+                  <TextView
+                      android:id="@+id/cw_prev"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:layout_margin="2dp"
+                      android:gravity="center"
+                      android:paddingTop="5dp"
+                      android:paddingBottom="5dp"
+                      android:background="@drawable/wdg_nav"
+                      android:text="‹ هفتهٔ قبل"
+                      android:textColor="#C7D4EE"
+                      android:textSize="11sp"
+                      android:textStyle="bold"
+                      android:singleLine="true" />
+
+                  <TextView
+                      android:id="@+id/cw_now"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1.3"
+                      android:layout_margin="2dp"
+                      android:gravity="center"
+                      android:paddingTop="5dp"
+                      android:paddingBottom="5dp"
+                      android:background="@drawable/wdg_nav_now"
+                      android:text="این هفته"
+                      android:textColor="#7DD3FC"
+                      android:textSize="11sp"
+                      android:textStyle="bold"
+                      android:singleLine="true" />
+
+                  <TextView
+                      android:id="@+id/cw_next"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:layout_margin="2dp"
+                      android:gravity="center"
+                      android:paddingTop="5dp"
+                      android:paddingBottom="5dp"
+                      android:background="@drawable/wdg_nav"
+                      android:text="هفتهٔ بعد ›"
+                      android:textColor="#C7D4EE"
+                      android:textSize="11sp"
+                      android:textStyle="bold"
+                      android:singleLine="true" />
+              </LinearLayout>
+
               <!-- نوار ۷ روز هفته: شنبه از راست؛ امروز سبز زمردی، تعطیل‌ها قرمز -->
               <LinearLayout
+                  android:id="@+id/cw_weekstrip"
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
                   android:orientation="horizontal"
                   android:paddingStart="7dp"
                   android:paddingEnd="7dp"
-                  android:paddingTop="8dp"
+                  android:paddingTop="6dp"
                   android:paddingBottom="4dp">
 
                   <LinearLayout android:id="@+id/cw_c0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="6dp" android:paddingBottom="6dp" android:background="@drawable/wdg_cell" android:layout_margin="2dp">
@@ -2716,6 +2952,8 @@ jobs:
                   android:layout_width="wrap_content"
                   android:layout_height="wrap_content"
                   android:minWidth="54dp"
+                  android:gravity="start"
+                  android:textAlignment="viewStart"
                   android:textColor="#6EE7B7"
                   android:textSize="10sp"
                   android:textStyle="bold"
@@ -2727,6 +2965,9 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_weight="1"
                   android:layout_marginStart="8dp"
+                  android:gravity="start"
+                  android:textAlignment="viewStart"
+                  android:textDirection="rtl"
                   android:textColor="#F1F5F9"
                   android:textSize="11sp"
                   android:maxLines="2"
@@ -5278,6 +5519,42 @@ jobs:
           </shape>
           XML
 
+
+          cat > android/app/src/main/res/drawable/wdg_nav.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- ✅ v2.7.5 — دکمهٔ گرد ناوبری هفته (تم تیره) -->
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <corners android:radius="14dp"/>
+              <solid android:color="#2E3B4F72"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_nav_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- ✅ v2.7.5 — دکمهٔ گرد ناوبری هفته (تم روشن) -->
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <corners android:radius="14dp"/>
+              <solid android:color="#140F172A"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_nav_now.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- ✅ v2.7.5 — دکمهٔ «این هفته» با تأکید آبی (تم تیره) -->
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <corners android:radius="14dp"/>
+              <solid android:color="#330EA5E9"/>
+          </shape>
+          XML
+
+          cat > android/app/src/main/res/drawable/wdg_nav_now_light.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- ✅ v2.7.5 — دکمهٔ «این هفته» با تأکید آبی (تم روشن) -->
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <corners android:radius="14dp"/>
+              <solid android:color="#1F0EA5E9"/>
+          </shape>
+          XML
 
           cat > android/app/src/main/res/drawable/widget_bg_light.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
