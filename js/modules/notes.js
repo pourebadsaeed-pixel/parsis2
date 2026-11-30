@@ -274,8 +274,12 @@ function renderNoteChecklist() {
 
 /* ============================================================
    ✅ v2.7.5 — نقاشی با انگشت (دست‌نویس) در یادداشت
-   بعد از ذخیرهٔ یادداشت، در صفحهٔ مشاهده، دکمهٔ «تبدیل به متن» هست
-   که با دستیار هوشمند (AI بینایی) متن فارسیِ دست‌نویس را استخراج می‌کند.
+   بعد از ذخیرهٔ یادداشت، در صفحهٔ مشاهده، دکمهٔ «تبدیل به متن» هست.
+   ✅ v2.7.8 — تبدیل حالا کاملاً «روی دستگاه» انجام می‌شود (درخواست کاربر:
+   «می‌خوام تبدیل نقاشی به متن در خود نرم‌افزار باشه نه دستیار هوش مصنوعی»):
+   خطوط قلم (stroke) با یادداشت ذخیره و به موتور تشخیص نوشتار داخلی اندروید
+   (ML Kit Digital Ink — مدل رسمی فارسی «fa») پاس داده می‌شود؛ بدون هیچ سرویس
+   ابری، بدون کلید دستیار و بعد از دانلود یک‌بارهٔ مدل، همیشه آفلاین.
    ============================================================ */
 var _ntDraw = { strokes: [], tool: 'pen', width: 4, drawing: false, baseImg: null, dirty: false };
 var _ntDrawRef = null; /* ref نقاشی ذخیره‌شدهٔ یادداشت جاری */
@@ -407,6 +411,28 @@ async function saveNote() {
     var existing = id ? DB.load('notes', []).find(function (x) { return x.id === id; }) : null;
 
     /* ✅ v2.7.5 — ذخیرهٔ نقاشی دست‌نویس به‌صورت تصویر در حافظهٔ تصاویر یادداشت */
+    /* ✅ v2.7.8 — ذخیرهٔ خطوط قلم (stroke) برای تبدیلِ روی دستگاه */
+    var _ntTouched = !!(_ntDraw.strokes.length > 0 || _ntDraw.dirty);
+    var _ntStrokesOut = null;
+    var _ntAspect = 0.26;
+    try {
+        var ccA = _ntCanvas();
+        if (ccA && ccA.width > 0) _ntAspect = ccA.height / Math.max(1, ccA.width);
+    } catch (eAsp) { _ntAspect = 0.26; }
+    var _ntHasPen = false;
+    _ntDraw.strokes.forEach(function (s) { if (s && s.tool !== 'eraser' && s.pts && s.pts.length) _ntHasPen = true; });
+    if (_ntHasPen) {
+        _ntStrokesOut = [];
+        _ntDraw.strokes.forEach(function (s) {
+            if (!s || s.tool === 'eraser' || !s.pts || !s.pts.length) return;
+            var sx = [], sy = [];
+            s.pts.forEach(function (p) {
+                sx.push(Math.round(p.nx * 1000 * 100) / 100);
+                sy.push(Math.round(p.ny * 1000 * _ntAspect * 100) / 100);
+            });
+            _ntStrokesOut.push({ x: sx, y: sy });
+        });
+    }
     try {
         var cc = _ntCanvas();
         if (cc && (_ntDraw.strokes.length > 0 || _ntDraw.dirty)) {
@@ -436,6 +462,9 @@ async function saveNote() {
         id: id || uid(), title: title, date: date, content: content, category: category,
         checklist: checklist, imageRefs: noteImageRefs.slice(),
         drawingRef: _ntDrawRef ? JSON.parse(JSON.stringify(_ntDrawRef)) : (existing && existing.drawingRef && !_ntDraw.dirty ? existing.drawingRef : null),
+        /* ✅ v2.7.8 — خطوط قلم برای تبدیل روی دستگاه (بدون دستیار هوشمند) */
+        drawingStrokes: _ntTouched ? (_ntStrokesOut || []) : ((existing && existing.drawingStrokes) || null),
+        drawingAspect: (_ntStrokesOut ? _ntAspect : ((existing && existing.drawingAspect) || 0)),
         archived: existing ? !!existing.archived : false, savedAt: Date.now()
     };
 
@@ -601,11 +630,15 @@ async function openNoteView(noteId) {
         html += '<h3 style="margin:14px 0 10px;color:var(--primary-dark);font-size:0.95rem">🖼 تصاویر (' + toFa(n.imageRefs.length) + ')</h3><div class="note-images" id="note-view-images"></div>';
     }
 
-    /* ✅ v2.7.5 — نقاشی دست‌نویس + دکمهٔ تبدیل به متن */
+    /* ✅ v2.7.8 — نقاشی دست‌نویس + دکمهٔ تبدیل به متن (روی دستگاه) */
     if (n.drawingRef) {
         html += '<h3 style="margin:14px 0 10px;color:var(--primary-dark);font-size:0.95rem">✍️ نقاشی دست‌نویس</h3>'
-            + '<div class="note-images" id="note-view-draw"></div>'
-            + '<button type="button" id="note-convert-btn" class="btn-primary" style="margin-top:10px;width:100%">🔤 تبدیل به متن (دستیار هوشمند)</button>';
+            + '<div class="note-images" id="note-view-draw"></div>';
+        if (n.drawingStrokes && n.drawingStrokes.length) {
+            html += '<button type="button" id="note-convert-btn" class="btn-primary" style="margin-top:10px;width:100%">🔤 تبدیل به متن (روی دستگاه — بدون اینترنت)</button>';
+        } else {
+            html += '<div style="margin-top:10px;font-size:0.78rem;color:#92400e;background:#fef3c7;border:1px solid #fde68a;border-radius:10px;padding:10px">ℹ️ این نقاشی در نسخهٔ قبل فقط به‌صورت تصویر ذخیره شده و خطِ قلم ندارد. برای تبدیلِ روی دستگاه، یادداشت را ویرایش کنید، دوباره بنویسید و ذخیره کنید.</div>';
+        }
     }
 
     body.innerHTML = html;
@@ -847,55 +880,80 @@ function bindNotesForm() {
 }
 
 /* ============================================================
-   ✅ v2.7.5 — تبدیل نقاشی دست‌نویس به متن با دستیار هوشمند
-   (درخواست کاربر: «در یادداشت با انگشت بکشم و تبدیل به متن بشه
-   انگار انگشتم خودکاره و پس از ذخیره سازی دکمه تبدیل به متن داشته باشه»)
+   ✅ v2.7.5 — تبدیل نقاشی دست‌نویس به متن
+   ✅ v2.7.8 — بازنویسی کامل: تبدیل «روی دستگاه» با موتور تشخیص
+   نوشتار داخلی اندروید (ML Kit Digital Ink — مدل رسمی فارسی fa).
+   دیگر از دستیار هوش مصنوعی، کلید API یا هر سرویس ابری استفاده
+   نمی‌شود؛ مدل فارسی یک‌بار دانلود و بعد از آن همیشه آفلاین است.
    ============================================================ */
 async function convertNoteDrawingToText(noteId) {
     var n = DB.load('notes', []).find(function (x) { return x.id === noteId; });
-    if (!n || !n.drawingRef) { showToast('نقاشی‌ای برای تبدیل نیست.'); return; }
+    if (!n) { showToast('یادداشت یافت نشد.'); return; }
+
+    /* ✅ v2.7.8 — تبدیل فقط با خطوط قلم (stroke) ممکن است */
+    var strokes = (n.drawingStrokes && n.drawingStrokes.length) ? n.drawingStrokes : null;
+    if (!strokes) {
+        if (n.drawingRef) {
+            showToast('⚠️ این نقاشی قبل از این نسخه فقط به‌صورت تصویر ذخیره شده و خطِ قلم ندارد. لطفاً یادداشت را ویرایش کنید، دست‌نوشته را دوباره بکشید و ذخیره کنید تا تبدیلِ روی دستگاه کار کند.', 7000);
+        } else {
+            showToast('نقاشی‌ای برای تبدیل نیست.');
+        }
+        return;
+    }
+
+    /* فقط در اپ اندروید (موتور تشخیص داخلی اندروید) */
+    var P = null;
     try {
-        if (typeof aiCallAPI !== 'function') { showToast('دستیار هوشمند در دسترس نیست.'); return; }
-        try {
-            if (typeof AI !== 'undefined' && !AI.apiKey) {
-                showToast('🔑 کلید دستیار تنظیم نشده — از «دستیار ← ⚙ تنظیمات» کلید را وارد کنید.', 6000);
+        P = (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()
+            && window.Capacitor.Plugins && window.Capacitor.Plugins.Parsis) || null;
+    } catch (eP) { P = null; }
+    if (!P || typeof P.handwritingRecognize !== 'function') {
+        showToast('ℹ️ تبدیل روی دستگاه (بدون اینترنت و بدون دستیار) در اپ اندروید پارسیس فعال است؛ نسخهٔ وب از این قابلیت پشتیبانی نمی‌کند.', 6000);
+        return;
+    }
+
+    try {
+        showToast('⏳ در حال خواندن دست‌نویس روی دستگاه…');
+
+        /* آماده‌سازی مدل فارسی: اگر هنوز دانلود نشده، یک‌بار دانلود می‌شود (بعدش آفلاین) */
+        if (typeof P.handwritingPrepare === 'function') {
+            try {
+                var pr = await P.handwritingPrepare({ lang: 'fa' });
+                if (pr && pr.fresh) showToast('📥 مدل فارسی یک‌بار دانلود شد — از این به بعد تبدیل کاملاً آفلاین است.');
+            } catch (eDl) {
+                showToast('⚠️ دانلود مدل فارسی ناموفق بود — اینترنت را وصل کنید و دوباره تلاش کنید. (فقط بار اول؛ بعدش آفلاین)', 6500);
                 return;
             }
-        } catch (eK) {}
-        showToast('⏳ در حال خواندن دست‌نویس با هوش مصنوعی…');
-        var url = await (n.drawingRef.isBlob ? loadNoteImageRefBlob(n.drawingRef) : loadNoteImageRef(n.drawingRef));
-        if (!url) { showToast('تصویر نقاشی یافت نشد.'); return; }
-        var img = new Image();
-        await new Promise(function (res3, rej3) { img.onload = res3; img.onerror = rej3; img.src = url; });
-        /* بزرگ‌نمایی دست‌نویس‌های کوچک برای دقت بهتر مدل */
-        var cv = document.createElement('canvas');
-        var sc = Math.max(1, Math.min(2.5, 1000 / Math.max(1, img.width)));
-        cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
-        var cx3 = cv.getContext('2d');
-        cx3.fillStyle = '#ffffff'; cx3.fillRect(0, 0, cv.width, cv.height);
-        cx3.drawImage(img, 0, 0, cv.width, cv.height);
-        var dataUrl = cv.toDataURL('image/jpeg', 0.95);
-        var prompt = 'این تصویر یک دست‌نویس فارسی است که با انگشت نوشته شده. فقط متن فارسیِ نوشته‌شده را دقیقاً و بدون هیچ توضیح اضافه‌ای، عین همان استخراج و برگردان. املای کلمات را اصلاح نکن؛ همان را بنویس. اگر کلمه‌ای خوانا نیست با [؟] نشانش بده. اگر تصویر فقط نقاشی است و هیچ متنی ندارد، فقط بنویس: [بدون متن]';
-        var r = await aiCallAPI(prompt, { dataUrl: dataUrl });
+        }
+
+        var r = await P.handwritingRecognize({ lang: 'fa', strokes: strokes });
         var txt = '';
-        if (typeof r === 'string') txt = r;
-        else if (r && r.type === 'text') txt = r.content || '';
-        else if (r && r.content) txt = r.content;
-        txt = String(txt || '').trim().replace(/^"|"$/g, '');
-        if (!txt) { showToast('متنِ خوانا پیدا نشد.'); return; }
-        if (txt === '[بدون متن]') { showToast('🖼 این نقاشی متن قابل‌تشخیص ندارد.'); return; }
-        if (!confirm('متن استخراج‌شده از دست‌نویس:\n\n' + txt + '\n\nبه متن یادداشت اضافه شود؟')) return;
+        if (r && typeof r.text === 'string') txt = r.text;
+        txt = String(txt || '').trim();
+        if (!txt) {
+            var alt = (r && r.candidates && r.candidates.length) ? String(r.candidates[0] || '').trim() : '';
+            if (!alt) { showToast('متنِ خوانا پیدا نشد — لطفاً درشت‌تر و جدا از هم بنویسید.'); return; }
+            txt = alt;
+        }
+        if (!confirm('متن استخراج‌شده از دست‌نویس (روی دستگاه):\n\n' + txt + '\n\nبه متن یادداشت اضافه شود؟')) return;
         n.content = (n.content ? n.content + '\n' : '') + txt;
         var l = DB.load('notes', []);
         for (var i = 0; i < l.length; i++) { if (l[i].id === n.id) l[i].content = n.content; }
         DB.save('notes', l);
-        try { if (typeof Hist !== 'undefined' && Hist.log) Hist.log('notes', n.id, 'تبدیل دست‌نویس به متن', null, null, n.title || ''); } catch (eH) {}
+        try { if (typeof Hist !== 'undefined' && Hist.log) Hist.log('notes', n.id, 'تبدیل دست‌نویس به متن (روی دستگاه)', null, null, n.title || ''); } catch (eH) {}
         showToast('✅ متن به یادداشت اضافه شد');
         renderNotesList();
         closeNoteView();
         openNoteView(n.id);
     } catch (e) {
-        showToast('⚠️ تبدیل ناموفق: ' + ((e && e.persian) || (e && e.message) || 'خطای نامشخص'), 6000);
+        var msg = String((e && e.message) || e || '');
+        if (msg.indexOf('model-not-downloaded') !== -1) {
+            showToast('⚠️ مدل فارسی هنوز روی دستگاه ذخیره نشده — یک‌بار با اینترنت دکمهٔ تبدیل را بزنید تا مدل دانلود شود؛ بعد از آن همیشه آفلاین است.', 6500);
+        } else if (msg.indexOf('no-strokes') !== -1) {
+            showToast('نقاشی‌ای برای تبدیل نیست.');
+        } else {
+            showToast('⚠️ تبدیل ناموفق: ' + (msg || 'خطای نامشخص'), 6000);
+        }
     }
 }
 window.convertNoteDrawingToText = convertNoteDrawingToText;

@@ -103,6 +103,49 @@ function runUserMigrations() {
             });
         }
 
+        /* ✅ v2.7.8 — ریشه‌کنی باگ «با سرپرست لاگین می‌کنم، سرپرست2 وارد می‌شود»:
+           اگر به هر دلیل تاریخی چند رکورد id یکسان داشته باشند (مثلاً دو کاربر
+           با id='u_admin')، بازخوانی نشست (checkAuth) به‌جای رکورد درست، اولین
+           رکورد هم‌id را برمی‌گرداند و نام کاربر عوض می‌شود. اینجا idهای تکراری
+           اصلاح می‌شوند: برای id اصلی سرپرست ('u_admin') اولویت با رکوردی است
+           که نامش دقیقاً «سرپرست» است؛ بقیه id تازه می‌گیرند. */
+        (function dedupeUserIds() {
+            var keepIdx = -1, firstAdminIdx = -1;
+            for (var di = 0; di < users.length; di++) {
+                var du = users[di];
+                if (du.id !== ADMIN_MAIN_ID) continue;
+                if (firstAdminIdx === -1) firstAdminIdx = di;
+                if ((typeof normalizeFaLogin === 'function'
+                        ? normalizeFaLogin(du.username) === normalizeFaLogin(ADMIN_USERNAME)
+                        : (du.username || '').trim() === ADMIN_USERNAME)) { keepIdx = di; break; }
+            }
+            /* اگر هیچ رکوردی با نام «سرپرست» این id را ندارد، اولین رکوردِ دارای
+               id اصلی نگه داشته می‌شود تا منطق تغییر نام آن مختل نشود */
+            if (keepIdx === -1) keepIdx = firstAdminIdx;
+            var seenIds = {};
+            users.forEach(function (u, ix) {
+                if (u.id === ADMIN_MAIN_ID) {
+                    if (ix === keepIdx) return; /* رکورد رسمی «سرپرست» — id اصلی می‌ماند */
+                    var freshA = uid() + '-' + (ix + 1);
+                    try {
+                        if (typeof Hist !== 'undefined' && Hist.log) Hist.log('users', freshA, 'اصلاح شناسهٔ تکراری', { oldId: u.id }, { newId: freshA }, u.username || '');
+                    } catch (eH1) {}
+                    console.warn('[users migration] شناسهٔ تکراری اصلاح شد: ' + u.id + ' → ' + freshA + ' (' + (u.username || '') + ')');
+                    u.id = freshA;
+                    changed = true;
+                    return;
+                }
+                if (!seenIds[u.id]) { seenIds[u.id] = true; return; }
+                var fresh = uid() + '-' + (ix + 1);
+                try {
+                    if (typeof Hist !== 'undefined' && Hist.log) Hist.log('users', fresh, 'اصلاح شناسهٔ تکراری', { oldId: u.id }, { newId: fresh }, u.username || '');
+                } catch (eH) {}
+                console.warn('[users migration] شناسهٔ تکراری اصلاح شد: ' + u.id + ' → ' + fresh + ' (' + (u.username || '') + ')');
+                u.id = fresh;
+                changed = true;
+            });
+        })();
+
         /* اطمینان از وجود سرپرست اصلی */
         var adminById = users.find(function (u) { return u.id === ADMIN_MAIN_ID; });
         var adminByName = users.find(function (u) {

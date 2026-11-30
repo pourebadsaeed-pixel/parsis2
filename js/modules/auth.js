@@ -101,7 +101,12 @@ function submitAdminPassSetup() {
     } catch (eC) {}
 
     var users = DB.load('users', []);
-    var found = users.find(function (u) { return u.id === 'u_admin' || u.username === 'سرپرست'; });
+    /* ✅ v2.7.8 — اولویت با رکوردی که نامش دقیقاً «سرپرست» است؛ چون idهای تکراری
+       در runUserMigrations حذف شده‌اند، تغییر رمز همیشه روی حساب درست اعمال می‌شود. */
+    var _adminMatches = users.filter(function (u) {
+        return u.id === 'u_admin' || u.username === 'سرپرست' || normalizeFaLogin(u.username) === normalizeFaLogin('سرپرست');
+    });
+    var found = _adminMatches.find(function (u) { return normalizeFaLogin(u.username) === normalizeFaLogin('سرپرست'); }) || _adminMatches[0] || null;
     if (!found) return _adminSetupError('حساب سرپرست یافت نشد.');
 
     if (typeof parsisMakePasswordRecord === 'function') {
@@ -121,7 +126,9 @@ function submitAdminPassSetup() {
     if (m && m.parentNode) m.parentNode.removeChild(m);
 
     if (_adminSetupMode === 'forced') {
-        try { sessionStorage.setItem('parsis.session', JSON.stringify(found)); } catch (e) {}
+        /* ✅ v2.7.8 — نشست حداقلی با شناسهٔ رکورد درستِ سرپرست */
+        var _sessS = { id: found.id, username: found.username, personId: found.personId || '', groupId: found.groupId || '', isAdmin: found.isAdmin === true, active: found.active !== false };
+        try { sessionStorage.setItem('parsis.session', JSON.stringify(_sessS)); } catch (e) {}
         try { DB.save(LS_KEYS.LAST_USER_ID, found.id); } catch (e2) {}
         try { window.dispatchEvent(new Event('parsisUserChanged')); } catch (e3) {}
         if (typeof showToast === 'function') showToast('✅ رمز سرپرست تغییر کرد — به برنامه خوش آمدید');
@@ -138,7 +145,11 @@ function checkAdminPassSetupOnLoginScreen() {
     try {
         var users = DB.load('users', []);
         if (!Array.isArray(users) || !users.length) return;
-        var admin = users.find(function (u) { return u.id === 'u_admin' || u.isAdmin === true; });
+        /* ✅ v2.7.8 — این بررسی مخصوص حسابِ اصلیِ «سرپرست» است؛ دیگر اولین
+           کاربرِ سرپرستِ دلخواه (مثلاً سرپرست2) به‌جای آن ارزیابی نمی‌شود. */
+        var admin = users.find(function (u) {
+            return u.id === 'u_admin' || normalizeFaLogin(u.username) === normalizeFaLogin('سرپرست');
+        }) || users.find(function (u) { return u.isAdmin === true; });
         if (!admin) return;
         if (typeof userPassNeedsSetup !== 'function' || !userPassNeedsSetup(admin)) return;
         /* اگر هنوز با رمز پیش‌فرض قدیمی قابل ورود باشد، ورود عادی انجام می‌شود
@@ -313,7 +324,13 @@ function _finishBiometricLogin(found) {
         try { openAdminPassSetup('forced'); } catch (eF) {}
         return;
     }
-    try { sessionStorage.setItem('parsis.session', JSON.stringify(found)); } catch (e) {}
+    /* ✅ v2.7.8 — نشست حداقلی (بدون رمز/هش) با شناسهٔ رکورد واقعی همان کاربر */
+    var _sessB = {
+        id: found.id, username: found.username,
+        personId: found.personId || '', groupId: found.groupId || '',
+        isAdmin: found.isAdmin === true, active: found.active !== false
+    };
+    try { sessionStorage.setItem('parsis.session', JSON.stringify(_sessB)); } catch (e) {}
     /* ✅ v2.3.0 — اعلام تغییر کاربر تا منو/دسترسی‌ها فوراً هم‌تراز شوند */
     try { window.dispatchEvent(new Event('parsisUserChanged')); } catch (eUC) {}
     var btn = document.getElementById('login-bio-btn');
@@ -390,6 +407,16 @@ async function updateBiometricUI() {
     if (bioBtn) {
         if (mode.ok && isEnabled) {
             bioBtn.classList.remove('hidden');
+            /* ✅ v2.7.8 — نام کاربری که با اثر انگشت وارد می‌شود روی دکمه نشان داده
+               می‌شود تا کاربر بداند دقیقاً چه کسی لاگین می‌شود (LAST_USER_ID آخرین
+               کاربر ورود‌کرده است؛ اگر سرپرست2 می‌آید یعنی آخرین بار سرپرست2 لاگین کرده). */
+            var _bioName = '';
+            try {
+                var _lastId = DB.load(LS_KEYS.LAST_USER_ID, '');
+                var _lu = (DB.load('users', []) || []).find(function (u) { return u.id === _lastId; });
+                if (_lu && _lu.username) _bioName = ' — ' + esc(_lu.username);
+            } catch (eN) {}
+            bioBtn.innerHTML = '👤 ورود با اثر انگشت / چهره' + _bioName;
             bioBtn.onclick = loginWithBiometric;
         } else {
             bioBtn.classList.add('hidden');
@@ -481,26 +508,34 @@ function checkAuth() {
     try {
         var users = DB.load('users', []);
         var found = users.find(function (u) { return u.id === state.currentUser.id; });
-        if (found) {
-            if (found.active === false) {
-                sessionStorage.removeItem('parsis.session');
-                return false;
-            }
-            /* ✅ v2.7.5 — امنیت: حتی اگر نشست قبلی روی دستگاه مانده باشد،
-               حسابی که هنوز رمز پیش‌فرض قدیمی دارد اجازه ورود ندارد؛
-               نشست باطل و پنجرهٔ «تغییر اجباری رمز» باز می‌شود. */
-            if (typeof userPassNeedsSetup === 'function' && userPassNeedsSetup(found)) {
-                sessionStorage.removeItem('parsis.session');
-                state.currentUser = null;
-                setTimeout(function () {
-                    try { if (typeof openAdminPassSetup === 'function') openAdminPassSetup('forced'); } catch (eF) {}
-                }, 350);
-                return false;
-            }
-            state.currentUser.isAdmin = found.isAdmin === true;
-            state.currentUser.username = found.username;
-            sessionStorage.setItem('parsis.session', JSON.stringify(state.currentUser));
+        if (!found) {
+            /* ✅ v2.7.8 — نشست بی‌صاحب (کاربر حذف/اصلاح شده) هرگز معتبر نیست؛
+               قبلاً اینجا نشست کهنه با نام قدیمی لاگین می‌شد. */
+            sessionStorage.removeItem('parsis.session');
+            state.currentUser = null;
+            return false;
         }
+        if (found.active === false) {
+            sessionStorage.removeItem('parsis.session');
+            return false;
+        }
+        /* ✅ v2.7.5 — امنیت: حتی اگر نشست قبلی روی دستگاه مانده باشد،
+           حسابی که هنوز رمز پیش‌فرض قدیمی دارد اجازه ورود ندارد؛
+           نشست باطل و پنجرهٔ «تغییر اجباری رمز» باز می‌شود. */
+        if (typeof userPassNeedsSetup === 'function' && userPassNeedsSetup(found)) {
+            sessionStorage.removeItem('parsis.session');
+            state.currentUser = null;
+            setTimeout(function () {
+                try { if (typeof openAdminPassSetup === 'function') openAdminPassSetup('forced'); } catch (eF) {}
+            }, 350);
+            return false;
+        }
+        /* ✅ v2.7.8 — نام/نقش همیشه از رکورد واقعی همان id تازه می‌شود؛
+           چون idهای تکراری در runUserMigrations حذف شده‌اند، دیگر هیچ‌وقت
+           «سرپرست2» جای «سرپرست» نشان داده نمی‌شود. */
+        state.currentUser.isAdmin = found.isAdmin === true;
+        state.currentUser.username = found.username;
+        sessionStorage.setItem('parsis.session', JSON.stringify(state.currentUser));
     } catch (e) {}
 
     setTimeout(renderCurrentUserUI, 500);
@@ -532,10 +567,14 @@ function login() {
         }
 
         /* ✅ v2.0.1 — ابتدا کاربر با نام کاربری پیدا می‌شود، سپس رمز به‌صورت
-           امن (هش یا legacy) بررسی و در صورت نیاز ارتقا داده می‌شود */
-        var found = users.find(function (u) {
+           امن (هش یا legacy) بررسی و در صورت نیاز ارتقا داده می‌شود.
+           ✅ v2.7.8 — اگر به هر دلیل چند رکورد با نام یکسان وجود داشته باشد
+           (مثلاً «سرپرست» و «سرپرست»)، اولویت با رکورد سرپرست (isAdmin) است
+           تا ورود هرگز به کاربر دیگری سرریز نشود. */
+        var _matches = users.filter(function (u) {
             return normalizeFaLogin(u.username) === normalizeFaLogin(user);
         });
+        var found = _matches.find(function (u) { return u.isAdmin === true; }) || _matches[0] || null;
 
         if (!found || !(typeof parsisVerifyPassword === 'function' && parsisVerifyPassword(found, pass))) {
             if (errEl) { errEl.textContent = 'نام کاربری یا کلمه عبور اشتباه است.'; errEl.style.display = 'block'; }
@@ -565,8 +604,19 @@ function login() {
             return;
         }
 
-        try { sessionStorage.setItem('parsis.session', JSON.stringify(found)); } catch (e) {}
-        DB.save(LS_KEYS.LAST_USER_ID, found.id); 
+        /* ✅ v2.7.8 — نشست حداقلی: هرگز passHash/salt/password در نشست ذخیره
+           نمی‌شود و فقط شناسهٔ واقعی همان رکوردِ پیدا‌شده ثبت می‌شود؛
+           بازخوانی نشست پس از رفرش دقیقاً همین id را جست‌وجو می‌کند. */
+        var _sess = {
+            id: found.id,
+            username: found.username,
+            personId: found.personId || '',
+            groupId: found.groupId || '',
+            isAdmin: found.isAdmin === true,
+            active: found.active !== false
+        };
+        try { sessionStorage.setItem('parsis.session', JSON.stringify(_sess)); } catch (e) {}
+        DB.save(LS_KEYS.LAST_USER_ID, found.id);
 
         /* ✅ v2.3.0 — اعلام تغییر کاربر تا منو/دسترسی‌ها فوراً هم‌تراز شوند */
         try { window.dispatchEvent(new Event('parsisUserChanged')); } catch (eUC) {}
