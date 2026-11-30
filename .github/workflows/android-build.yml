@@ -92,6 +92,11 @@ jobs:
           package ir.parsis.app;
 
           import android.Manifest;
+          import android.app.AlarmManager;
+          import android.media.Ringtone;
+          import android.media.RingtoneManager;
+          import android.os.PowerManager;
+          import android.provider.OpenableColumns;
           import android.content.ClipData;
           import android.content.ClipboardManager;
           import android.content.ContentValues;
@@ -116,6 +121,7 @@ jobs:
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import androidx.annotation.NonNull;
+          import androidx.activity.result.ActivityResult;
           import androidx.biometric.BiometricManager;
           import androidx.biometric.BiometricPrompt;
           import androidx.core.app.ActivityCompat;
@@ -128,13 +134,18 @@ jobs:
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.ActivityCallback;
           import com.getcapacitor.annotation.CapacitorPlugin;
 
+          import org.json.JSONArray;
           import org.json.JSONObject;
 
           import java.io.ByteArrayOutputStream;
+          import java.io.File;
           import java.io.FileInputStream;
           import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.io.OutputStream;
           import java.net.Inet4Address;
           import java.net.InetAddress;
           import java.net.NetworkInterface;
@@ -1213,6 +1224,455 @@ jobs:
                           });
                   } catch (Exception e) {
                       call.reject("bad-strokes", e.getMessage());
+                  }
+              }
+
+              /* ============================================================
+                 ✅ v2.7.11 — آلارم رویدادهای تقویم (زمان‌بندی نیتیو اساسی)
+                 قبلاً از Capacitor LocalNotifications استفاده می‌شد که ناپایدار
+                 بود؛ اکنون با AlarmManager.setAlarmClock (دقیق حتی در Doze) +
+                 سرویس پیش‌زمینه برای پخش تکرارشوندهٔ صدای انتخابی کاربر.
+                 ============================================================ */
+
+              private static volatile Intent calAlarmLastIntent = null;
+
+              @Override
+              protected void handleOnNewIntent(Intent intent) {
+                  super.handleOnNewIntent(intent);
+                  try {
+                      if (intent != null && CalAlarmReceiver.ACTION_OPEN.equals(intent.getAction())) {
+                          calAlarmLastIntent = intent;
+                      }
+                  } catch (Exception e) { /* بی‌اثر */ }
+              }
+
+              /* ذخیرهٔ لیست آلارم‌ها در prefs برای باز-زمان‌بندی بعد از بوت */
+              private static void calAlarmSaveList(Context ctx, JSONArray arr) {
+                  try {
+                      CalAlarmReceiver.prefs(ctx).edit().putString(CalAlarmReceiver.KEY_ALARMS, arr.toString()).apply();
+                  } catch (Exception e) {}
+              }
+
+              private boolean calAlarmCanExact() {
+                  try {
+                      if (Build.VERSION.SDK_INT >= 31) {
+                          AlarmManager am = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+                          return am != null && am.canScheduleExactAlarms();
+                      }
+                      return true;
+                  } catch (Exception e) { return true; }
+              }
+
+              private String calAlarmSoundDisplayName(Context ctx, Uri uri) {
+                  try {
+                      if (uri == null) return "";
+                      try {
+                          Ringtone r = RingtoneManager.getRingtone(ctx, uri);
+                          if (r != null) {
+                              String t = r.getTitle(ctx);
+                              if (t != null && t.trim().length() > 0) return t;
+                          }
+                      } catch (Exception e1) {}
+                      try {
+                          Cursor c = ctx.getContentResolver().query(uri, null, null, null, null);
+                          if (c != null) {
+                              try {
+                                  int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                                  if (c.moveToFirst() && idx >= 0) {
+                                      String n = c.getString(idx);
+                                      if (n != null && n.length() > 0) return n;
+                                  }
+                              } finally { try { c.close(); } catch (Exception e2) {} }
+                          }
+                      } catch (Exception e3) {}
+                      String seg = uri.getLastPathSegment();
+                      return seg == null ? "" : seg;
+                  } catch (Exception e) { return ""; }
+              }
+
+              /* کپی فایل صوتی انتخابی به حافظهٔ داخلی اپ — همیشه قابل‌پخش،
+                 حتی بدون دسترسی خواندن مداوم (SAF/media) */
+              private String calAlarmCopySound(Context ctx, Uri uri) {
+                  try {
+                      InputStream in = ctx.getContentResolver().openInputStream(uri);
+                      if (in == null) return null;
+                      String ext = ".audio";
+                      try {
+                          String mime = ctx.getContentResolver().getType(uri);
+                          if (mime != null) {
+                              if (mime.contains("ogg")) ext = ".ogg";
+                              else if (mime.contains("wav")) ext = ".wav";
+                              else if (mime.contains("flac")) ext = ".flac";
+                              else if (mime.contains("mp3") || mime.contains("mpeg")) ext = ".mp3";
+                              else if (mime.contains("mp4") || mime.contains("aac") || mime.contains("m4a")) ext = ".m4a";
+                          }
+                      } catch (Exception e1) {}
+                      File dir = new File(ctx.getFilesDir(), "alarms");
+                      if (!dir.exists()) dir.mkdirs();
+                      File out = new File(dir, "alarm_sound" + ext);
+                      OutputStream os = new FileOutputStream(out, false);
+                      byte[] buf = new byte[8192];
+                      int n;
+                      try {
+                          while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                      } finally {
+                          try { os.flush(); os.close(); } catch (Exception e2) {}
+                          try { in.close(); } catch (Exception e3) {}
+                      }
+                      return out.exists() && out.length() > 0 ? out.getAbsolutePath() : null;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              private void calAlarmApplySound(Context ctx, Uri uri, String name) {
+                  try {
+                      SharedPreferences.Editor ed = CalAlarmReceiver.prefs(ctx).edit();
+                      if (uri == null) {
+                          ed.putString(CalAlarmReceiver.KEY_SOUND_FILE, "");
+                          ed.putString(CalAlarmReceiver.KEY_SOUND_NAME, "");
+                      } else {
+                          String copied = calAlarmCopySound(ctx, uri);
+                          ed.putString(CalAlarmReceiver.KEY_SOUND_FILE, copied != null ? copied : "");
+                          ed.putString(CalAlarmReceiver.KEY_SOUND_NAME,
+                                  (name != null && name.length() > 0) ? name : calAlarmSoundDisplayName(ctx, uri));
+                      }
+                      ed.apply();
+                      CalAlarmReceiver.ensureAlarmChannel(ctx, true);
+                  } catch (Exception e) {}
+              }
+
+              /* ---- زمان‌بندی آلارم‌ها (از JS) ---- */
+              @PluginMethod
+              public void calAlarmSchedule(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                      if (am == null) { call.reject("no alarm manager"); return; }
+
+                      JSArray alarms = call.getArray("alarms");
+                      CalAlarmReceiver.ensureAlarmChannel(ctx, false);
+                      CalAlarmReceiver.cancelAll(ctx, am);
+
+                      JSONArray arr = new JSONArray();
+                      int scheduled = 0;
+                      long now = System.currentTimeMillis();
+                      if (alarms != null) {
+                          for (int i = 0; i < alarms.length(); i++) {
+                              try {
+                                  JSONObject o = alarms.getJSONObject(i);
+                                  long at = o.getLong("at");
+                                  int id = o.getInt("id");
+                                  if (at <= now || id < 0) continue;
+                                  JSONObject s = new JSONObject();
+                                  s.put("id", id);
+                                  s.put("at", at);
+                                  s.put("title", o.optString("title", "🔔 رویداد تقویم"));
+                                  s.put("body", o.optString("body", ""));
+                                  s.put("eventId", o.optString("eventId", ""));
+                                  s.put("date", o.optString("date", ""));
+                                  arr.put(s);
+                                  PendingIntent pi = CalAlarmReceiver.alarmPendingIntent(ctx, id,
+                                          s.getString("title"), s.getString("body"),
+                                          s.getString("eventId"), s.getString("date"));
+                                  CalAlarmReceiver.fireExact(ctx, am, at, pi, id);
+                                  scheduled++;
+                              } catch (Exception eOne) { /* ادامه */ }
+                          }
+                      }
+                      calAlarmSaveList(ctx, arr);
+
+                      JSObject res = new JSObject();
+                      res.put("ok", true);
+                      res.put("scheduled", scheduled);
+                      res.put("canExact", calAlarmCanExact());
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("schedule-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- پاک‌کردن همهٔ آلارم‌ها ---- */
+              @PluginMethod
+              public void calAlarmClearAll(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                      if (am != null) CalAlarmReceiver.cancelAll(ctx, am);
+                      calAlarmSaveList(ctx, new JSONArray());
+                      JSObject res = new JSObject();
+                      res.put("ok", true);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("clear-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- وضعیت کلی برای بخش تنظیمات آلارم ---- */
+              @PluginMethod
+              public void calAlarmStatus(PluginCall call) {
+                  Context ctx = getContext();
+                  JSObject res = new JSObject();
+                  try {
+                      boolean canExact = false, battery = true, notif = true;
+                      int count = 0;
+                      if (ctx != null) {
+                          canExact = calAlarmCanExact();
+                          try {
+                              PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                              battery = pm == null || pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+                          } catch (Exception e1) {}
+                          notif = lockNotifGranted(ctx);
+                          try {
+                              count = new JSONArray(CalAlarmReceiver.prefs(ctx).getString(CalAlarmReceiver.KEY_ALARMS, "[]")).length();
+                          } catch (Exception e2) {}
+                      }
+                      res.put("ok", true);
+                      res.put("canExact", canExact);
+                      res.put("battery", battery);
+                      res.put("notifications", notif);
+                      res.put("count", count);
+                      res.put("soundFile", ctx != null ? CalAlarmReceiver.soundFile(ctx) : "");
+                      res.put("soundName", ctx != null ? CalAlarmReceiver.soundName(ctx) : "");
+                      res.put("sdk", Build.VERSION.SDK_INT);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("status-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- تنظیم مستقیم صدا با URI (مثلاً ذخیره‌شدهٔ قبلی) ---- */
+              @PluginMethod
+              public void calAlarmSetSound(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      String uriStr = call.getString("uri", "");
+                      Uri uri = (uriStr != null && uriStr.length() > 0) ? Uri.parse(uriStr) : null;
+                      calAlarmApplySound(ctx, uri, null);
+                      JSObject res = new JSObject();
+                      res.put("ok", true);
+                      res.put("name", CalAlarmReceiver.soundName(ctx));
+                      res.put("hasFile", CalAlarmReceiver.soundFile(ctx).length() > 0);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("set-sound-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- انتخاب از آلارم‌های سیستم (Ringtone Picker) ---- */
+              @PluginMethod
+              public void calAlarmPickSystemSound(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      android.content.Intent i = new android.content.Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
+                      i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM);
+                      i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "انتخاب صدای آلارم");
+                      i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
+                      startActivityForResult(call, i, "calAlarmPickSystemResult");
+                  } catch (Exception e) {
+                      call.reject("pick-failed", e.getMessage());
+                  }
+              }
+
+              @ActivityCallback
+              private void calAlarmPickSystemResult(PluginCall call, ActivityResult result) {
+                  Context ctx = getContext();
+                  if (ctx == null || call == null) { if (call != null) call.reject("no context"); return; }
+                  try {
+                      android.content.Intent data = result != null ? result.getData() : null;
+                      Uri uri = data != null
+                              ? (Uri) data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                              : null;
+                      if (uri == null) {
+                          JSObject res = new JSObject();
+                          res.put("ok", false);
+                          res.put("canceled", true);
+                          call.resolve(res);
+                          return;
+                      }
+                      calAlarmApplySound(ctx, uri, null);
+                      JSObject res = new JSObject();
+                      res.put("ok", true);
+                      res.put("uri", uri.toString());
+                      res.put("name", CalAlarmReceiver.soundName(ctx));
+                      res.put("hasFile", CalAlarmReceiver.soundFile(ctx).length() > 0);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("pick-result-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- انتخاب از فایل منیجر / موزیک‌های گوشی (SAF) ---- */
+              @PluginMethod
+              public void calAlarmPickFileSound(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                      i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                      i.setType("audio/*");
+                      i.putExtra(android.content.Intent.EXTRA_LOCAL_ONLY, false);
+                      startActivityForResult(call, i, "calAlarmPickFileResult");
+                  } catch (Exception e) {
+                      call.reject("pick-file-failed", e.getMessage());
+                  }
+              }
+
+              @ActivityCallback
+              private void calAlarmPickFileResult(PluginCall call, ActivityResult result) {
+                  Context ctx = getContext();
+                  if (ctx == null || call == null) { if (call != null) call.reject("no context"); return; }
+                  try {
+                      android.content.Intent data = result != null ? result.getData() : null;
+                      Uri uri = data != null ? data.getData() : null;
+                      if (uri == null) {
+                          JSObject res = new JSObject();
+                          res.put("ok", false);
+                          res.put("canceled", true);
+                          call.resolve(res);
+                          return;
+                      }
+                      try {
+                          ctx.getContentResolver().takePersistableUriPermission(uri,
+                                  android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                      } catch (Exception ePerm) { /* کپی محلی انجام می‌شود، لازم نیست */ }
+                      String name = calAlarmSoundDisplayName(ctx, uri);
+                      calAlarmApplySound(ctx, uri, name);
+                      JSObject res = new JSObject();
+                      res.put("ok", true);
+                      res.put("uri", uri.toString());
+                      res.put("name", CalAlarmReceiver.soundName(ctx));
+                      res.put("hasFile", CalAlarmReceiver.soundFile(ctx).length() > 0);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("pick-file-result-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- آلارم تست (۸ ثانیه بعد) ---- */
+              @PluginMethod
+              public void calAlarmTest(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                      if (am == null) { call.reject("no alarm manager"); return; }
+                      long at = System.currentTimeMillis() + 8000;
+                      int id = 1900000123;
+                      PendingIntent pi = CalAlarmReceiver.alarmPendingIntent(ctx, id,
+                              "🔔 تست آلارم پارسیس",
+                              "اگر این نوتیف و صدا را می‌شنوید، آلارم‌ها درست کار می‌کنند ✅",
+                              "__test__", "");
+                      String mode = CalAlarmReceiver.fireExact(ctx, am, at, pi, id);
+                      JSObject res = new JSObject();
+                      res.put("ok", true);
+                      res.put("at", at);
+                      res.put("mode", mode);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("test-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- بازکردن تنظیمات آلارم دقیق (اندروید ۱۲+) ---- */
+              @PluginMethod
+              public void calAlarmOpenExactSettings(PluginCall call) {
+                  try {
+                      android.app.Activity act = getActivity() != null ? getActivity() : bridge.getActivity();
+                      if (act == null) { call.resolve(); return; }
+                      try {
+                          act.startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                  Uri.parse("package:" + getContext().getPackageName())));
+                      } catch (Exception e1) {
+                          act.startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM));
+                      }
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject("open-settings-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- درخواست نادیده‌گرفتن بهینه‌سازی باتری (برای گوشی‌های سخت‌گیر) ---- */
+              @PluginMethod
+              public void calAlarmIgnoreBattery(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      android.app.Activity act = getActivity() != null ? getActivity() : bridge.getActivity();
+                      if (act == null) { call.resolve(); return; }
+                      Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                              Uri.parse("package:" + ctx.getPackageName()));
+                      act.startActivity(i);
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject("battery-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- خواندن و مصرف intent «کلیک روی آلارم» ---- */
+              @PluginMethod
+              public void calAlarmConsumeIntent(PluginCall call) {
+                  JSObject res = new JSObject();
+                  try {
+                      Intent i = calAlarmLastIntent;
+                      android.app.Activity act = getActivity();
+                      if (i == null && act != null) {
+                          Intent li = act.getIntent();
+                          if (li != null && CalAlarmReceiver.ACTION_OPEN.equals(li.getAction())) i = li;
+                      }
+                      if (i != null && CalAlarmReceiver.ACTION_OPEN.equals(i.getAction())) {
+                          res.put("ok", true);
+                          res.put("eventId", i.getStringExtra("calAlarmEventId"));
+                          res.put("date", i.getStringExtra("calAlarmEventDate"));
+                          calAlarmLastIntent = null;
+                          if (act != null) act.setIntent(new Intent());
+                      } else {
+                          res.put("ok", false);
+                      }
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      res.put("ok", false);
+                      call.resolve(res);
+                  }
+              }
+
+              /* ---- شروع/توقف دستی صدا (پیش‌نمایش صدا در تنظیمات) ---- */
+              @PluginMethod
+              public void calAlarmPreviewSound(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      android.app.Activity act = getActivity() != null ? getActivity() : bridge.getActivity();
+                      if (act == null) { call.reject("no activity"); return; }
+                      Intent svc = new Intent(ctx, CalAlarmService.class);
+                      svc.putExtra("notifId", 1900000124);
+                      svc.putExtra("title", "🎵 پیش‌نمایش صدای آلارم");
+                      svc.putExtra("body", "این صدا هنگام آلارم رویداد پخش می‌شود");
+                      if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(svc);
+                      else ctx.startService(svc);
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject("preview-failed", e.getMessage());
+                  }
+              }
+
+              @PluginMethod
+              public void calAlarmStopSound(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      Intent svc = new Intent(ctx, CalAlarmService.class);
+                      svc.setAction(CalAlarmService.ACTION_STOP);
+                      ctx.startService(svc);
+                      JSObject res = new JSObject();
+                      res.put("ok", true);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("stop-failed", e.getMessage());
                   }
               }
           }
@@ -3055,6 +3515,10 @@ jobs:
           cat > android/app/src/main/java/ir/parsis/app/MainActivity.java <<'JAVA'
           package ir.parsis.app;
 
+          import android.app.PendingIntent;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
           import android.os.Bundle;
           import com.getcapacitor.Bridge;
           import com.getcapacitor.BridgeActivity;
@@ -3063,11 +3527,36 @@ jobs:
 
               public static volatile Bridge staticBridge;
 
+              /* ✅ v2.7.11 — آخرین Intent رسیده (کلیک روی آلارم تقویم) تا پلاگین
+                 بتواند رویداد مربوطه را در وب باز کند؛ برای cold-start هم getIntent()
+                 همین کلاس خوانده می‌شود. */
+              public static volatile Intent lastCalAlarmIntent;
+
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(ParsisPlugin.class);
                   super.onCreate(savedInstanceState);
                   staticBridge = this.bridge;
+              }
+
+              @Override
+              public void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  /* launchMode=singleTask — بدون setIntent، getIntent() همیشه
+                     intent قدیمی را برمی‌گرداند و کلیک روی آلارم گم می‌شد */
+                  setIntent(intent);
+                  lastCalAlarmIntent = intent;
+              }
+
+              /* ✅ v2.7.11 — PendingIntent بازکردن اپ برای AlarmClockInfo (آیکن آلارم) */
+              public static PendingIntent alarmOpenPendingIntent(Context ctx, int id) {
+                  try {
+                      Intent i = new Intent(ctx, MainActivity.class);
+                      i.setAction("ir.parsis.app.CAL_ALARM_OPEN");
+                      int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                      if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                      return PendingIntent.getActivity(ctx, id, i, flags);
+                  } catch (Exception e) { return null; }
               }
 
               @Override
@@ -5891,6 +6380,449 @@ jobs:
           XML
 
 
+          cat > android/app/src/main/java/ir/parsis/app/CalAlarmReceiver.java <<'JAVA'
+          package ir.parsis.app;
+
+          import android.app.AlarmManager;
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.provider.Settings;
+
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          /* ============================================================
+             ✅ v2.7.11 — گیرندهٔ آلارم رویدادهای تقویم (رفع اساسی آلارم)
+             قبلاً زمان‌بندی از طریق پلاگین Capacitor LocalNotifications انجام
+             می‌شد که ناپایدار بود (channelId در جایگاه اشتباه، fallback بی‌صدای
+             اندروید ۱۲+، سرکوب در Doze و ...).
+             اکنون:
+               • زمان‌بندی با AlarmManager.setAlarmClock — دقیق حتی در Doze،
+                 بدون نیاز به پرمیشن اضافه در اندروید ۱۳+ (USE_EXACT_ALARM) و
+                 با آیکن آلارم در استاتوس‌بار (مثل ساعت گوشی).
+               • در لحظهٔ آلارم: نوتیفیکیشن اهمیت بالا + Full-Screen Intent
+                 (روی صفحهٔ قفل تمام‌صفحه باز می‌شود) + سرویس پیش‌زمینه که
+                 صدای انتخابی کاربر را تا ۶۰ ثانیه تکرار می‌کند (CalAlarmService).
+               • پس از ری‌استارت گوشی: CalAlarmBootReceiver همهٔ آلارم‌های
+                 آینده را از SharedPreferences دوباره ثبت می‌کند.
+             ============================================================ */
+          public class CalAlarmReceiver extends BroadcastReceiver {
+
+              public static final String PREFS = "parsis_cal_alarm";
+              public static final String KEY_ALARMS = "alarms";
+              public static final String KEY_SOUND_FILE = "soundFile";
+              public static final String KEY_SOUND_NAME = "soundName";
+              public static final String CHANNEL_ID = "parsis-cal-alarm";
+
+              public static final String ACTION_FIRE = "ir.parsis.app.CAL_ALARM_FIRE";
+              public static final String ACTION_OPEN = "ir.parsis.app.CAL_ALARM_OPEN";
+
+              @Override
+              public void onReceive(Context ctx, Intent intent) {
+                  if (ctx == null || intent == null) return;
+                  try {
+                      if (!ACTION_FIRE.equals(intent.getAction())) return;
+                      int id = intent.getIntExtra("notifId", -1);
+                      if (id < 0) return;
+                      String title = intent.getStringExtra("title");
+                      String body = intent.getStringExtra("body");
+                      String eventId = intent.getStringExtra("eventId");
+                      String date = intent.getStringExtra("date");
+
+                      NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm == null) return;
+                      if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return;
+
+                      ensureAlarmChannel(ctx, false);
+
+                      /* ۱) نوتیفیکیشن اهمیت بالا + Full-Screen (روی قفل تمام‌صفحه) */
+                      Intent open = new Intent(ctx, MainActivity.class);
+                      open.setAction(ACTION_OPEN);
+                      if (eventId != null) open.putExtra("calAlarmEventId", eventId);
+                      if (date != null) open.putExtra("calAlarmEventDate", date);
+                      open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                      int pif = PendingIntent.FLAG_UPDATE_CURRENT;
+                      if (Build.VERSION.SDK_INT >= 23) pif |= PendingIntent.FLAG_IMMUTABLE;
+                      PendingIntent contentPi = PendingIntent.getActivity(ctx, id, open, pif);
+
+                      Notification.Builder b;
+                      if (Build.VERSION.SDK_INT >= 26) b = new Notification.Builder(ctx, CHANNEL_ID);
+                      else {
+                          b = new Notification.Builder(ctx);
+                          if (Build.VERSION.SDK_INT >= 16) b.setPriority(Notification.PRIORITY_MAX);
+                      }
+                      b.setContentTitle(title != null ? title : "🔔 رویداد تقویم")
+                       .setContentText(body != null ? body : "")
+                       .setStyle(new Notification.BigTextStyle().bigText(body != null ? body : ""))
+                       .setSmallIcon(ctx.getApplicationInfo().icon)
+                       .setContentIntent(contentPi)
+                       .setAutoCancel(true)
+                       .setCategory(Notification.CATEGORY_ALARM)
+                       .setOnlyAlertOnce(false);
+                      if (Build.VERSION.SDK_INT >= 21) {
+                          b.setFullScreenIntent(contentPi, true);
+                          b.setVisibility(Notification.VISIBILITY_PUBLIC);
+                          b.setDefaults(Notification.DEFAULT_VIBRATE | Notification.DEFAULT_LIGHTS);
+                      }
+                      nm.notify(id, b.build());
+
+                      /* ۲) سرویس پیش‌زمینه برای پخش تکرارشوندهٔ صدای آلارم (تا ۶۰ ثانیه) */
+                      try {
+                          Intent svc = new Intent(ctx, CalAlarmService.class);
+                          svc.putExtra("notifId", id);
+                          svc.putExtra("title", title);
+                          svc.putExtra("body", body);
+                          if (eventId != null) svc.putExtra("eventId", eventId);
+                          if (date != null) svc.putExtra("date", date);
+                          if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(svc);
+                          else ctx.startService(svc);
+                      } catch (Exception eS) { /* اگر سرویس شروع نشد، حداقل نوتیف می‌آید */ }
+                  } catch (Exception e) { /* هرگز crash نکن */ }
+              }
+
+              /* ------------------------------------------------------------
+                 کانال آلارم — اهمیت بالا؛ صدا را CalAlarmService پخش می‌کند
+                 (صدای کانال برای فایل اختصاصی قابل پخش‌شدن نیست) + ویبرهٔ
+                 الگودار، روی صفحهٔ قفل عمومی.
+                 ------------------------------------------------------------ */
+              static SharedPreferences prefs(Context ctx) {
+                  return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+              }
+
+              public static String soundFile(Context ctx) {
+                  try { return prefs(ctx).getString(KEY_SOUND_FILE, ""); } catch (Exception e) { return ""; }
+              }
+
+              public static String soundName(Context ctx) {
+                  try { return prefs(ctx).getString(KEY_SOUND_NAME, ""); } catch (Exception e) { return ""; }
+              }
+
+              public static void ensureAlarmChannel(Context ctx, boolean force) {
+                  try {
+                      NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm == null || Build.VERSION.SDK_INT < 26) return;
+                      if (force) { try { nm.deleteNotificationChannel(CHANNEL_ID); } catch (Exception e2) {} }
+                      if (nm.getNotificationChannel(CHANNEL_ID) != null && !force) return;
+                      NotificationChannel ch = new NotificationChannel(CHANNEL_ID,
+                              "آلارم رویدادهای تقویم", NotificationManager.IMPORTANCE_HIGH);
+                      ch.setDescription("آلارم رویدادها و قرارهای تقویم پارسیس");
+                      ch.setSound(null, null); /* صدا = CalAlarmService (تکرارشونده) */
+                      ch.enableVibration(true);
+                      ch.setVibrationPattern(new long[]{0, 600, 350, 600, 350, 600});
+                      ch.setShowBadge(true);
+                      ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                      nm.createNotificationChannel(ch);
+                  } catch (Exception e) { /* مهم نیست */ }
+              }
+
+              /* صدای پیش‌فرض آلارم سیستم — وقتی کاربر صدا انتخاب نکرده */
+              public static Uri defaultAlarmUri() {
+                  try { return Settings.System.DEFAULT_ALARM_ALERT_URI; } catch (Exception e) { return null; }
+              }
+
+              /* ------------------------------------------------------------
+                 زمان‌بندی نیتیو (پلاگین + بوت‌ریسیور)
+                 ------------------------------------------------------------ */
+              public static int scheduleAlarmsFromPrefs(Context ctx) {
+                  try {
+                      AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                      if (am == null) return 0;
+                      cancelAll(ctx, am);
+                      JSONArray arr = new JSONArray(prefs(ctx).getString(KEY_ALARMS, "[]"));
+                      long now = System.currentTimeMillis();
+                      int scheduled = 0;
+                      for (int i = 0; i < arr.length(); i++) {
+                          try {
+                              JSONObject o = arr.getJSONObject(i);
+                              long at = o.getLong("at");
+                              if (at <= now) continue;
+                              int id = o.getInt("id");
+                              PendingIntent pi = alarmPendingIntent(ctx, id,
+                                      o.optString("title", "🔔 رویداد تقویم"),
+                                      o.optString("body", ""),
+                                      o.optString("eventId", null),
+                                      o.optString("date", null));
+                              fireExact(ctx, am, at, pi, id);
+                              scheduled++;
+                          } catch (Exception eOne) { /* ادامه */ }
+                      }
+                      return scheduled;
+                  } catch (Exception e) {
+                      return 0;
+                  }
+              }
+
+              /* دقیق‌ترین روش موجود: setAlarmClock (دقیق حتی در Doze) →
+                 setExactAndAllowWhileIdle → set معمولی */
+              static String fireExact(Context ctx, AlarmManager am, long at, PendingIntent pi, int id) {
+                  if (am == null || pi == null) return null;
+                  try {
+                      if (Build.VERSION.SDK_INT >= 21) {
+                          PendingIntent openPi = MainActivity.alarmOpenPendingIntent(ctx, id);
+                          am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, openPi), pi);
+                          return "alarmclock";
+                      }
+                  } catch (Exception e1) {
+                      try {
+                          am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                          return "exact";
+                      } catch (Exception e2) { /* ادامه */ }
+                  }
+                  try {
+                      am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                      return "exact";
+                  } catch (Exception e3) {
+                      try { am.set(AlarmManager.RTC_WAKEUP, at, pi); return "inexact"; } catch (Exception e4) {}
+                  }
+                  return null;
+              }
+
+              static PendingIntent alarmPendingIntent(Context ctx, int id,
+                                                      String title, String body, String eventId, String date) {
+                  try {
+                      Intent i = new Intent(ctx, CalAlarmReceiver.class);
+                      i.setAction(ACTION_FIRE);
+                      i.putExtra("notifId", id);
+                      i.putExtra("title", title);
+                      i.putExtra("body", body);
+                      if (eventId != null) i.putExtra("eventId", eventId);
+                      if (date != null) i.putExtra("date", date);
+                      int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                      if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                      return PendingIntent.getBroadcast(ctx, id, i, flags);
+                  } catch (Exception e) { return null; }
+              }
+
+              static void cancelAll(Context ctx, AlarmManager am) {
+                  try {
+                      JSONArray arr = new JSONArray(prefs(ctx).getString(KEY_ALARMS, "[]"));
+                      for (int i = 0; i < arr.length(); i++) {
+                          try {
+                              JSONObject o = arr.getJSONObject(i);
+                              PendingIntent pi = alarmPendingIntent(ctx, o.getInt("id"),
+                                      o.optString("title", ""), "", null, null);
+                              if (pi != null) am.cancel(pi);
+                          } catch (Exception eOne) {}
+                      }
+                  } catch (Exception e) {}
+              }
+          }
+          JAVA
+
+          cat > android/app/src/main/java/ir/parsis/app/CalAlarmService.java <<'JAVA'
+          package ir.parsis.app;
+
+          import android.app.Notification;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.app.Service;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.media.AudioAttributes;
+          import android.media.MediaPlayer;
+          import android.media.RingtoneManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Handler;
+          import android.os.IBinder;
+          import android.os.Looper;
+          import android.os.VibrationEffect;
+          import android.os.Vibrator;
+
+          import java.io.File;
+
+          /* ============================================================
+             ✅ v2.7.11 — سرویس پیش‌زمینهٔ آلارم رویدادها
+             در لحظهٔ آلارم، صدای انتخابی کاربر (فایل کپی‌شده در حافظهٔ داخلی
+             اپ — از آلارم‌های سیستم یا فایل منیجر) را روی جریان ALARM و با
+             تکرار تا ۶۰ ثانیه پخش می‌کند + ویبرهٔ الگودار.
+             توقف: دکمهٔ «خاموش کردن»، کشیدن (swipe) نوتیف، بازکردن اپ با
+             کلیک روی آلارم یا پایان ۶۰ ثانیه.
+             ============================================================ */
+          public class CalAlarmService extends Service {
+
+              public static final String ACTION_STOP = "ir.parsis.app.CAL_ALARM_STOP";
+              private static final long RING_MAX_MS = 60_000;
+
+              private MediaPlayer mp = null;
+              private Vibrator vib = null;
+              private final Handler handler = new Handler(Looper.getMainLooper());
+              private Runnable stopper = null;
+              private boolean ringing = false;
+
+              @Override
+              public IBinder onBind(Intent intent) { return null; }
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  try {
+                      if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+                          stopRing();
+                          stopForeground(true);
+                          stopSelf();
+                          return START_NOT_STICKY;
+                      }
+                      int notifId = intent != null ? intent.getIntExtra("notifId", 1900000123) : 1900000123;
+                      String title = intent != null ? intent.getStringExtra("title") : null;
+                      String body = intent != null ? intent.getStringExtra("body") : null;
+                      String eventId = intent != null ? intent.getStringExtra("eventId") : null;
+                      String date = intent != null ? intent.getStringExtra("date") : null;
+
+                      CalAlarmReceiver.ensureAlarmChannel(this, false);
+                      startForeground(notifId, buildNotification(notifId, title, body, eventId, date));
+                      startRing();
+                      if (stopper != null) handler.removeCallbacks(stopper);
+                      stopper = new Runnable() {
+                          @Override
+                          public void run() {
+                              stopRing();
+                              stopForeground(true);
+                              stopSelf();
+                          }
+                      };
+                      handler.postDelayed(stopper, RING_MAX_MS);
+                  } catch (Exception e) {
+                      try { stopSelf(); } catch (Exception e2) {}
+                  }
+                  return START_NOT_STICKY;
+              }
+
+              private Notification buildNotification(int notifId, String title, String body,
+                                                     String eventId, String date) {
+                  Intent open = new Intent(this, MainActivity.class);
+                  open.setAction(CalAlarmReceiver.ACTION_OPEN);
+                  if (eventId != null) open.putExtra("calAlarmEventId", eventId);
+                  if (date != null) open.putExtra("calAlarmEventDate", date);
+                  open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  int pif = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= 23) pif |= PendingIntent.FLAG_IMMUTABLE;
+                  PendingIntent contentPi = PendingIntent.getActivity(this, notifId, open, pif);
+
+                  /* دکمهٔ خاموش‌کردن — ارسال اکشن STOP به همین سرویسِ در حال اجرا */
+                  Intent stopI = new Intent(this, CalAlarmService.class);
+                  stopI.setAction(ACTION_STOP);
+                  PendingIntent stopPi = PendingIntent.getService(this, notifId + 1, stopI, pif);
+
+                  Notification.Builder b;
+                  if (Build.VERSION.SDK_INT >= 26) b = new Notification.Builder(this, CalAlarmReceiver.CHANNEL_ID);
+                  else {
+                      b = new Notification.Builder(this);
+                      if (Build.VERSION.SDK_INT >= 16) b.setPriority(Notification.PRIORITY_MAX);
+                  }
+                  b.setContentTitle(title != null ? title : "🔔 رویداد تقویم")
+                   .setContentText(body != null ? body : "")
+                   .setStyle(new Notification.BigTextStyle().bigText(body != null ? body : ""))
+                   .setSmallIcon(getApplicationInfo().icon)
+                   .setContentIntent(contentPi)
+                   .setOngoing(true);
+                  if (Build.VERSION.SDK_INT >= 23) {
+                      b.addAction(new Notification.Action.Builder(null, "🔇 خاموش کردن", stopPi).build());
+                  } else {
+                      b.addAction(0, "🔇 خاموش کردن", stopPi);
+                  }
+                  if (Build.VERSION.SDK_INT >= 21) {
+                      b.setFullScreenIntent(contentPi, true);
+                      b.setVisibility(Notification.VISIBILITY_PUBLIC);
+                  }
+                  return b.build();
+              }
+
+              private void startRing() {
+                  if (ringing) return;
+                  try {
+                      Uri sound = null;
+                      String f = CalAlarmReceiver.soundFile(this);
+                      if (f != null && f.length() > 0) {
+                          File file = new File(f);
+                          if (file.exists() && file.length() > 0) sound = Uri.fromFile(file);
+                      }
+                      if (sound == null) sound = CalAlarmReceiver.defaultAlarmUri();
+
+                      mp = new MediaPlayer();
+                      AudioAttributes attrs = new AudioAttributes.Builder()
+                              .setUsage(AudioAttributes.USAGE_ALARM)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                              .build();
+                      if (Build.VERSION.SDK_INT >= 21) mp.setAudioAttributes(attrs);
+                      try { mp.setDataSource(this, sound); } catch (Exception eDS) {
+                          try { mp.setDataSource(this, CalAlarmReceiver.defaultAlarmUri()); } catch (Exception eDS2) {}
+                      }
+                      if (Build.VERSION.SDK_INT >= 21) mp.setLooping(true);
+                      mp.prepare();
+                      if (Build.VERSION.SDK_INT >= 21) mp.setVolume(1.0f, 1.0f);
+                      mp.start();
+                      ringing = true;
+
+                      try {
+                          vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                          if (vib != null) {
+                              long[] pattern = new long[]{0, 600, 350, 600, 350, 600};
+                              if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(pattern, 1));
+                              else vib.vibrate(pattern, 1);
+                          }
+                      } catch (Exception eV) {}
+                  } catch (Exception e) {
+                      ringing = false;
+                  }
+              }
+
+              private void stopRing() {
+                  ringing = false;
+                  try {
+                      if (mp != null) { try { mp.stop(); } catch (Exception e1) {} try { mp.release(); } catch (Exception e2) {} mp = null; }
+                  } catch (Exception e3) {}
+                  try {
+                      if (vib != null) { try { vib.cancel(); } catch (Exception e4) {} vib = null; }
+                  } catch (Exception e5) {}
+                  if (stopper != null) { handler.removeCallbacks(stopper); stopper = null; }
+              }
+
+              @Override
+              public void onDestroy() {
+                  stopRing();
+                  try { stopForeground(true); } catch (Exception e) {}
+                  super.onDestroy();
+              }
+          }
+          JAVA
+
+          cat > android/app/src/main/java/ir/parsis/app/CalAlarmBootReceiver.java <<'JAVA'
+          package ir.parsis.app;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          /* ============================================================
+             ✅ v2.7.11 — باز-زمان‌بندی آلارم‌های رویدادهای تقویم بعد از ری‌استارت
+             گوشی یا به‌روزرسانی اپ. آلارم‌ها (لیست JSON) در SharedPreferences
+             ذخیره می‌شوند و پس از BOOT_COMPLETED / MY_PACKAGE_REPLACED دوباره
+             با AlarmManager ثبت می‌شوند — بدون نیاز به بازکردن اپ.
+             ============================================================ */
+          public class CalAlarmBootReceiver extends BroadcastReceiver {
+
+              @Override
+              public void onReceive(Context ctx, Intent intent) {
+                  if (ctx == null || intent == null) return;
+                  try {
+                      String a = intent.getAction();
+                      if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
+                          CalAlarmReceiver.ensureAlarmChannel(ctx, false);
+                          CalAlarmReceiver.scheduleAlarmsFromPrefs(ctx);
+                      }
+                  } catch (Exception e) { /* هرگز crash نکن */ }
+              }
+          }
+          JAVA
+
           cat > android/app/src/main/res/drawable/wdg_nav.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.7.5 — دکمهٔ گرد ناوبری هفته (تم تیره) -->
@@ -6200,6 +7132,25 @@ jobs:
                       android:exported="false"
                       android:permission="android.permission.BIND_REMOTEVIEWS" />
 
+                  <!-- ✅ v2.7.11 — آلارم رویدادهای تقویم: گیرندهٔ آلارم + سرویس صدا + باز-زمان‌بندی بعد از بوت -->
+                  <receiver
+                      android:name=".CalAlarmReceiver"
+                      android:exported="false" />
+
+                  <service
+                      android:name=".CalAlarmService"
+                      android:exported="false"
+                      android:foregroundServiceType="mediaPlayback" />
+
+                  <receiver
+                      android:name=".CalAlarmBootReceiver"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                  </receiver>
+
                   <!-- ✅ v2.1.0 — تنظیمات ویجت (فونت/رنگ/پس‌زمینه) -->
                   <activity
                       android:name=".widget.WidgetConfigActivity"
@@ -6222,6 +7173,10 @@ jobs:
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+              <!-- ✅ v2.7.11 — آلارم اساسی رویدادها: سرویس صدا + نادیده‌گرفتن بهینه‌سازی باتری -->
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
               <!-- دوربین (پیوست عکس چک/سند) -->
               <uses-permission android:name="android.permission.CAMERA" />

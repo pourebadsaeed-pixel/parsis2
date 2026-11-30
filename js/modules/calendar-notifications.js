@@ -1,35 +1,37 @@
 /* ============================================================
-   پارسیس — نوتیفیکیشن رویدادهای تقویم (✅ v2.7.2)
+   پارسیس — آلارم رویدادهای تقویم (✅ v2.7.11 — بازنویسی اساسی)
    مسیر: js/modules/calendar-notifications.js
 
-   ✅ v2.7.2 — درخواست کاربر:
-     «می‌خوام نوتیفیکیشن مربوط به تقویم به صورت پاپ آپ به صفحه اصلی
-      گوشی بیاد، زیر هم دیگه و روش که کلیک کنم وارد اون رویداد یا
-      یادآوری بشم»
+   ✅ v2.7.11 — درخواست کاربر:
+     «آلارم رویدادها کار نمی‌کنه، درستش کن، اساسی درستش کن»
 
-   چه می‌کند:
-     • برای رویدادهای ثبت‌شدهٔ کاربر در «مدیریت تقویم» (شامل تکرارشونده‌ها)
-       نوتیفیکیشن زمان‌بندی می‌کند — «یادآور» هر رویداد (دقیقه قبل)
-       رعایت می‌شود؛ مقدار ۰ = زمان خود رویداد.
-     • کانال نوتیفیکیشن با اهمیت بالا (HIGH) ساخته می‌شود → نوتیف
-       به‌صورت پاپ‌آپ (Heads-up) روی صفحه اصلی گوشی ظاهر می‌شود.
-     • هر رویداد شناسهٔ عددی یکتا دارد → نوتیف‌ها «زیر هم» دیده می‌شوند
-       (پشت‌سرهم، بدون جایگزین‌شدن).
-     • کلیک روی نوتیف → اپ باز می‌شود، صفحهٔ تقویم (نمای روز) باز می‌شود
-       و همان رویداد در مودال ویرایش/مشاهده باز می‌شود.
+   چرا آلارم‌های قبلی ناپایدار بود؟
+     • زمان‌بندی با پلاگین Capacitor LocalNotifications انجام می‌شد که:
+       - channelId داخل schedule{} قرار می‌گرفت (جایگاه اشتباه) → نوتیف‌ها
+         به کانال پیش‌فرض می‌رفتند (بدون پاپ‌آپ/صدا در خیلی از گوشی‌ها)
+       - روی اندروید ۱۲+ بدون «آلارم دقیق» بی‌صدا به حالت inexact
+         می‌افتاد و آلارم‌ها ساعت‌ها تأخیر می‌خوردند یا کلاً نمی‌آمدند
+       - کنترلی روی Doze/بهینه‌سازی باتری و ری‌استارت گوشی نداشت
+       - صدای آلارم قابل انتخاب نبود
 
-   فقط روی اپ اندروید (Capacitor) فعال است؛ در مرورگر بی‌اثر است.
-   فعال‌سازی: تنظیمات ← بخش «🤖 اندروید» ← «نوتیفیکیشن رویدادهای تقویم»
+   معماری جدید (نیتیو، مستقل از اپ):
+     • زمان‌بندی: Parsis.calAlarmSchedule → AlarmManager.setAlarmClock
+       (دقیق حتی در Doze، آیکن آلارم در استاتوس‌بار مثل ساعت گوشی)
+     • در لحظهٔ آلارم: CalAlarmReceiver → نوتیفیکیشن اهمیت بالا +
+       Full-Screen Intent روی صفحهٔ قفل + CalAlarmService (سرویس
+       پیش‌زمینه) که صدای انتخابی کاربر را تا ۶۰ ثانیه تکرار می‌کند
+     • پس از ری‌استارت گوشی: CalAlarmBootReceiver دوباره همهٔ آلارم‌های
+       آینده را ثبت می‌کند
+     • صدای آلارم: از آلارم‌های سیستم یا فایل منیجر/موزیک‌های گوشی —
+       در «⚙️ تنظیمات» ماژول تقویم
    ============================================================ */
 'use strict';
 
 (function () {
 
-    var CFG_KEY  = 'androidCalNotifs';
-    var SCHED_KEY = 'calNotifScheduledIds';
+    var CFG_KEY   = 'androidCalNotifs';
     var LINK_KEY  = 'calNotifLinks';   /* نگاشت id عددی → {rawId, date} */
-    var CHANNEL_ID = 'parsis-calendar';
-    var MAX_DAYS = 45;
+    var MAX_DAYS  = 45;
     var MAX_NOTIFS = 90;
 
     function isNative() {
@@ -38,10 +40,18 @@
         } catch (e) { return false; }
     }
 
-    function getPlugin() {
+    function getParsis() {
         if (!isNative()) return null;
-        var p = window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
-        return p || null;
+        try {
+            return (window.Capacitor.Plugins && window.Capacitor.Plugins.Parsis) || null;
+        } catch (e) { return null; }
+    }
+
+    function getLN() {
+        if (!isNative()) return null;
+        try {
+            return (window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications) || null;
+        } catch (e) { return null; }
     }
 
     function getCfg() {
@@ -75,23 +85,25 @@
         } catch (e) { return null; }
     }
 
-    /* ------------------------------------------------------------
-       ساخت فهرست نوتیفیکیشن‌ها از رویدادهای تقویم کاربر
-       ------------------------------------------------------------ */
-    function buildNotifications() {
-        var cfg = getCfg();
-        if (!cfg.enabled) return [];
+    function toFaTime(s) {
+        return String(s || '').replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
+    }
+    function toFa(v) {
+        return String(v).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
+    }
 
+    /* ------------------------------------------------------------
+       ساخت فهرست آلارم‌ها از رویدادهای تقویم کاربر
+       (فقط رویدادهای خود کاربر — نه اقساط/دریافتنی/تعطیلات)
+       ------------------------------------------------------------ */
+    function buildAlarmList() {
         var now = Date.now();
         var out = [];
         var links = {};
 
         try {
-            var evs = (typeof calBuildAllEvents === 'function')
-                ? calBuildAllEvents()
-                : [];
+            var evs = (typeof calBuildAllEvents === 'function') ? calBuildAllEvents() : [];
             evs.forEach(function (ev) {
-                /* فقط رویدادهای خود کاربر (نه اقساط/دریافتنی/پیش‌فرض) */
                 if (!ev.rawId || ev.readonly || ev.builtin) return;
 
                 var rem = Number(ev.reminder) || 0; /* دقیقه قبل؛ ۰ = زمان رویداد */
@@ -109,18 +121,20 @@
 
                 out.push({
                     id: id,
+                    at: ts,
                     title: '🔔 ' + (ev.title || 'رویداد تقویم'),
                     body: body,
-                    schedule: { at: new Date(ts), allowWhileIdle: true, channelId: CHANNEL_ID }
+                    eventId: ev.rawId,
+                    date: ev.date
                 });
                 links[id] = { rawId: ev.rawId, date: ev.date };
             });
         } catch (e) {}
 
-        out.sort(function (a, b) { return a.schedule.at.getTime() - b.schedule.at.getTime(); });
+        out.sort(function (a, b) { return a.at - b.at; });
         out = out.slice(0, MAX_NOTIFS);
 
-        /* فقط لینک‌های نوتیف‌های نهایی ذخیره شود */
+        /* فقط لینک‌های آلارم‌های نهایی ذخیره شود */
         var finalLinks = {};
         out.forEach(function (n) { if (links[n.id]) finalLinks[n.id] = links[n.id]; });
         DB.save(LINK_KEY, finalLinks);
@@ -128,118 +142,116 @@
         return out;
     }
 
-    function toFaTime(s) {
-        return String(s || '').replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
-    }
-
     /* ------------------------------------------------------------
-       کانال با اهمیت بالا → نمایش پاپ‌آپی (heads-up) روی صفحه اصلی
-       ------------------------------------------------------------ */
-    async function ensureChannel(p) {
-        try {
-            if (!p || !p.createChannel) return;
-            await p.createChannel({
-                id: CHANNEL_ID,
-                name: 'رویدادهای تقویم پارسیس',
-                description: 'یادآور رویدادها و قرارهای تقویم',
-                importance: 5,          /* HIGH → پاپ‌آپ */
-                visibility: 'public',
-                vibration: true,
-                lights: true,
-                lightColor: '#2563eb'
-            });
-        } catch (e) {}
-    }
-
-    /* ------------------------------------------------------------
-       زمان‌بندی مجدد کامل
+       زمان‌بندی نیتیو کامل (مسیر جدید — AlarmManager نیتیو)
        ------------------------------------------------------------ */
     async function reschedule(silent) {
-        var p = getPlugin();
-        if (!p) return;
+        var P = getParsis();
+        if (!P) { updateStatus(); return; }
+
+        var cfg = getCfg();
         try {
-            var perm = 'granted';
-            try {
-                var st = await p.checkPermissions();
-                perm = (st && st.notifications) ? st.notifications : 'unknown';
-            } catch (eP) {}
-
-            if (perm !== 'granted') {
-                if (getCfg().enabled && !silent) {
-                    perm = (await p.requestPermissions());
-                    perm = (perm && perm.notifications) ? perm.notifications : 'unknown';
-                    if (perm !== 'granted') { updateStatus('⛔ بدون دسترسی نوتیفیکیشن'); return; }
-                } else { updateStatus(); return; }
+            if (!cfg.enabled) {
+                await P.calAlarmClearAll();
+                if (!silent && typeof showToast === 'function') showToast('⏸ آلارم رویدادها خاموش شد');
+                updateStatus();
+                return;
             }
 
-            await ensureChannel(p);
-
-            /* لغو قبلی‌ها */
-            var old = DB.load(SCHED_KEY, []);
-            if (Array.isArray(old) && old.length) {
-                try { await p.cancel({ notifications: old.map(function (i) { return { id: i }; }) }); } catch (eC) {}
+            /* دسترسی نوتیفیکیشن (اندروید ۱۳+) */
+            var LN = getLN();
+            if (LN && LN.checkPermissions) {
+                var st = await LN.checkPermissions();
+                var perm = (st && st.notifications) ? st.notifications : 'unknown';
+                if (perm !== 'granted' && !silent && LN.requestPermissions) {
+                    var rp = await LN.requestPermissions();
+                    perm = (rp && rp.notifications) ? rp.notifications : 'unknown';
+                    if (perm !== 'granted') {
+                        if (typeof showToast === 'function') showToast('⛔ بدون دسترسی نوتیفیکیشن، آلارم نشان داده نمی‌شود');
+                        updateStatus();
+                        return;
+                    }
+                }
             }
 
-            var list = buildNotifications();
-            if (list.length) await p.schedule({ notifications: list });
-            DB.save(SCHED_KEY, list.map(function (n) { return n.id; }));
+            var list = buildAlarmList();
+            var r = await P.calAlarmSchedule({ alarms: list });
 
             if (!silent && typeof showToast === 'function') {
                 showToast(list.length
-                    ? '🔔 ' + toFa(list.length) + ' نوتیفیکیشن تقویم زمان‌بندی شد'
-                    : 'رویدادی برای نوتیفیکیشن نیست');
+                    ? '🔔 ' + toFa(list.length) + ' آلارم رویداد ثبت شد (دقیق — حتی با اپ بسته)'
+                    : 'رویدادی برای آلارم نیست');
             }
             updateStatus();
         } catch (e) {
-            if (!silent && typeof showToast === 'function') showToast('⚠️ خطا در زمان‌بندی نوتیفیکیشن تقویم');
+            if (!silent && typeof showToast === 'function') showToast('⚠️ خطا در ثبت آلارم‌ها');
+            updateStatus();
         }
     }
 
     /* ------------------------------------------------------------
-       کلیک روی نوتیف → ورود به همان رویداد
+       کلید روشن/خاموش (ماژول تقویم + تنظیمات اندروید)
        ------------------------------------------------------------ */
-    function openFromNotification(id) {
-        try {
-            var links = DB.load(LINK_KEY, {});
-            var info = links[id];
-            if (!info || !info.rawId) {
-                /* حتی بدون لینک: برو به صفحه تقویم */
-                if (typeof window.goToPage === 'function') window.goToPage('jalali-calendar');
+    function setAlarmEnabled(on, fromModule) {
+        var cfg = getCfg();
+        cfg.enabled = !!on;
+        saveCfg(cfg);
+        ensureHook();
+        reschedule(!fromModule);
+        updateStatus();
+    }
+
+    /* ------------------------------------------------------------
+       کلیک روی آلارم → ورود به همان رویداد
+       (نیتیو: intent با calAlarmEventId — از طریق calAlarmConsumeIntent)
+       ------------------------------------------------------------ */
+    function consumeAlarmIntent() {
+        var P = getParsis();
+        if (!P || !P.calAlarmConsumeIntent) return;
+        P.calAlarmConsumeIntent().then(function (r) {
+            if (!r || !r.ok || !r.eventId) return;
+            if (r.eventId === '__test__') {
+                if (typeof showToast === 'function') showToast('🧪 این آلارم تست بود — همه‌چیز درست کار می‌کند ✅');
                 return;
             }
             if (typeof window.goToPage === 'function') window.goToPage('jalali-calendar');
             setTimeout(function () {
                 if (typeof window.calOpenEventOccurrence === 'function') {
-                    var ok = window.calOpenEventOccurrence(info.rawId, info.date);
+                    var ok = window.calOpenEventOccurrence(r.eventId, r.date);
                     if (!ok && typeof showToast === 'function')
                         showToast('رویداد یافت نشد — شاید حذف شده باشد');
                 }
             }, 350);
-        } catch (e) {}
-    }
-
-    function bindClickListener(p) {
-        if (!p || !p.addListener || p.__calNotifBound) return;
-        p.__calNotifBound = true;
-        try {
-            p.addListener('localNotificationClick', function (res) {
-                /* اگر اپ با کلیک روی نوتیف باز شده باشد، Capacitor این رویداد را پس از لود می‌فرستد */
-                var n = res && res.notification;
-                if (!n) return;
-                setTimeout(function () { openFromNotification(n.id); }, 400);
-            });
-        } catch (e) {}
+        }).catch(function () {});
     }
 
     /* ------------------------------------------------------------
-       UI بخش تنظیمات
+       هر بار دادهٔ تقویم عوض شد، دوباره زمان‌بندی شود
+       ------------------------------------------------------------ */
+    function ensureHook() {
+        if (!isNative()) return;
+        if (DB.save.__calNotifHooked) return;
+        DB.save.__calNotifHooked = true;
+        var _origSave = DB.save;
+        DB.save = function (k, v) {
+            var r = _origSave.apply(this, arguments);
+            if (k === 'calendarUserEvents' || k === 'calendarRecOverrides') {
+                clearTimeout(DB.__calNotifTimer);
+                DB.__calNotifTimer = setTimeout(function () {
+                    if (getCfg().enabled) reschedule(true);
+                }, 2500);
+            }
+            return r;
+        };
+    }
+
+    /* ------------------------------------------------------------
+       UI بخش تنظیمات قدیمی (تنظیمات ← اندروید) — سازگار با قبل
        ------------------------------------------------------------ */
     function updateStatus() {
         var el = document.getElementById('set-andr-calnotif');
         if (!el) return;
         var cfg = getCfg();
-        var p = getPlugin();
-
         var box = document.getElementById('set-andr-notif-status');
         if (!cfg.enabled) {
             el.checked = false;
@@ -247,7 +259,7 @@
             return;
         }
         el.checked = true;
-        if (!p) {
+        if (!isNative()) {
             if (box && !box.textContent) box.textContent = '— فقط در اپ اندروید فعال است';
         }
     }
@@ -258,24 +270,7 @@
             cb._calNotifBound = true;
             cb.checked = getCfg().enabled;
             cb.addEventListener('change', function () {
-                var cfg = getCfg();
-                cfg.enabled = !!cb.checked;
-                saveCfg(cfg);
-                if (cb.checked) reschedule(false);
-                else {
-                    /* خاموش: نوتیف‌های زمان‌بندی‌شدهٔ تقویم لغو شوند */
-                    var p = getPlugin();
-                    if (p) {
-                        var old = DB.load(SCHED_KEY, []);
-                        if (Array.isArray(old) && old.length) {
-                            try {
-                                p.cancel({ notifications: old.map(function (i) { return { id: i }; }) });
-                            } catch (eC) {}
-                        }
-                    }
-                    DB.save(SCHED_KEY, []);
-                    if (typeof showToast === 'function') showToast('⏸ نوتیفیکیشن تقویم خاموش شد');
-                }
+                setAlarmEnabled(!!cb.checked, false);
                 updateStatus();
             });
         }
@@ -286,24 +281,11 @@
        بوت‌استرپ
        ------------------------------------------------------------ */
     function boot() {
-        var p = getPlugin();
-        if (p) {
-            bindClickListener(p);
+        if (isNative()) {
+            consumeAlarmIntent();               /* کلیک روی آلارم → ورود به رویداد */
             if (getCfg().enabled) {
+                ensureHook();
                 setTimeout(function () { reschedule(true); }, 7000);
-                /* هر بار دادهٔ تقویم عوض شد، دوباره زمان‌بندی شود */
-                var _origSave = DB.save;
-                if (!DB.save.__calNotifHooked) {
-                    DB.save = function (k, v) {
-                        var r = _origSave.apply(this, arguments);
-                        if (k === 'calendarUserEvents' || k === 'calendarRecOverrides') {
-                            clearTimeout(DB.__calNotifTimer);
-                            DB.__calNotifTimer = setTimeout(function () { reschedule(true); }, 2500);
-                        }
-                        return r;
-                    };
-                    DB.save.__calNotifHooked = true;
-                }
             }
         }
         setTimeout(bindSettings, 900);
@@ -317,11 +299,29 @@
 
     window.ParsisCalNotifs = {
         reschedule: reschedule,
-        buildNotifications: buildNotifications,
+        buildAlarmList: buildAlarmList,
+        buildNotifications: buildAlarmList,   /* سازگاری با فراخوانی‌های قبلی */
         getCfg: getCfg,
         saveCfg: saveCfg,
-        openFromNotification: openFromNotification
+        setAlarmEnabled: setAlarmEnabled,
+        consumeAlarmIntent: consumeAlarmIntent,
+        openFromNotification: function (id) {
+            try {
+                var links = DB.load(LINK_KEY, {});
+                var info = links[id];
+                if (!info || !info.rawId) {
+                    if (typeof window.goToPage === 'function') window.goToPage('jalali-calendar');
+                    return;
+                }
+                if (typeof window.goToPage === 'function') window.goToPage('jalali-calendar');
+                setTimeout(function () {
+                    if (typeof window.calOpenEventOccurrence === 'function') {
+                        window.calOpenEventOccurrence(info.rawId, info.date);
+                    }
+                }, 350);
+            } catch (e) {}
+        }
     };
 
-    console.log('✅ [modules/calendar-notifications.js] loaded — v2.7.2 (پاپ‌آپ + زیر هم + کلیک = ورود به رویداد)');
+    console.log('✅ [modules/calendar-notifications.js] loaded — v2.7.11 (آلارم نیتیو اساسی: setAlarmClock + سرویس صدا + بوت‌ریسیور)');
 })();

@@ -77,6 +77,13 @@
     + '.calg-widget-set input[type=checkbox] { width:17px; height:17px; cursor:pointer; accent-color:#4f46e5 }'
     + '.calg-widget-set .cws-reset { margin-top:4px; padding:7px; border-radius:9px; border:1px dashed #94a3b8; background:#fff; color:#475569; font-family:inherit; font-size:.74rem; font-weight:800; cursor:pointer }'
     + '.calg-widget-set .cws-reset:hover { border-color:#1e40af; color:#1e40af }'
+    /* ✅ v2.7.11 — کارت‌های تاشو ابزارها (کلس/اکسپند) */
+    + '.cal-tool-card { background:var(--card-solid); border:1px solid var(--border); border-radius:12px; overflow:hidden; margin:0 }'
+    + '.cal-tool-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px; font-size:.92rem; font-weight:900; color:var(--primary-dark); cursor:pointer; user-select:none; background:linear-gradient(135deg,#eef4fb,#e8f1fb) }'
+    + '.cal-tool-head:hover { background:linear-gradient(135deg,#e4eef9,#ddeaf8) }'
+    + '.cal-tool-caret { font-size:.8rem; color:#64748b; transition:transform .2s }'
+    + '.cal-tool-body { padding:14px; border-top:1px solid var(--border) }'
+    + '.cal-tool-head.sec-collapsed { background:var(--card-solid) }'
     + '.calg-tl-wrap{position:relative;display:grid;grid-template-columns:74px 1fr;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--card-solid);direction:rtl}'
     + '.calg-tl-hours{background:linear-gradient(180deg,#f9fbfe,#f4f8fd);border-left:1px solid var(--border)}'
     + '.calg-tl-hour-lbl{height:64px;display:flex;align-items:flex-start;justify-content:center;padding-top:5px;font-size:0.72rem;font-weight:900;font-family:monospace;color:var(--primary-dark);direction:ltr;border-bottom:1px solid var(--border);position:relative}'
@@ -1133,50 +1140,87 @@ function renderCalAgendaView(events) {
    ✅ بخش ۱۴.۵ — نمای ابزارهای تاریخ (جدید)
    ============================================================ */
 function renderCalToolsView41() {
+    /* ✅ v2.7.11 — درخواست کاربر: «ابزارها کلپس و اکسپند بشن» —
+       هر ابزار یک بخش تاشو/بازشدنی است؛ وضعیت باز/بسته ذخیره می‌شود */
+    CAL41.toolsOpen = DB.load('cal41.toolsOpen', { diff: true, conv: false, age: false });
+    if (!CAL41.toolsOpen || typeof CAL41.toolsOpen !== 'object') CAL41.toolsOpen = { diff: true, conv: false, age: false };
+    var isOpen = function (k) { return CAL41.toolsOpen[k] !== false; };
+    var toolCard = function (key, icon, title, bodyHtml) {
+        var open = isOpen(key);
+        return '<div class="cal-tool-card" data-tool="' + key + '">'
+             +   '<div class="cal-tool-head' + (open ? '' : ' sec-collapsed') + '" data-toolhead="' + key + '">'
+             +     icon + ' ' + title
+             +     '<span class="cal-tool-caret">' + (open ? '▾' : '▸') + '</span>'
+             +   '</div>'
+             +   '<div class="cal-tool-body" style="' + (open ? '' : 'display:none') + '">' + bodyHtml + '</div>'
+             + '</div>';
+    };
+
     var html = '<div class="cal-tools-wrap" style="display:flex;flex-direction:column;gap:14px">';
 
     /* ---- ابزار ۱: فاصله دو تاریخ ---- */
-    html += '<div class="card" style="margin:0">'
-         +   '<h3 style="margin-bottom:14px;color:var(--primary-dark);font-size:1rem">📏 محاسبه فاصله دو تاریخ</h3>'
-         +   '<div class="grid-2" style="margin-bottom:10px">'
-         +     '<div class="field"><label>از تاریخ</label><input type="text" id="cal-tool-diff-from" class="date-picker" dir="ltr" value="' + todayJalaliStr() + '"></div>'
-         +     '<div class="field"><label>تا تاریخ</label><input type="text" id="cal-tool-diff-to" class="date-picker" dir="ltr" value="' + addJalaliDays(todayJalaliStr(), 30) + '"></div>'
-         +   '</div>'
-         +   '<button type="button" id="cal-tool-diff-btn" class="btn-primary" style="width:100%">🔍 محاسبه</button>'
-         +   '<div id="cal-tool-diff-result" style="margin-top:12px"></div>'
-         + '</div>';
+    html += toolCard('diff', '📏', 'محاسبه فاصله دو تاریخ',
+        '<div class="grid-2" style="margin-bottom:10px">'
+      +   '<div class="field"><label>از تاریخ</label><input type="text" id="cal-tool-diff-from" class="date-picker" dir="ltr" value="' + todayJalaliStr() + '"></div>'
+      +   '<div class="field"><label>تا تاریخ</label><input type="text" id="cal-tool-diff-to" class="date-picker" dir="ltr" value="' + addJalaliDays(todayJalaliStr(), 30) + '"></div>'
+      + '</div>'
+      + '<button type="button" id="cal-tool-diff-btn" class="btn-primary" style="width:100%">🔍 محاسبه</button>'
+      + '<div id="cal-tool-diff-result" style="margin-top:12px"></div>');
 
     /* ---- ابزار ۲: تبدیل تاریخ ---- */
-    html += '<div class="card" style="margin:0">'
-         +   '<h3 style="margin-bottom:14px;color:var(--primary-dark);font-size:1rem">🔄 تبدیل تاریخ</h3>'
-         +   '<div class="field">'
-         +     '<label>نوع مبدأ</label>'
-         +     '<select id="cal-tool-conv-type">'
-         +       '<option value="j2g">شمسی → میلادی</option>'
-         +       '<option value="g2j">میلادی → شمسی</option>'
-         +     '</select>'
-         +   '</div>'
-         +   '<div class="field"><label>تاریخ مبدأ</label><input type="text" id="cal-tool-conv-input" dir="ltr" placeholder="1404/01/01" value="' + todayJalaliStr() + '"></div>'
-         +   '<button type="button" id="cal-tool-conv-btn" class="btn-primary" style="width:100%">🔄 تبدیل</button>'
-         +   '<div id="cal-tool-conv-result" style="margin-top:12px"></div>'
-         + '</div>';
+    html += toolCard('conv', '🔄', 'تبدیل تاریخ',
+        '<div class="field">'
+      +   '<label>نوع مبدأ</label>'
+      +   '<select id="cal-tool-conv-type">'
+      +     '<option value="j2g">شمسی → میلادی</option>'
+      +     '<option value="g2j">میلادی → شمسی</option>'
+      +   '</select>'
+      + '</div>'
+      + '<div class="field"><label>تاریخ مبدأ</label><input type="text" id="cal-tool-conv-input" dir="ltr" placeholder="1404/01/01" value="' + todayJalaliStr() + '"></div>'
+      + '<button type="button" id="cal-tool-conv-btn" class="btn-primary" style="width:100%">🔄 تبدیل</button>'
+      + '<div id="cal-tool-conv-result" style="margin-top:12px"></div>');
 
     /* ---- ابزار ۳: محاسبه سن ---- */
-    html += '<div class="card" style="margin:0">'
-         +   '<h3 style="margin-bottom:14px;color:var(--primary-dark);font-size:1rem">🎂 محاسبه سن</h3>'
-         +   '<div class="field"><label>تاریخ تولد</label><input type="text" id="cal-tool-age-birth" class="date-picker" dir="ltr" placeholder="1370/05/15"></div>'
-         +   '<button type="button" id="cal-tool-age-btn" class="btn-primary" style="width:100%">🎂 محاسبه</button>'
-         +   '<div id="cal-tool-age-result" style="margin-top:12px"></div>'
-         + '</div>';
+    html += toolCard('age', '🎂', 'محاسبه سن',
+        '<div class="field"><label>تاریخ تولد</label><input type="text" id="cal-tool-age-birth" class="date-picker" dir="ltr" placeholder="1370/05/15"></div>'
+      + '<button type="button" id="cal-tool-age-btn" class="btn-primary" style="width:100%">🎂 محاسبه</button>'
+      + '<div id="cal-tool-age-result" style="margin-top:12px"></div>');
 
     html += '</div>';
 
     setTimeout(function () {
         bindCalToolsView41();
+        bindCalToolsCollapse41();
         if (typeof attachDatePickers === 'function') attachDatePickers();
     }, 50);
 
     return html;
+}
+
+function bindCalToolsCollapse41() {
+    document.querySelectorAll('.cal-tool-head').forEach(function (head) {
+        if (head._calToolBound) return;
+        head._calToolBound = true;
+        head.onclick = function () {
+            var key = head.getAttribute('data-toolhead');
+            var body = head.nextElementSibling;
+            var open = !head.classList.contains('sec-collapsed');
+            if (open) {
+                head.classList.add('sec-collapsed');
+                if (body) body.style.display = 'none';
+                var caret = head.querySelector('.cal-tool-caret');
+                if (caret) caret.textContent = '▸';
+                CAL41.toolsOpen[key] = false;
+            } else {
+                head.classList.remove('sec-collapsed');
+                if (body) body.style.display = '';
+                var caret2 = head.querySelector('.cal-tool-caret');
+                if (caret2) caret2.textContent = '▾';
+                CAL41.toolsOpen[key] = true;
+            }
+            try { DB.save('cal41.toolsOpen', CAL41.toolsOpen); } catch (eTS) {}
+        };
+    });
 }
 
 function bindCalToolsView41() {
@@ -1354,6 +1398,241 @@ function bindCalToolsView41() {
 }
 
 /* ============================================================
+   ✅ بخش ۱۴.۷ — نمای «⚙️ تنظیمات» (v2.7.11 — درخواست کاربر:
+   «میخوام داخل ماژول یه بخش تنظیمات داشته باشه؛ تنظیمات ویجت‌ها
+   به اون منتقل شه و تنظیمات آلارم ایجاد شه که بشه از موزیک‌های
+   گوشی یا فایل منیجر موزیک آلارم رو انتخاب کرد»)
+   بخش‌ها (همه تاشو/بازشدنی):
+     ۱) 📱 تنظیمات ویجت تقویم هفتگی (منتقل‌شده از پایین تقویم)
+     ۲) 🖼 افزودن به لاک اسکرین گوشی (منتقل‌شده)
+     ۳) 🔔 تنظیمات آلارم رویدادها (جدید — نیتیو)
+   ============================================================ */
+function calAlarmPlugin() {
+    try {
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+            return (window.Capacitor.Plugins && window.Capacitor.Plugins.Parsis) || null;
+        }
+    } catch (e) {}
+    return null;
+}
+
+function renderCalSettingsView41() {
+    var wset = (typeof calwSettings === 'function') ? calwSettings() : {};
+    var native = !!calAlarmPlugin();
+
+    var html = '<div style="display:flex;flex-direction:column;gap:12px">';
+
+    /* ---- ۱) تنظیمات ویجت (منتقل‌شده — همان idها که اتصال‌ها کار کنند) ---- */
+    html += '<div class="calg-widget-set">'
+         +  '<div class="cws-head" id="cws-head">📱 تنظیمات ویجت تقویم هفتگی <span class="cws-caret">▾</span></div>'
+         +  '<div class="cws-body" id="cws-body">'
+         +  '<div class="cws-note">تیک هر تقویم را بردارید تا در ویجت «تقویم هفتگی» صفحهٔ اول و ویجت اندروید نمایش داده <b>نشود</b>. تغییرات همان لحظه ذخیره می‌شود.</div>'
+         +  '<label><input type="checkbox" data-calw="holiday" ' + (wset.holiday ? 'checked' : '') + '> 🔴 تعطیلات رسمی ایران</label>'
+         +  '<label><input type="checkbox" data-calw="lunar" ' + (wset.lunar ? 'checked' : '') + '> 🌙 مناسبت‌های قمری (روز مادر و ...)</label>'
+         +  '<label><input type="checkbox" data-calw="iran" ' + (wset.iran ? 'checked' : '') + '> 🇮🇷 رویدادهای تقویم ایران</label>'
+         +  '<label><input type="checkbox" data-calw="world" ' + (wset.world ? 'checked' : '') + '> 🌐 رویدادهای جهانی</label>'
+         +  '<label><input type="checkbox" data-calw="ancient" ' + (wset.ancient ? 'checked' : '') + '> 🏺 ایران باستان</label>'
+         +  '<label><input type="checkbox" data-calw="userEvents" ' + (wset.userEvents ? 'checked' : '') + '> 📌 رویدادهای ثبت‌شدهٔ خودم</label>'
+         +  '<label><input type="checkbox" data-calw="installment" ' + (wset.installment ? 'checked' : '') + '> 💳 اقساط</label>'
+         +  '<label><input type="checkbox" data-calw="source" ' + (wset.source ? 'checked' : '') + '> 📥 دریافتنی‌ها</label>'
+         +  '<button type="button" class="cws-reset" id="cws-reset">↺ همه را نمایش بده</button>'
+         +  '</div>'
+         +  '</div>';
+
+    /* ---- ۲) لاک اسکرین (منتقل‌شده) ---- */
+    html += '<div class="calg-widget-set">'
+         +  '<div class="cws-head" id="lockscr-head">🖼 افزودن به لاک اسکرین گوشی <span class="cws-caret">▾</span></div>'
+         +  '<div class="cws-body" id="lockscr-body">'
+         +  '<div class="cws-note">همان طراحی ویجت تقویم — ماه کامل با تعطیلی‌ها، مناسبت‌ها و امروزِ هایلایت‌شده — به‌صورت تصویر روی <b>صفحهٔ قفل گوشی</b> قرار می‌گیرد؛ بعد از قفل‌کردن گوشی با دکمهٔ پاور، همین تقویم را می‌بینید.</div>'
+         +  '<button type="button" id="cws-lockscreen-btn" class="btn-primary" style="width:100%;padding:10px;font-size:.8rem">🖼 افزودن به لاک اسکرین گوشی</button>'
+         +  '<button type="button" id="cws-lockpreview-btn" style="width:100%;padding:9px;border-radius:10px;border:1.5px solid #dbe7f6;background:#fff;color:#1e40af;font-family:inherit;font-weight:800;font-size:.76rem;cursor:pointer">🔍 پیش‌نمایش و انتخاب نمای هفتگی / ماهانه</button>'
+         +  '</div>'
+         +  '</div>';
+
+    /* ---- ۳) تنظیمات آلارم رویدادها ---- */
+    var cfg = (window.ParsisCalNotifs && window.ParsisCalNotifs.getCfg) ? window.ParsisCalNotifs.getCfg() : { enabled: false };
+    html += '<div class="calg-widget-set" style="border:1.5px solid #c7d2fe">'
+         +  '<div class="cws-head" id="alarmset-head" style="color:#4338ca;background:#eef2ff">🔔 تنظیمات آلارم رویدادها <span class="cws-caret">▾</span></div>'
+         +  '<div class="cws-body" id="alarmset-body">'
+         +  '<div class="cws-note">در لحظهٔ رویداد (یا «یادآور» تعیین‌شدهٔ هر رویداد)، نوتیفیکیشن تمام‌صفحه با <b>صدای انتخابی شما</b> و ویبره پخش می‌شود — حتی وقتی اپ بسته است، گوشی قفل است یا ری‌استارت شده. آلارم‌ها با AlarmManager دقیق (setAlarmClock) ثبت می‌شوند.</div>'
+         +  '<label style="justify-content:space-between;background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 12px">'
+         +    '<span style="font-weight:900;font-size:.82rem">🔔 فعال‌سازی آلارم رویدادها</span>'
+         +    '<input type="checkbox" id="cal-alarm-toggle" ' + (cfg.enabled ? 'checked' : '') + ' style="width:20px;height:20px;accent-color:#4f46e5">'
+         +  '</label>'
+         +  '<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">'
+         +    '<div style="font-size:.76rem;font-weight:900;color:#4338ca">🎵 صدای آلارم</div>'
+         +    '<div style="font-size:.74rem;color:#475569">صوت انتخابی: <b id="cal-alarm-sound-name">—</b></div>'
+         +    '<div style="display:flex;gap:7px;flex-wrap:wrap">'
+         +      '<button type="button" id="cal-alarm-pick-sys" style="flex:1;min-width:130px;padding:9px;border-radius:10px;border:1.5px solid #a5b4fc;background:#eef2ff;color:#4338ca;font-family:inherit;font-weight:800;font-size:.74rem;cursor:pointer">⏰ از آلارم‌های سیستم</button>'
+         +      '<button type="button" id="cal-alarm-pick-file" style="flex:1;min-width:130px;padding:9px;border-radius:10px;border:1.5px solid #a5b4fc;background:#eef2ff;color:#4338ca;font-family:inherit;font-weight:800;font-size:.74rem;cursor:pointer">📁 از موزیک‌های گوشی / فایل منیجر</button>'
+         +    '</div>'
+         +    '<div style="display:flex;gap:7px;flex-wrap:wrap">'
+         +      '<button type="button" id="cal-alarm-preview" style="flex:1;min-width:100px;padding:8px;border-radius:10px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#6d28d9;font-family:inherit;font-weight:800;font-size:.72rem;cursor:pointer">▶️ پخش صدا</button>'
+         +      '<button type="button" id="cal-alarm-stop" style="flex:1;min-width:100px;padding:8px;border-radius:10px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font-family:inherit;font-weight:800;font-size:.72rem;cursor:pointer">🔇 قطع صدا</button>'
+         +      '<button type="button" id="cal-alarm-sound-clear" style="flex:1;min-width:100px;padding:8px;border-radius:10px;border:1.5px dashed #94a3b8;background:#fff;color:#475569;font-family:inherit;font-weight:800;font-size:.72rem;cursor:pointer">↺ بدون صدا</button>'
+         +    '</div>'
+         +  '</div>'
+         +  '<div id="cal-alarm-status-box" style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;font-size:.74rem;font-weight:700;color:#475569"></div>'
+         +  '<div style="display:flex;gap:7px;flex-wrap:wrap">'
+         +    '<button type="button" id="cal-alarm-test" style="flex:1;min-width:140px;padding:10px;border-radius:10px;border:none;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-family:inherit;font-weight:900;font-size:.78rem;cursor:pointer">🧪 تست آلارم (۸ ثانیه بعد)</button>'
+         +    '<button type="button" id="cal-alarm-refresh" style="flex:1;min-width:110px;padding:10px;border-radius:10px;border:1.5px solid var(--border);background:#fff;color:#475569;font-family:inherit;font-weight:800;font-size:.74rem;cursor:pointer">🔄 به‌روزرسانی وضعیت</button>'
+         +  '</div>'
+         +  (native ? '' : '<div class="cws-note" style="color:#b45309">ℹ️ آلارم فقط در اپ اندروید (APK) فعال است — در نسخهٔ وب بی‌اثر.</div>')
+         +  '</div>'
+         +  '</div>';
+
+    html += '</div>';
+
+    setTimeout(function () { bindCalSettingsView41(); }, 50);
+    return html;
+}
+
+function bindCalSettingsView41() {
+    var P = calAlarmPlugin();
+
+    /* ــ بخش‌های تاشو (ویجت و لاک‌اسکرین داخل bindCalEvents41 متصل می‌شوند) ــ */
+    var aHead = document.getElementById('alarmset-head');
+    if (aHead) {
+        try { if (DB.load('calAlarmSecCollapsed', false)) aHead.classList.add('sec-collapsed'); } catch (eAC) {}
+        aHead.onclick = function () {
+            aHead.classList.toggle('sec-collapsed');
+            try { DB.save('calAlarmSecCollapsed', aHead.classList.contains('sec-collapsed')); } catch (eAC2) {}
+        };
+    }
+
+    /* ــ کلید اصلی آلارم ــ */
+    var tg = document.getElementById('cal-alarm-toggle');
+    if (tg && !tg._calAlarmBound) {
+        tg._calAlarmBound = true;
+        tg.addEventListener('change', function () {
+            if (window.ParsisCalNotifs && typeof window.ParsisCalNotifs.setAlarmEnabled === 'function') {
+                window.ParsisCalNotifs.setAlarmEnabled(!!tg.checked, true);
+            }
+            refreshCalAlarmStatus41();
+        });
+    }
+
+    /* ــ انتخاب صدا از آلارم‌های سیستم ــ */
+    var pkSys = document.getElementById('cal-alarm-pick-sys');
+    if (pkSys) pkSys.onclick = function () {
+        if (!P) { if (typeof showToast === 'function') showToast('آلارم فقط در اپ اندروید فعال است'); return; }
+        P.calAlarmPickSystemSound().then(function (r) {
+            if (r && r.ok) { if (typeof showToast === 'function') showToast('🎵 صدای آلارم: ' + (r.name || 'انتخاب شد')); }
+            refreshCalAlarmStatus41();
+        }).catch(function (e) {
+            if (typeof showToast === 'function') showToast('⚠️ انتخاب صدا انجام نشد');
+        });
+    };
+
+    /* ــ انتخاب از موزیک‌های گوشی / فایل منیجر ــ */
+    var pkFile = document.getElementById('cal-alarm-pick-file');
+    if (pkFile) pkFile.onclick = function () {
+        if (!P) { if (typeof showToast === 'function') showToast('آلارم فقط در اپ اندروید فعال است'); return; }
+        P.calAlarmPickFileSound().then(function (r) {
+            if (r && r.ok) { if (typeof showToast === 'function') showToast('🎵 صدای آلارم: ' + (r.name || 'انتخاب شد')); }
+            refreshCalAlarmStatus41();
+        }).catch(function (e) {
+            if (typeof showToast === 'function') showToast('⚠️ انتخاب صدا انجام نشد');
+        });
+    };
+
+    /* ــ پخش/قطع/حذف صدا ــ */
+    var pv = document.getElementById('cal-alarm-preview');
+    if (pv) pv.onclick = function () {
+        if (!P) return;
+        P.calAlarmPreviewSound().then(function () {
+            if (typeof showToast === 'function') showToast('▶️ پیش‌نمایش صدا — با «قطع صدا» متوقف کنید');
+        }).catch(function (e) {
+            if (typeof showToast === 'function') showToast('⚠️ پخش صدا انجام نشد');
+        });
+    };
+    var st = document.getElementById('cal-alarm-stop');
+    if (st) st.onclick = function () {
+        if (!P) return;
+        P.calAlarmStopSound().then(function () {});
+    };
+    var clr = document.getElementById('cal-alarm-sound-clear');
+    if (clr) clr.onclick = function () {
+        if (!P) return;
+        P.calAlarmSetSound({ uri: '' }).then(function () {
+            if (typeof showToast === 'function') showToast('🔇 صدای آلارم حذف شد (فقط ویبره)');
+            refreshCalAlarmStatus41();
+        });
+    };
+
+    /* ــ تست آلارم ــ */
+    var tst = document.getElementById('cal-alarm-test');
+    if (tst) tst.onclick = function () {
+        if (!P) { if (typeof showToast === 'function') showToast('آلارم فقط در اپ اندروید فعال است'); return; }
+        P.calAlarmTest().then(function () {
+            if (typeof showToast === 'function') showToast('🧪 آلارم تست ۸ ثانیه دیگر صدا می‌زند');
+        }).catch(function (e) {
+            if (typeof showToast === 'function') showToast('⚠️ تست آلارم انجام نشد');
+        });
+    };
+
+    /* ــ رفع پرمیشن‌ها ــ */
+    var fixExact = document.getElementById('cal-alarm-exact-fix');
+    if (fixExact) fixExact.onclick = function () {
+        if (!P) return;
+        P.calAlarmOpenExactSettings().then(function () {
+            if (typeof showToast === 'function') showToast('مجوز «آلارم دقیق» را فعال کنید و برگردید');
+        });
+    };
+    var fixBat = document.getElementById('cal-alarm-battery-fix');
+    if (fixBat) fixBat.onclick = function () {
+        if (!P) return;
+        P.calAlarmIgnoreBattery().then(function () {
+            if (typeof showToast === 'function') showToast('«بهینه‌سازی باتری» را برای پارسیس خاموش کنید');
+        });
+    };
+    var fixNotif = document.getElementById('cal-alarm-notif-fix');
+    if (fixNotif) fixNotif.onclick = function () {
+        var LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+        if (!LN) return;
+        LN.requestPermissions().then(function () { refreshCalAlarmStatus41(); });
+    };
+
+    /* ــ به‌روزرسانی وضعیت ــ */
+    var ref = document.getElementById('cal-alarm-refresh');
+    if (ref) ref.onclick = function () { refreshCalAlarmStatus41(); };
+    refreshCalAlarmStatus41();
+}
+
+function refreshCalAlarmStatus41() {
+    var P = calAlarmPlugin();
+    var box = document.getElementById('cal-alarm-status-box');
+    if (!box) return;
+    var nameEl = document.getElementById('cal-alarm-sound-name');
+    if (!P) {
+        if (nameEl) nameEl.textContent = '— (فقط اندروید)';
+        box.innerHTML = '<div>ℹ️ در نسخهٔ وب، آلارم نیتیو در دسترس نیست.</div>';
+        return;
+    }
+    P.calAlarmStatus().then(function (s) {
+        if (nameEl) nameEl.textContent = s.soundName || 'صدای پیش‌فرض آلارم سیستم';
+        var rows = [];
+        rows.push('<div>' + (s.notifications ? '✅ دسترسی نوتیفیکیشن فعال است' : '⛔ دسترسی نوتیفیکیشن داده نشده <button type="button" id="cal-alarm-notif-fix" style="margin-right:6px;padding:4px 10px;border-radius:8px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;font-family:inherit;font-weight:800;font-size:.7rem;cursor:pointer">رفع</button>') + '</div>');
+        rows.push('<div>' + (s.canExact || s.sdk < 31 ? '✅ آلارم دقیق (Exact Alarm) فعال است' : '⚠️ «آلارم دقیق» فعال نشده — ممکن است آلارم‌ها تأخیر بخورند <button type="button" id="cal-alarm-exact-fix" style="margin-right:6px;padding:4px 10px;border-radius:8px;border:1.5px solid #f59e0b;background:#fffbeb;color:#b45309;font-family:inherit;font-weight:800;font-size:.7rem;cursor:pointer">رفع</button>') + '</div>');
+        rows.push('<div>' + (s.battery ? '✅ اپ از بهینه‌سازی باتری مستثنا شده (آلارم‌ها حذف نمی‌شوند)' : '⚠️ برای اطمینان، اپ را از بهینه‌سازی باتری مستثنا کنید <button type="button" id="cal-alarm-battery-fix" style="margin-right:6px;padding:4px 10px;border-radius:8px;border:1.5px solid #f59e0b;background:#fffbeb;color:#b45309;font-family:inherit;font-weight:800;font-size:.7rem;cursor:pointer">رفع</button>') + '</div>');
+        rows.push('<div>⏱ آلارم‌های زمان‌بندی‌شدهٔ آینده: <b>' + toFa(s.count || 0) + '</b></div>');
+        box.innerHTML = rows.join('');
+        /* دوباره اتصال دکمه‌های «رفع» که تازه رندر شده‌اند */
+        var fx1 = document.getElementById('cal-alarm-exact-fix');
+        if (fx1) fx1.onclick = function () { P.calAlarmOpenExactSettings(); };
+        var fx2 = document.getElementById('cal-alarm-battery-fix');
+        if (fx2) fx2.onclick = function () { P.calAlarmIgnoreBattery(); };
+        var fx3 = document.getElementById('cal-alarm-notif-fix');
+        if (fx3) fx3.onclick = function () {
+            var LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+            if (LN) LN.requestPermissions().then(function () { refreshCalAlarmStatus41(); });
+        };
+    }).catch(function (e) {
+        box.innerHTML = '<div>⚠️ خواندن وضعیت آلارم ممکن نشد</div>';
+    });
+}
+
+/* ============================================================
    بخش ۱۵ — عنوان نوار بالا
    ============================================================ */
 function buildCalTitle41() {
@@ -1423,7 +1702,7 @@ function calRender() {
     html += '</div>';
 
     html += '<div class="calg-tabs">';
-    [['month', 'ماه'], ['week', 'هفته'], ['3day', '۳ روز آتی'], ['day', 'روز'], ['agenda', 'دستورکار'], ['tools', '🛠 ابزارها']].forEach(function (x) {
+    [['month', 'ماه'], ['week', 'هفته'], ['3day', '۳ روز آتی'], ['day', 'روز'], ['agenda', 'دستورکار'], ['tools', '🛠 ابزارها'], ['settings', '⚙️ تنظیمات']].forEach(function (x) {
         html += '<button class="calg-tab' + (CAL41.view === x[0] ? ' active' : '') + '" data-view="' + x[0] + '">' + x[1] + '</button>';
     });
     html += '</div>';
@@ -1441,6 +1720,8 @@ function calRender() {
             var ar = CAL41.agendaRange || '365';
             html += '<select id="calg-range-select" style="padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;font-family:inherit;font-size:0.82rem;background:#fff;cursor:pointer;font-weight:700">'
                  +  '<option value="all"'   + (ar === 'all'   ? ' selected' : '') + '>همه تاریخ‌ها</option>'
+                 +  '<option value="0"'     + (ar === '0'     ? ' selected' : '') + '>امروز</option>'
+                 +  '<option value="7"'     + (ar === '7'     ? ' selected' : '') + '>۷ روز آینده</option>'
                  +  '<option value="30"'    + (ar === '30'    ? ' selected' : '') + '>۳۰ روز آینده</option>'
                  +  '<option value="90"'    + (ar === '90'    ? ' selected' : '') + '>۳ ماه آینده</option>'
                  +  '<option value="365"'   + (ar === '365'   ? ' selected' : '') + '>۱ سال آینده</option>'
@@ -1457,6 +1738,7 @@ function calRender() {
     else if (CAL41.view === '3day')  html += calRenderMultiDay41(active, 3, '3day');
     else if (CAL41.view === 'day')   html += renderCalDayView(active);
     else if (CAL41.view === 'tools') html += renderCalToolsView41();
+    else if (CAL41.view === 'settings') html += renderCalSettingsView41();
     else                              html += renderCalAgendaView(active);
     html += '</div>';
 
@@ -1471,43 +1753,6 @@ function calRender() {
              +  c.icon + ' ' + c.label + '</label>';
     });
     html += '</div>';
-
-    /* ✅ v2.7.3 — تنظیمات ویجت تقویم هفتگی: کدام تقویم‌ها در ویجت
-       صفحهٔ اول (و ویجت اندروید) نمایش داده شوند — درخواست کاربر:
-       «می‌خواهم در تقویم برای آن ویجت تنظیمات داشته باشم که بشه انتخاب کرد
-        کدوم تقویم در ویجت نمایش داده نشه» */
-    var wset = (typeof calwSettings === 'function') ? calwSettings() : {};
-    html += '<div class="calg-widget-set">'
-         +  '<div class="cws-head" id="cws-head">📱 تنظیمات ویجت تقویم هفتگی <span class="cws-caret">▾</span></div>'
-         +  '<div class="cws-body" id="cws-body">'
-         +  '<div class="cws-note">تیک هر تقویم را بردارید تا در ویجت «تقویم هفتگی» صفحهٔ اول و ویجت اندروید نمایش داده <b>نشود</b>. تغییرات همان لحظه ذخیره می‌شود.</div>'
-         +  '<label><input type="checkbox" data-calw="holiday" ' + (wset.holiday ? 'checked' : '') + '> 🔴 تعطیلات رسمی ایران</label>'
-         +  '<label><input type="checkbox" data-calw="lunar" ' + (wset.lunar ? 'checked' : '') + '> 🌙 مناسبت‌های قمری (روز مادر و ...)</label>'
-         +  '<label><input type="checkbox" data-calw="iran" ' + (wset.iran ? 'checked' : '') + '> 🇮🇷 رویدادهای تقویم ایران</label>'
-         +  '<label><input type="checkbox" data-calw="world" ' + (wset.world ? 'checked' : '') + '> 🌐 رویدادهای جهانی</label>'
-         +  '<label><input type="checkbox" data-calw="ancient" ' + (wset.ancient ? 'checked' : '') + '> 🏺 ایران باستان</label>'
-         +  '<label><input type="checkbox" data-calw="userEvents" ' + (wset.userEvents ? 'checked' : '') + '> 📌 رویدادهای ثبت‌شدهٔ خودم</label>'
-         +  '<label><input type="checkbox" data-calw="installment" ' + (wset.installment ? 'checked' : '') + '> 💳 اقساط</label>'
-         +  '<label><input type="checkbox" data-calw="source" ' + (wset.source ? 'checked' : '') + '> 📥 دریافتنی‌ها</label>'
-         +  '<button type="button" class="cws-reset" id="cws-reset">↺ همه را نمایش بده</button>'
-         +  '</div>'
-         +  '</div>';
-
-    /* ✅ v2.7.6 — افزودن تقویم به لاک اسکرین گوشی (درخواست کاربر:
-       «در تنظیمات تقویم افزودن به لاک اسکرین اصلی گوشی را بگذار —
-        وقتی گوشی را با دکمهٔ پاور قفل می‌کنم همان ویجت طراحی‌شده
-        قابل دیدن باشد»)
-       اندروید ۵ به بعد ویجتِ زنده روی صفحهٔ قفل را اجازه نمی‌دهد؛
-       راه استاندارد = رندر همان طراحی به تصویر و تنظیم روی والپیپر قفل.
-       با قفل‌کردن گوشی، همین تقویم روی صفحهٔ قفل دیده می‌شود. */
-    html += '<div class="calg-widget-set" style="margin-top:10px">'
-         +  '<div class="cws-head" id="lockscr-head">🖼 افزودن به لاک اسکرین گوشی <span class="cws-caret">▾</span></div>'
-         +  '<div class="cws-body" id="lockscr-body">'
-         +  '<div class="cws-note">همان طراحی ویجت تقویم — ماه کامل با تعطیلی‌ها، مناسبت‌ها و امروزِ هایلایت‌شده — به‌صورت تصویر روی <b>صفحهٔ قفل گوشی</b> قرار می‌گیرد؛ بعد از قفل‌کردن گوشی با دکمهٔ پاور، همین تقویم را می‌بینید. برای تازه‌شدن روزها و مناسبت‌ها هر چند روز یک‌بار دوباره بزنید.</div>'
-         +  '<button type="button" id="cws-lockscreen-btn" class="btn-primary" style="width:100%;padding:10px;font-size:.8rem">🖼 افزودن به لاک اسکرین گوشی</button>'
-         +  '<button type="button" id="cws-lockpreview-btn" style="width:100%;padding:9px;border-radius:10px;border:1.5px solid #dbe7f6;background:#fff;color:#1e40af;font-family:inherit;font-weight:800;font-size:.76rem;cursor:pointer">🔍 پیش‌نمایش و انتخاب نمای هفتگی / ماهانه</button>'
-         +  '</div>'
-         +  '</div>';
 
     html += '</div>';
     page.innerHTML = html;
@@ -1542,6 +1787,7 @@ function calRenderBodyOnly() {
     else if (CAL41.view === '3day')  html = calRenderMultiDay41(active, 3, '3day');
     else if (CAL41.view === 'day')   html = renderCalDayView(active);
     else if (CAL41.view === 'tools') html = renderCalToolsView41();
+    else if (CAL41.view === 'settings') html = renderCalSettingsView41();
     else                              html = renderCalAgendaView(active);
 
     bodyEl.innerHTML = html;
@@ -1772,7 +2018,7 @@ function bindCalEvents41(active) {
    بخش ۱۸ — ناوبری
    ============================================================ */
 function navigateCal41(dir) {
-    if (CAL41.view === 'tools') return;
+    if (CAL41.view === 'tools' || CAL41.view === 'settings') return;
 
     var cur = CAL41.cursor;
     if (CAL41.view === 'month' || CAL41.view === 'agenda') {
