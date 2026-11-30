@@ -141,6 +141,7 @@ jobs:
 
           import fi.iki.elonen.NanoHTTPD;
 
+          import android.app.NotificationManager;
           import android.app.WallpaperManager;
           import android.appwidget.AppWidgetManager;
           import android.content.ComponentName;
@@ -319,12 +320,58 @@ jobs:
                       fos.write(json.getBytes("UTF-8"));
                       fos.close();
                       CalendarWidgetProvider.refreshAll(ctx);
+                      /* ✅ v2.7.7 — ویجت زندهٔ صفحهٔ قفل (نوتیفیکیشن) هم تازه شود */
+                      CalendarWidgetProvider.updateLockNotification(ctx);
                       JSObject res = new JSObject();
                       res.put("ok", true);
                       call.resolve(res);
                   } catch (Exception e) {
                       call.reject("write-failed", e.getMessage());
                   }
+              }
+
+              /* ---------------- ✅ v2.7.7 — ویجت زندهٔ صفحهٔ قفل ---------------- */
+
+              @PluginMethod
+              public void setLockCalNotification(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled"));
+                  try {
+                      CalendarWidgetProvider.setLockNotificationEnabled(ctx, enabled);
+                  } catch (Exception e) {
+                      call.reject("lockcal-failed", e.getMessage());
+                      return;
+                  }
+                  JSObject res = new JSObject();
+                  res.put("ok", true);
+                  res.put("enabled", enabled);
+                  res.put("granted", lockNotifGranted(ctx));
+                  res.put("showing", enabled && lockNotifGranted(ctx));
+                  call.resolve(res);
+              }
+
+              @PluginMethod
+              public void getLockCalStatus(PluginCall call) {
+                  Context ctx = getContext();
+                  JSObject res = new JSObject();
+                  boolean enabled = false;
+                  try { enabled = CalendarWidgetProvider.isLockNotificationEnabled(ctx); } catch (Exception e) {}
+                  res.put("ok", true);
+                  res.put("enabled", enabled);
+                  res.put("granted", lockNotifGranted(ctx));
+                  res.put("available", ctx != null);
+                  call.resolve(res);
+              }
+
+              private boolean lockNotifGranted(Context ctx) {
+                  try {
+                      if (ctx == null) return false;
+                      NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm == null) return false;
+                      if (Build.VERSION.SDK_INT >= 24) return nm.areNotificationsEnabled();
+                      return true;
+                  } catch (Exception e) { return true; }
               }
 
               /* افزودن ویجت تقویم به صفحه اصلی — requestPinAppWidget (اندروید ۸+) */
@@ -1610,16 +1657,22 @@ jobs:
           cat > android/app/src/main/java/ir/parsis/app/widget/CalendarWidgetProvider.java <<'JAVA'
           package ir.parsis.app.widget;
 
+          import android.app.Notification;
+          import android.app.NotificationManager;
           import android.app.PendingIntent;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
           import android.content.ComponentName;
           import android.content.Context;
           import android.content.Intent;
+          import android.content.SharedPreferences;
           import android.net.Uri;
+          import android.os.Build;
           import android.util.TypedValue;
           import android.view.View;
           import android.widget.RemoteViews;
+
+          import androidx.core.app.NotificationCompat;
 
           import org.json.JSONArray;
           import org.json.JSONObject;
@@ -1756,6 +1809,18 @@ jobs:
               public void onReceive(Context ctx, Intent intent) {
                   super.onReceive(ctx, intent);
                   String a = (intent == null) ? null : intent.getAction();
+                  /* ✅ v2.7.7 — نوسازی خودکار در گردش روز/ساعت/بوت: ویجت و
+                     نوتیفیکیشن «ویجت زندهٔ صفحهٔ قفل» همیشه تازه می‌مانند */
+                  boolean rollover = Intent.ACTION_DATE_CHANGED.equals(a)
+                          || "android.intent.action.TIME_SET".equals(a)
+                          || "android.intent.action.TIMEZONE_CHANGED".equals(a)
+                          || Intent.ACTION_BOOT_COMPLETED.equals(a)
+                          || "android.intent.action.MY_PACKAGE_REPLACED".equals(a);
+                  if (rollover) {
+                      refreshAll(ctx);
+                      updateLockNotification(ctx);
+                      return;
+                  }
                   boolean prev = ACTION_CAL_PREV.equals(a);
                   boolean next = ACTION_CAL_NEXT.equals(a);
                   boolean today = ACTION_CAL_TODAY.equals(a);
@@ -1975,6 +2040,160 @@ jobs:
                   rv.setPendingIntentTemplate(R.id.cw_events, PendingIntent.getActivity(ctx, appWidgetId, open,
                           PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
+                  return rv;
+              }
+
+              /* ============================================================
+                 ✅ v2.7.7 — «ویجت زندهٔ صفحهٔ قفل» (درخواست کاربر:
+                 «می‌خوام وقتی گوشیمو قفل می‌کنم با دکمهٔ پاور همان ویجتِ
+                  طراحی‌شده قابل دیدن باشد»)
+                 اندروید ۱۳+ ویجتِ زندهٔ لاک‌اسکرین را حذف کرده است؛ راه‌حل
+                 استانداردِ امروز = یک نوتیفیکیشنِ همیشه‌روشن و بی‌صدا با
+                 RemoteViews همان ویجت طراحی‌شده، که روی صفحهٔ قفل نشان
+                 داده می‌شود (VISIBILITY_PUBLIC). ساعتِ زندهٔ TextClock
+                 داخل آن تیک می‌زند و با گردش روز/ساعت/بوت/پوش داده تازه
+                 می‌شود.
+                 ============================================================ */
+              private static final String LOCKCAL_PREFS = "parsis_lockcal";
+              private static final String LOCKCAL_ENABLED_KEY = "enabled";
+              private static final String LOCKCAL_CHANNEL = "parsis_lockcal";
+              private static final int LOCKCAL_NOTIF_ID = 2773;
+
+              public static boolean isLockNotificationEnabled(Context ctx) {
+                  try {
+                      SharedPreferences sp = ctx.getSharedPreferences(LOCKCAL_PREFS, Context.MODE_PRIVATE);
+                      return sp.getBoolean(LOCKCAL_ENABLED_KEY, false);
+                  } catch (Exception e) { return false; }
+              }
+
+              public static void setLockNotificationEnabled(Context ctx, boolean enabled) {
+                  try {
+                      ctx.getSharedPreferences(LOCKCAL_PREFS, Context.MODE_PRIVATE)
+                              .edit().putBoolean(LOCKCAL_ENABLED_KEY, enabled).apply();
+                  } catch (Exception e) {}
+                  if (enabled) updateLockNotification(ctx);
+                  else cancelLockNotification(ctx);
+              }
+
+              public static void cancelLockNotification(Context ctx) {
+                  try {
+                      NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm != null) nm.cancel(LOCKCAL_NOTIF_ID);
+                  } catch (Exception e) {}
+              }
+
+              /* روشن/تازه‌کردن نوتیفیکیشن — اگر اجازهٔ نوتیفیکیشن داده نشده باشد بی‌سروصدا بی‌خیال */
+              public static void updateLockNotification(Context ctx) {
+                  try {
+                      if (!isLockNotificationEnabled(ctx) || ctx == null) return;
+                      NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm == null) return;
+                      if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return;
+
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                          NotificationChannelHelper.ensure(nm, LOCKCAL_CHANNEL);
+                      }
+
+                      JSONObject data = readData(ctx);
+                      RemoteViews rv = buildLockViews(ctx, data);
+
+                      Intent it = new Intent(ctx, MainActivity.class);
+                      it.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                      PendingIntent pi = PendingIntent.getActivity(ctx, 2774, it,
+                              PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                      Notification n = new NotificationCompat.Builder(ctx, LOCKCAL_CHANNEL)
+                              .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
+                              .setContentTitle("تقویم پارسیس")
+                              .setCustomContentView(rv)
+                              .setCustomBigContentView(rv)
+                              .setOngoing(true)
+                              .setOnlyAlertOnce(true)
+                              .setShowWhen(false)
+                              .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                              .setPriority(NotificationCompat.PRIORITY_LOW)
+                              .setContentIntent(pi)
+                              .build();
+                      nm.notify(LOCKCAL_NOTIF_ID, n);
+                  } catch (Exception e) { /* نوتیفیکیشن حیاتی نیست */ }
+              }
+
+              /* کانال بی‌صدا — با کلاس داخلی کوچک تا API<26 مشکلی نداشته باشد */
+              private static final class NotificationChannelHelper {
+                  static void ensure(NotificationManager nm, String id) {
+                      try {
+                          if (nm.getNotificationChannel(id) != null) return;
+                          android.app.NotificationChannel ch = new android.app.NotificationChannel(
+                                  id, "تقویم روی صفحهٔ قفل", android.app.NotificationManager.IMPORTANCE_LOW);
+                          ch.setDescription("ویجت زندهٔ تقویم پارسیس روی صفحهٔ قفل");
+                          ch.setShowBadge(false);
+                          ch.enableLights(false);
+                          ch.enableVibration(false);
+                          nm.createNotificationChannel(ch);
+                      } catch (Exception e) {}
+                  }
+              }
+
+              /* RemoteViews ویجت قفل: از همان layout ویجت هفتگی، بدون دکمه‌های
+                 تنظیمات/ناوبری؛ نوار ۷ روز = هفتهٔ امروز؛ ردیف پایین = مناسبت‌های امروز */
+              private static RemoteViews buildLockViews(Context ctx, JSONObject data) {
+                  RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_cal);
+                  rv.setInt(R.id.cw_root, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_head, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_weekstrip, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+
+                  rv.setViewVisibility(R.id.cw_gear, View.GONE);
+                  rv.setViewVisibility(R.id.cw_navrow, View.GONE);
+
+                  rv.setInt(R.id.cw_root, "setBackgroundResource", R.drawable.widget_bg);
+
+                  rv.setTextViewText(R.id.cw_jdate, data.optString("jDate", "📅 تقویم پارسیس"));
+                  rv.setTextViewText(R.id.cw_gdate, data.optString("gDate", ""));
+                  rv.setTextColor(R.id.cw_clock, DARK_CLOCK);
+                  rv.setTextColor(R.id.cw_jdate, DARK_JDATE);
+                  rv.setTextColor(R.id.cw_gdate, DARK_GDATE);
+
+                  JSONArray days = data.optJSONArray("days");
+                  int dayCount = (days == null) ? 0 : Math.min(days.length(), 7);
+                  for (int i = 0; i < 7; i++) {
+                      if (i < dayCount) {
+                          JSONObject d = days.optJSONObject(i);
+                          if (d == null) { rv.setViewVisibility(DAY_CELL_IDS[i], View.GONE); continue; }
+                          boolean hol = d.optBoolean("hol", false);
+                          boolean today = d.optBoolean("today", false);
+                          rv.setViewVisibility(DAY_CELL_IDS[i], View.VISIBLE);
+                          rv.setTextViewText(DAY_NAME_IDS[i], d.optString("n", ""));
+                          rv.setTextViewText(DAY_NUM_IDS[i], d.optString("jd", ""));
+                          rv.setTextViewText(DAY_GD_IDS[i], d.optString("gd", ""));
+                          rv.setViewVisibility(DAY_GD_IDS[i], View.VISIBLE);
+
+                          if (today) rv.setInt(DAY_CELL_IDS[i], "setBackgroundResource", R.drawable.wdg_cell_today);
+                          else if (hol) rv.setInt(DAY_CELL_IDS[i], "setBackgroundResource", R.drawable.wdg_cell_holiday);
+                          else rv.setInt(DAY_CELL_IDS[i], "setBackgroundResource", R.drawable.wdg_cell);
+
+                          if (today) {
+                              rv.setInt(DAY_NUM_IDS[i], "setBackgroundResource", R.drawable.wdg_circle_today);
+                              rv.setTextColor(DAY_NUM_IDS[i], 0xFFFFFFFF);
+                          } else if (hol) {
+                              rv.setInt(DAY_NUM_IDS[i], "setBackgroundResource", R.drawable.wdg_circle_holiday);
+                              rv.setTextColor(DAY_NUM_IDS[i], 0xFFFFFFFF);
+                          } else {
+                              rv.setInt(DAY_NUM_IDS[i], "setBackgroundResource", R.drawable.wdg_circle);
+                              rv.setTextColor(DAY_NUM_IDS[i], DARK_NUM);
+                          }
+                          rv.setTextColor(DAY_NAME_IDS[i], today ? 0xFF6EE7B7 : (hol ? 0xFFFECACA : DARK_NAME));
+                          rv.setTextColor(DAY_GD_IDS[i], today ? 0xFFD1FAE5 : DARK_GD);
+                      } else {
+                          rv.setViewVisibility(DAY_CELL_IDS[i], View.GONE);
+                      }
+                  }
+
+                  /* ListView در نوتیفیکیشن.adapter نمی‌گیرد — مخفی؛ ردیف خالی = مناسبت‌های امروز */
+                  rv.setViewVisibility(R.id.cw_events, View.GONE);
+                  String todayLine = data.optString("todayLine", "");
+                  rv.setTextViewText(R.id.cw_empty, todayLine);
+                  rv.setTextColor(R.id.cw_empty, DARK_ROW_TITLE);
+                  rv.setViewVisibility(R.id.cw_empty, (todayLine == null || todayLine.length() == 0) ? View.GONE : View.VISIBLE);
                   return rv;
               }
 
