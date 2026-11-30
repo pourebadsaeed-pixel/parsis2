@@ -5400,7 +5400,12 @@ jobs:
           cat > android/app/src/main/res/xml/parsis_cal_widget_info.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.7.4 — پیکربندی هنگام افزودن ویجت + دکمهٔ ویرایش لانچرهای اندروید ۱۲+
-               + پیش‌نمایش واقعی (previewLayout) — تنظیمات هر نمونه ویجت جداگانه است -->
+               + پیش‌نمایش واقعی (previewLayout) — تنظیمات هر نمونه ویجت جداگانه است
+               ✅ v2.7.5 — widgetCategory شامل keyguard شد: در رام‌ها/لانچرهایی که
+               ویجتِ صفحهٔ قفل را پشتیبانی می‌کنند (اندروید ۴.x و برخی رام‌های سفارشی)
+               ویجت تقویم در انتخاب‌گر ویجتِ قفل هم عرضه می‌شود.
+               در اندروید ۵ به بعد که گوگل ویجت قفل را حذف کرده، معادلِ کامل =
+               «پس‌زمینهٔ تقویم صفحهٔ قفل» داخل خود برنامه (کل ماه رندر می‌شود). -->
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="250dp"
               android:minHeight="180dp"
@@ -5413,7 +5418,7 @@ jobs:
               android:configure="ir.parsis.app.widget.WidgetConfigActivity"
               android:widgetFeatures="reconfigurable"
               android:resizeMode="horizontal|vertical"
-              android:widgetCategory="home_screen"/>
+              android:widgetCategory="home_screen|keyguard"/>
           XML
 
 
