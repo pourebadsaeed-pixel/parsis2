@@ -93,6 +93,7 @@ jobs:
 
           import android.Manifest;
           import android.app.AlarmManager;
+          import android.app.PendingIntent;
           import android.media.Ringtone;
           import android.media.RingtoneManager;
           import android.os.PowerManager;
