@@ -238,35 +238,38 @@ function calcEnsurePage() {
     +     '<button type="button" class="calc-fn-btn" data-ins="^2">x²</button>'
     +   '</div>'
 
+    +   '<div class="calc-pro-util">'
+    +     '<button type="button" class="calc-op-btn" data-act="clear">C</button>'
+    +     '<button type="button" class="calc-op-btn" data-act="back">⌫</button>'
+    +     '<button type="button" class="calc-op-btn" data-act="neg">±</button>'
+    +     '<button type="button" class="calc-op-btn" data-act="inv">۱/x</button>'
+    +   '</div>'
+
     +   '<div class="calc-pro-grid">'
-    +     '<button type="button" class="calc-op-btn calc-w2" data-act="clear">C</button>'
     +     '<button type="button" class="calc-op-btn" data-ins="(">(</button>'
     +     '<button type="button" class="calc-op-btn" data-ins=")">)</button>'
-    +     '<button type="button" class="calc-op-btn" data-act="back">⌫</button>'
+    +     '<button type="button" class="calc-op-btn" data-ins="%">٪</button>'
+    +     '<button type="button" class="calc-op-btn" data-ins="/">÷</button>'
 
     +     '<button type="button" class="calc-op-btn" data-ins="7">7</button>'
     +     '<button type="button" class="calc-op-btn" data-ins="8">8</button>'
     +     '<button type="button" class="calc-op-btn" data-ins="9">9</button>'
-    +     '<button type="button" class="calc-op-btn" data-ins="/">÷</button>'
+    +     '<button type="button" class="calc-op-btn" data-ins="*">×</button>'
 
     +     '<button type="button" class="calc-op-btn" data-ins="4">4</button>'
     +     '<button type="button" class="calc-op-btn" data-ins="5">5</button>'
     +     '<button type="button" class="calc-op-btn" data-ins="6">6</button>'
-    +     '<button type="button" class="calc-op-btn" data-ins="*">×</button>'
+    +     '<button type="button" class="calc-op-btn" data-ins="-">−</button>'
 
     +     '<button type="button" class="calc-op-btn" data-ins="1">1</button>'
     +     '<button type="button" class="calc-op-btn" data-ins="2">2</button>'
     +     '<button type="button" class="calc-op-btn" data-ins="3">3</button>'
-    +     '<button type="button" class="calc-op-btn" data-ins="-">−</button>'
-
-    +     '<button type="button" class="calc-op-btn" data-ins="%">٪</button>'
-    +     '<button type="button" class="calc-op-btn" data-ins="0">0</button>'
-    +     '<button type="button" class="calc-op-btn" data-ins=".">.</button>'
     +     '<button type="button" class="calc-op-btn" data-ins="+">+</button>'
 
-    +     '<button type="button" class="calc-op-btn calc-w2 calc-eq" data-act="eq">=</button>'
-    +     '<button type="button" class="calc-op-btn" data-act="neg">±</button>'
-    +     '<button type="button" class="calc-op-btn" data-act="inv">۱/x</button>'
+    +     '<button type="button" class="calc-op-btn" data-ins=".">.</button>'
+    +     '<button type="button" class="calc-op-btn" data-ins="0">0</button>'
+    +     '<button type="button" class="calc-op-btn calc-k000" data-ins="000">000</button>'
+    +     '<button type="button" class="calc-op-btn calc-eq" data-act="eq">=</button>'
     +   '</div>'
     + '</div>'
 
@@ -280,7 +283,7 @@ function calcEnsurePage() {
     + '</div>'
 
     + '</div>'
-    + '<p class="muted" style="font-size:0.72rem;margin-top:10px;line-height:1.9">💡 کیبورد هم کار می‌کند: اعداد و عملگرها، Enter برای مساوی، Backspace برای پاک‌کردن تدریجی و Esc برای پاک‌کردن کل. زاویه‌ها به‌طور پیش‌فرض «درجه» هستند (تغییر با دکمهٔ «درجه/رادیان»).</p>';
+    + '<p class="muted" style="font-size:0.72rem;margin-top:10px;line-height:1.9">💡 کیبورد هم کار می‌کند: اعداد و عملگرها، Enter برای مساوی، Backspace برای پاک‌کردن تدریجی و Esc برای پاک‌کردن کل. کلید «000» سه صفر برای درج سریع مبالغ درج می‌کند. زاویه‌ها به‌طور پیش‌فرض «درجه» هستند (تغییر با دکمهٔ «درجه/رادیان»).</p>';
 
     var main = document.querySelector('.content') || document.body;
     main.appendChild(sec);
@@ -603,13 +606,16 @@ window.CalcEngine = CalcEngine;
     + '.calc-fn-btn:hover { background:var(--primary-light,#dbeafe); }'
     + '.calc-fn-btn:active { transform:scale(0.95); }'
     + '.calc-pro-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }'
-    + '.calc-op-btn { padding:14px 4px; border-radius:12px; border:1px solid var(--border); background:var(--card-solid); color:var(--text); font-family:inherit; font-size:1.05rem; font-weight:800; cursor:pointer; transition:all .12s; }'
-    + '.calc-op-btn:hover { border-color:var(--primary-dark); background:var(--card-alt); }'
+    + '.calc-pro-util { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:7px; }'
+    + '.calc-op-btn { padding:14px 4px; border-radius:12px; border:1px solid #a5e8f3; background:linear-gradient(135deg,#ecfeff,#d5f3fa); color:#155e75; font-family:inherit; font-size:1.05rem; font-weight:800; cursor:pointer; transition:all .12s; }'
+    + '.calc-op-btn:hover { border-color:#0e7490; background:linear-gradient(135deg,#d5f3fa,#b9e9f5); }'
     + '.calc-op-btn:active { transform:scale(0.94); }'
-    + '.calc-op-btn[data-ins="/"], .calc-op-btn[data-ins="*"], .calc-op-btn[data-ins="-"], .calc-op-btn[data-ins="+"] { background:linear-gradient(135deg,#eff6ff,#dbeafe); color:#1e40af; font-weight:900; }'
-    + '.calc-op-btn[data-act="clear"] { background:linear-gradient(135deg,#fee2e2,#fecaca); color:#991b1b; font-weight:900; }'
-    + '.calc-op-btn[data-act="back"] { background:linear-gradient(135deg,#fef3c7,#fde68a); color:#92400e; font-weight:900; }'
-    + '.calc-op-btn.calc-eq { background:linear-gradient(135deg,#2563eb,#1e40af); color:#fff; font-size:1.2rem; }'
+    + '.calc-op-btn[data-ins="/"], .calc-op-btn[data-ins="*"], .calc-op-btn[data-ins="-"], .calc-op-btn[data-ins="+"] { background:linear-gradient(135deg,#d5f3fa,#b9e9f5); color:#0e7490; font-weight:900; }'
+    + '.calc-op-btn[data-ins="("], .calc-op-btn[data-ins=")"], .calc-op-btn[data-ins="%"] { color:#0e7490; font-weight:900; }'
+    + '.calc-op-btn.calc-k000 { font-weight:900; letter-spacing:0.5px; }'
+    + '.calc-op-btn[data-act="clear"] { background:linear-gradient(135deg,#fee2e2,#fecaca); color:#991b1b; font-weight:900; border-color:#fca5a5; }'
+    + '.calc-op-btn[data-act="back"] { background:linear-gradient(135deg,#fef3c7,#fde68a); color:#92400e; font-weight:900; border-color:#fcd34d; }'
+    + '.calc-op-btn.calc-eq { background:linear-gradient(135deg,#16a34a,#15803d); border-color:#15803d; color:#fff; font-size:1.2rem; font-weight:900; }'
     + '.calc-op-btn.calc-w2 { grid-column:span 2; }'
     + '.calc-pro-hist { background:var(--card-solid); border:1px solid var(--border); border-radius:16px; padding:12px; }'
     + '.calc-hist-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-weight:900; color:var(--primary-dark); font-size:0.9rem; }'
@@ -624,4 +630,4 @@ window.CalcEngine = CalcEngine;
     document.head.appendChild(s);
 })();
 
-console.log('✅ [modules/calculator.js] loaded — v2.7.2 (ماشین‌حساب حرفه‌ای در برنامه‌ریزی)');
+console.log('✅ [modules/calculator.js] loaded — v2.7.9 (ماشین‌حساب حرفه‌ای در برنامه‌ریزی)');
