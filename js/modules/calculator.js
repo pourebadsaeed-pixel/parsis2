@@ -5,6 +5,14 @@
    ✅ v2.7.2 — درخواست کاربر: «یه ماشین حساب حرفه ای هم در قسمت
    برنامه ریزی اضافه کن»
 
+   ✅ v2.7.10 — درخواست کاربر: «هنوز اعداد 987/654/321 دیده می‌شود؛
+   باید 789/456/123/0-000 باشد، شبیه ماشین‌حساب باکس بدهکار
+   بستانکار سند حسابداری». علت: گرید صفحه‌کلید جهت RTL برنامه
+   را به ارث می‌برد و هر ردیف آینه‌ای چیده می‌شد. راه‌حل:
+   direction:ltr برای ردیف حافظه، ردیف علمی، ردیف ابزاری و
+   گرید اصلی — اکنون اعداد مثل ماشین‌حساب سند حسابداری
+   7-8-9 / 4-5-6 / 1-2-3 / 0-000 چیده می‌شوند.
+
    قابلیت‌ها:
      • نمایش عبارت + نتیجهٔ زنده + هزارگان
      • عملیات پایه: + − × ÷ پرانتز درصد مثبت/منفی
@@ -598,15 +606,15 @@ window.CalcEngine = CalcEngine;
     + '.calc-pro-result span { color:#fff; font-weight:900; font-size:1.7rem; word-break:break-all; }'
     + '.calc-pro-result span.calc-err { color:#fca5a5; font-size:1rem; }'
     + '.calc-mini-btn { border:none; background:rgba(255,255,255,0.14); color:#fff; border-radius:8px; padding:5px 9px; cursor:pointer; font-size:0.85rem; flex-shrink:0; }'
-    + '.calc-pro-mem-row { display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap; }'
+    + '.calc-pro-mem-row { display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap; direction:ltr; }'
     + '.calc-mem-ind { flex:1; font-size:0.72rem; font-weight:800; color:var(--text-muted); text-align:left; direction:ltr; }'
     + '.calc-mode-btn { border:1.5px solid var(--primary-dark); background:var(--primary-light,#dbeafe); color:var(--primary-dark); border-radius:9px; padding:6px 12px; font-family:inherit; font-weight:900; font-size:0.75rem; cursor:pointer; }'
-    + '.calc-pro-sci { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-bottom:8px; }'
+    + '.calc-pro-sci { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-bottom:8px; direction:ltr; }'
     + '.calc-fn-btn { padding:9px 4px; border-radius:10px; border:1px solid var(--border); background:var(--card-alt); color:var(--primary-dark); font-family:inherit; font-size:0.8rem; font-weight:800; cursor:pointer; transition:all .15s; }'
     + '.calc-fn-btn:hover { background:var(--primary-light,#dbeafe); }'
     + '.calc-fn-btn:active { transform:scale(0.95); }'
-    + '.calc-pro-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }'
-    + '.calc-pro-util { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:7px; }'
+    + '.calc-pro-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; direction:ltr; }'
+    + '.calc-pro-util { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:7px; direction:ltr; }'
     + '.calc-op-btn { padding:14px 4px; border-radius:12px; border:1px solid #a5e8f3; background:linear-gradient(135deg,#ecfeff,#d5f3fa); color:#155e75; font-family:inherit; font-size:1.05rem; font-weight:800; cursor:pointer; transition:all .12s; }'
     + '.calc-op-btn:hover { border-color:#0e7490; background:linear-gradient(135deg,#d5f3fa,#b9e9f5); }'
     + '.calc-op-btn:active { transform:scale(0.94); }'
@@ -630,4 +638,4 @@ window.CalcEngine = CalcEngine;
     document.head.appendChild(s);
 })();
 
-console.log('✅ [modules/calculator.js] loaded — v2.7.9 (ماشین‌حساب حرفه‌ای در برنامه‌ریزی)');
+console.log('✅ [modules/calculator.js] loaded — v2.7.10 (ماشین‌حساب حرفه‌ای در برنامه‌ریزی)');
