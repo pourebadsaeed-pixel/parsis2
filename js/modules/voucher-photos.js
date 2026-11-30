@@ -7,7 +7,17 @@
        (اندروید: پلاگین Camera — وب: input file + فشرده‌سازی)
      • فشرده‌سازی خودکار (حداکثر ۱۲۸۰px، JPEG کیفیت ~۵۵)
      • پیش‌نمایش تصاویر پیوست‌شده + حذف + مشاهده در اندازه کامل
-   روی همه پلتفرم‌ها کار می‌کند؛ روی اندروید از دوربین نیتیو استفاده می‌شود.
+
+   ✅ v2.7.12 — رفع باگ «افزودن عکس در صدور سند کار نمی‌کند»:
+     • علت ۱: سیستم تب‌ها صفحهٔ سند را cloneNode می‌کند؛ bind اولیه
+       فقط دکمهٔ نسخهٔ اصلی را می‌گرفت و دکمهٔ داخل تب واقعی
+       بدون click listener می‌ماند → حالا Event Delegation روی
+       document — همهٔ کلون‌ها کار می‌کنند.
+     • علت ۲ (اندروید): پلاگین Camera قبلاً در بیلد نبود →
+       حالا اگر Camera در دسترس نبود یا خطا داد، خودکار به
+       input file (که در WebView کار می‌کند) fallback می‌شود.
+     • علت ۳: renderStrip فقط نوارِ نسخهٔ اصلی را به‌روز می‌کرد →
+       حالا همهٔ نوارهای پیوست (همهٔ تب‌ها) به‌روز می‌شوند.
    ============================================================ */
 'use strict';
 
@@ -44,18 +54,29 @@
         });
     }
 
-    /* ---------- گرفتن عکس ---------- */
+    /* ---------- گرفتن عکس ----------
+       ✅ v2.7.12 — اگر پلاگین Camera نبود یا خطا داد (مثل بیلدهای
+       قبلی که Camera نداشتند)، به input file برمی‌گردیم تا دکمه
+       هرگز بی‌عملکرد نباشد */
     async function takePhotoNative() {
-        var Camera = window.Capacitor.Plugins && window.Capacitor.Plugins.Camera;
-        if (!Camera) return null;
-        var r = await Camera.getPhoto({
-            quality: 55,
-            width: 1400,
-            resultType: 'dataUrl',
-            source: 'PROMPT',
-            saveToGallery: false
-        });
-        return (r && r.dataUrl) ? r.dataUrl : null;
+        var Camera = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins.Camera : null;
+        if (!Camera || typeof Camera.getPhoto !== 'function') return takePhotoBrowser();
+        try {
+            var r = await Camera.getPhoto({
+                quality: 55,
+                width: 1400,
+                resultType: 'dataUrl',
+                source: 'PROMPT',
+                saveToGallery: false
+            });
+            return (r && r.dataUrl) ? r.dataUrl : takePhotoBrowser();
+        } catch (eCam) {
+            /* کاربر انصراف داد یا پلاگین نیتیو نبود — fallback */
+            var msg = '';
+            try { msg = String(eCam && eCam.message || eCam || ''); } catch (eM) {}
+            if (msg.indexOf('cancel') !== -1 || msg.indexOf('Cancel') !== -1) return null;
+            return takePhotoBrowser();
+        }
     }
 
     function takePhotoBrowser() {
@@ -106,6 +127,14 @@
         if (typeof HapticsShake === 'function') { try { HapticsShake(); } catch (e3) {} }
     }
 
+    /* ✅ v2.7.12 — addPhoto هرگز crash/exception خام نداشته باشد */
+    function addPhotoSafe() {
+        addPhoto().catch(function (e) {
+            try { if (typeof hideLoading === 'function') hideLoading(); } catch (e2) {}
+            if (typeof showToast === 'function') showToast('⚠️ گرفتن عکس انجام نشد — دوباره تلاش کنید');
+        });
+    }
+
     function removePhoto(id) {
         current = current.filter(function (p) { return p.id !== id; });
         renderStrip();
@@ -125,42 +154,49 @@
         ov.style.display = 'flex';
     }
 
-    /* ---------- نوار پیوست‌ها ---------- */
+    /* ---------- نوار پیوست‌ها ----------
+       ✅ v2.7.12 — همهٔ نوارها (همهٔ تب‌های clone شده) به‌روز می‌شوند */
     function renderStrip() {
-        var strip = document.getElementById('voucher-attach-strip');
-        if (!strip) return;
-        strip.innerHTML = '';
-        current.forEach(function (p) {
-            var wrap = document.createElement('div');
-            wrap.style.cssText = 'position:relative;width:64px;height:64px;flex-shrink:0';
-            var img = document.createElement('img');
-            img.src = p.data;
-            img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:10px;border:2px solid var(--primary-soft,#93c5fd);cursor:pointer';
-            img.addEventListener('click', function () { viewPhoto(p.data); });
-            var del = document.createElement('button');
-            del.type = 'button';
-            del.textContent = '×';
-            del.title = 'حذف عکس';
-            del.style.cssText = 'position:absolute;top:-7px;left:-7px;width:22px;height:22px;border-radius:50%;background:#dc2626;color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer;line-height:1';
-            del.addEventListener('click', function (e) { e.stopPropagation(); removePhoto(p.id); });
-            wrap.appendChild(img);
-            wrap.appendChild(del);
-            strip.appendChild(wrap);
+        document.querySelectorAll('#voucher-attach-strip').forEach(function (strip) {
+            strip.innerHTML = '';
+            current.forEach(function (p) {
+                var wrap = document.createElement('div');
+                wrap.style.cssText = 'position:relative;width:64px;height:64px;flex-shrink:0';
+                var img = document.createElement('img');
+                img.src = p.data;
+                img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:10px;border:2px solid var(--primary-soft,#93c5fd);cursor:pointer';
+                img.addEventListener('click', function () { viewPhoto(p.data); });
+                var del = document.createElement('button');
+                del.type = 'button';
+                del.textContent = '×';
+                del.title = 'حذف عکس';
+                del.style.cssText = 'position:absolute;top:-7px;left:-7px;width:22px;height:22px;border-radius:50%;background:#dc2626;color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer;line-height:1';
+                del.addEventListener('click', function (e) { e.stopPropagation(); removePhoto(p.id); });
+                wrap.appendChild(img);
+                wrap.appendChild(del);
+                strip.appendChild(wrap);
+            });
         });
-        var btn = document.getElementById('v-attach-btn');
-        if (btn) {
+        document.querySelectorAll('#v-attach-btn').forEach(function (btn) {
             btn.disabled = current.length >= MAX_PHOTOS;
             btn.style.opacity = btn.disabled ? '0.5' : '1';
             btn.textContent = '📷 افزودن عکس' + (current.length ? ' (' + toFa(current.length) + '/' + toFa(MAX_PHOTOS) + ')' : '');
-        }
+        });
     }
 
     function bindUI() {
-        var btn = document.getElementById('v-attach-btn');
-        if (btn && !btn._vpBound) {
-            btn._vpBound = true;
-            btn.addEventListener('click', function (e) { e.preventDefault(); addPhoto(); });
-        }
+        /* ✅ v2.7.12 — Event Delegation روی document:
+           سیستم تب‌ها صفحهٔ سند را cloneNode می‌کند و id تکراری
+           می‌سازد؛ bind اولیه فقط نسخهٔ اصلی را می‌گرفت. حالا کلیک روی
+           «هر» دکمهٔ افزودن عکس — در هر تب — کار می‌کند. */
+        if (document.__vpDelegated) return;
+        document.__vpDelegated = true;
+        document.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('#v-attach-btn') : null;
+            if (!btn) return;
+            e.preventDefault();
+            addPhotoSafe();
+        }, true);
     }
 
     /* ---------- API عمومی (فرم سند از این‌ها استفاده می‌کند) ---------- */

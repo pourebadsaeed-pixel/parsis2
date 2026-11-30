@@ -97,23 +97,71 @@ function setupTabs() {
     });
 }
 
+/* ✅ v2.7.12 — نرمال‌سازی فارسی برای جستجوی دقیق نوار کناری:
+   ی/ي، ک/ك، أ/إ/آ، ه/ة، اعراب، نیم‌فاصله/کاراکترهای کنترل،
+   ارقام فارسی/عربی و فاصله‌های تکراری — همه یکسان می‌شوند */
+function _normFaSearch(s) {
+    return String(s || '')
+        .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')       /* أ إ آ ٱ → ا */
+        .replace(/[\u064A\u0649]/g, '\u06CC')                   /* ي ى → ی */
+        .replace(/[\u0643]/g, '\u06A9')                         /* ك → ک */
+        .replace(/[\u0629]/g, '\u0647')                         /* ة → ه */
+        .replace(/[\u064B-\u0652\u0670\u0640]/g, '')            /* اعراب + کشیده */
+        .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')     /* نیم‌فاصله/کنترل */
+        .replace(/[۰-۹]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0x06F0 + 0x30); })
+        .replace(/[٠-٩]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0x0660 + 0x30); })
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+}
+
 function initSidebarSearch() {
     var inp = document.getElementById('sidebar-search-input');
     if (!inp || inp.dataset.boundSearch) return;
     inp.dataset.boundSearch = '1';
     inp.addEventListener('input', function () {
-        var q = this.value.trim().toLowerCase();
-        document.querySelectorAll('#sidebar-nav .nav-group').forEach(function(group) {
-            var anyMatch = false;
-            /* ✅ v2.7.1 — برچسب بخش‌ها («فهرست‌ها»/«عملیات») هم با جستجو مدیریت می‌شوند */
-            group.querySelectorAll('.nav-sec-label').forEach(function(lb) { lb.style.display = q ? 'none' : ''; });
-            group.querySelectorAll('.nav-group-items button').forEach(function(btn) {
-                var match = !q || btn.textContent.toLowerCase().indexOf(q) !== -1;
+        var raw = this.value;
+        var q = _normFaSearch(raw);
+        var snapshot = inp._collapsedSnapshot;
+        document.querySelectorAll('#sidebar-nav .nav-group').forEach(function (group) {
+            /* ذخیرهٔ وضعیت جمع‌شدگی برای بازیابی هنگام پاک‌کردن جستجو */
+            if (!snapshot) {
+                snapshot = {};
+                inp._collapsedSnapshot = snapshot;
+            }
+            var gid = group.getAttribute('data-nav-group') || group.id || '';
+            if (!(gid in snapshot)) snapshot[gid] = group.classList.contains('collapsed');
+
+            /* ✅ v2.7.12 — عنوان گروه هم جستجو می‌شود («حسابداری»، «خزانه»، ...)
+               + برچسب بخش‌ها («فهرست‌ها»/«عملیات») هم */
+            var gTitle = _normFaSearch((group.querySelector('.nav-group-title .nav-item-label') || {}).textContent);
+            var titleMatch = q && gTitle && gTitle.indexOf(q) !== -1;
+            var secMatch = {};
+            group.querySelectorAll('.nav-group-items .nav-sec-label').forEach(function (lb) {
+                var key = lb.getAttribute('data-nav-group-sec') || lb.getAttribute('data-nav-sec') || '';
+                var t = _normFaSearch((lb.querySelector('.nav-sec-txt') || {}).textContent);
+                if (q && t && t.indexOf(q) !== -1) secMatch[key] = true;
+                lb.style.display = q ? 'none' : '';
+            });
+
+            var anyMatch = !q || titleMatch;
+            group.querySelectorAll('.nav-group-items button[data-page]').forEach(function (btn) {
+                var label = _normFaSearch((btn.querySelector('.nav-item-label') || {}).textContent);
+                var secKey = btn.getAttribute('data-nav-group-sec') || (btn.getAttribute('data-sec') ? (gid + ':' + btn.getAttribute('data-sec')) : '');
+                var match = !q || titleMatch || secMatch[secKey]
+                    || (label && label.indexOf(q) !== -1);
                 btn.style.display = match ? '' : 'none';
                 if (match) anyMatch = true;
             });
+
             group.style.display = anyMatch ? '' : 'none';
             if (q && anyMatch) group.classList.remove('collapsed');
+            else if (!q) {
+                /* پاک‌کردن جستجو → وضعیت قبلی باز/بسته بازگردانده می‌شود */
+                group.classList.toggle('collapsed', !!snapshot[gid]);
+                group.querySelectorAll('.nav-group-items button[data-page]').forEach(function (btn) { btn.style.display = ''; });
+                group.querySelectorAll('.nav-sec-label').forEach(function (lb) { lb.style.display = ''; });
+            }
         });
     });
 }

@@ -1472,6 +1472,24 @@ function renderCalSettingsView41() {
          +      '<button type="button" id="cal-alarm-sound-clear" style="flex:1;min-width:100px;padding:8px;border-radius:10px;border:1.5px dashed #94a3b8;background:#fff;color:#475569;font-family:inherit;font-weight:800;font-size:.72rem;cursor:pointer">↺ بدون صدا</button>'
          +    '</div>'
          +  '</div>'
+         /* ✅ v2.7.12 — بلندی صدای آلارم */
+         +  '<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">'
+         +    '<div style="display:flex;align-items:center;justify-content:space-between">'
+         +      '<div style="font-size:.76rem;font-weight:900;color:#4338ca">🔊 بلندی صدای آلارم</div>'
+         +      '<div id="cal-alarm-vol-label" style="font-size:.78rem;font-weight:900;color:#1e40af">۱۰۰٪</div>'
+         +    '</div>'
+         +    '<input type="range" id="cal-alarm-vol" min="0" max="100" step="5" value="100" '
+         +      'style="width:100%;accent-color:#4f46e5;cursor:pointer">'
+         +    '<div style="display:flex;justify-content:space-between;font-size:.68rem;color:#94a3b8;font-weight:700">'
+         +      '<span>بی‌صدا (فقط ویبره)</span><span>صدای کامل</span>'
+         +    '</div>'
+         +  '</div>'
+         +  '<div class="cws-note" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534">'
+         +    '✂️ <b>قطع سریع آلارم:</b> در لحظهٔ زنگ، یک‌بار دکمهٔ <b>کم/زیاد صدا</b> گوشی را فشار دهید — آلارم فوراً قطع می‌شود (صفحهٔ تمام‌صفحهٔ آلارم باز می‌شود).'
+         +  '</div>'
+         +  '<div class="cws-note" style="background:#fff7ed;border:1px solid #fed7aa;color:#9a3412">'
+         +    '🔕 <b>حالت «لطفاً مزاحم نشوید»:</b> وقتی حالت مزاحم نشوید گوشی فعال است، آلارم <b>هیچ صدایی و ویبره‌ای</b> پخش نمی‌کند (فقط نوتیفیکیشن بی‌صدا).'
+         +  '</div>'
          +  '<div id="cal-alarm-status-box" style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;font-size:.74rem;font-weight:700;color:#475569"></div>'
          +  '<div style="display:flex;gap:7px;flex-wrap:wrap">'
          +    '<button type="button" id="cal-alarm-test" style="flex:1;min-width:140px;padding:10px;border-radius:10px;border:none;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-family:inherit;font-weight:900;font-size:.78rem;cursor:pointer">🧪 تست آلارم (۸ ثانیه بعد)</button>'
@@ -1560,6 +1578,24 @@ function bindCalSettingsView41() {
         });
     };
 
+    /* ــ بلندی صدای آلارم (✅ v2.7.12) ــ */
+    var vol = document.getElementById('cal-alarm-vol');
+    var volLbl = document.getElementById('cal-alarm-vol-label');
+    if (vol) {
+        vol.addEventListener('input', function () {
+            if (volLbl) volLbl.textContent = toFa(this.value) + '٪';
+        });
+        vol.addEventListener('change', function () {
+            if (!P) return;
+            var vv = Number(vol.value) || 0;
+            P.calAlarmSetVolume({ vol: vv }).then(function () {
+                if (typeof showToast === 'function') showToast('🔊 بلندی صدای آلارم: ' + toFa(vv) + '٪');
+            }).catch(function () {
+                if (typeof showToast === 'function') showToast('⚠️ ذخیرهٔ بلندی صدا انجام نشد');
+            });
+        });
+    }
+
     /* ــ تست آلارم ــ */
     var tst = document.getElementById('cal-alarm-test');
     if (tst) tst.onclick = function () {
@@ -1615,8 +1651,17 @@ function refreshCalAlarmStatus41() {
         rows.push('<div>' + (s.notifications ? '✅ دسترسی نوتیفیکیشن فعال است' : '⛔ دسترسی نوتیفیکیشن داده نشده <button type="button" id="cal-alarm-notif-fix" style="margin-right:6px;padding:4px 10px;border-radius:8px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;font-family:inherit;font-weight:800;font-size:.7rem;cursor:pointer">رفع</button>') + '</div>');
         rows.push('<div>' + (s.canExact || s.sdk < 31 ? '✅ آلارم دقیق (Exact Alarm) فعال است' : '⚠️ «آلارم دقیق» فعال نشده — ممکن است آلارم‌ها تأخیر بخورند <button type="button" id="cal-alarm-exact-fix" style="margin-right:6px;padding:4px 10px;border-radius:8px;border:1.5px solid #f59e0b;background:#fffbeb;color:#b45309;font-family:inherit;font-weight:800;font-size:.7rem;cursor:pointer">رفع</button>') + '</div>');
         rows.push('<div>' + (s.battery ? '✅ اپ از بهینه‌سازی باتری مستثنا شده (آلارم‌ها حذف نمی‌شوند)' : '⚠️ برای اطمینان، اپ را از بهینه‌سازی باتری مستثنا کنید <button type="button" id="cal-alarm-battery-fix" style="margin-right:6px;padding:4px 10px;border-radius:8px;border:1.5px solid #f59e0b;background:#fffbeb;color:#b45309;font-family:inherit;font-weight:800;font-size:.7rem;cursor:pointer">رفع</button>') + '</div>');
+        /* ✅ v2.7.12 — وضعیت حالت مزاحم نشوید */
+        rows.push('<div>' + (s.dnd ? '🔕 حالت «لطفاً مزاحم نشوید» گوشی فعال است — آلارم بی‌صدا خواهد بود' : '🔔 حالت مزاحم نشوید غیرفعال است — آلارم با صدا پخش می‌شود') + '</div>');
         rows.push('<div>⏱ آلارم‌های زمان‌بندی‌شدهٔ آینده: <b>' + toFa(s.count || 0) + '</b></div>');
         box.innerHTML = rows.join('');
+        /* ✅ v2.7.12 — همگام‌سازی اسلایدر بلندی صدا با مقدار ذخیره‌شده */
+        var volEl = document.getElementById('cal-alarm-vol');
+        var volLblEl = document.getElementById('cal-alarm-vol-label');
+        if (volEl && typeof s.volume === 'number') {
+            volEl.value = s.volume;
+            if (volLblEl) volLblEl.textContent = toFa(s.volume) + '٪';
+        }
         /* دوباره اتصال دکمه‌های «رفع» که تازه رندر شده‌اند */
         var fx1 = document.getElementById('cal-alarm-exact-fix');
         if (fx1) fx1.onclick = function () { P.calAlarmOpenExactSettings(); };

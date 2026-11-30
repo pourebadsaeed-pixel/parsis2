@@ -259,11 +259,13 @@
                 hol: !!ev.isHoliday
             });
         });
-        /* ✅ v2.7.5 — هفته‌های مجاور برای ناوبری ویجت */
-        [-2, -1, 0, 1, 2].forEach(function (off) {
+        /* ✅ v2.7.5 — هفته‌های مجاور برای ناوبری ویجت
+           ✅ v2.7.12 — ۲۵ هفته (‎-۱۲ تا +۱۲): درخواست کاربر:
+           «ویجت تقویم صفحهٔ اصلی گوشی بیشتر از ۲ هفته جلوتر نمی‌ره» */
+        for (var off = -12; off <= 12; off++) {
             var w;
-            try { w = window.buildCalendarWidgetData(off); } catch (eW) { return; }
-            if (!w || !w.days || !w.days.length) return;
+            try { w = window.buildCalendarWidgetData(off); } catch (eW) { continue; }
+            if (!w || !w.days || !w.days.length) continue;
             var week = {
                 off: off,
                 label: WEEKDAYS_FA[w.anchorJ.wd] + ' ' + toFa(w.anchorJ.d) + ' ' + JALALI_MONTHS[w.anchorJ.m - 1] + ' ' + toFa(w.anchorJ.y),
@@ -283,7 +285,7 @@
                 });
             });
             data.weeks.push(week);
-        });
+        }
         return data;
     }
 

@@ -69,7 +69,8 @@ jobs:
             @capacitor/app@6 @capacitor/haptics@6 @capacitor/share@6 \
             @capacitor/filesystem@6 @capacitor/splash-screen@6 \
             @capacitor/status-bar@6 @capacitor/toast@6 \
-            @capacitor/local-notifications@6
+            @capacitor/local-notifications@6 \
+            @capacitor/camera@6
 
       - name: Generate Android project (cap add)
         run: |
@@ -1437,10 +1438,32 @@ jobs:
                       res.put("count", count);
                       res.put("soundFile", ctx != null ? CalAlarmReceiver.soundFile(ctx) : "");
                       res.put("soundName", ctx != null ? CalAlarmReceiver.soundName(ctx) : "");
+                      res.put("volume", ctx != null ? CalAlarmReceiver.volumePct(ctx) : 100);   /* ✅ v2.7.12 */
+                      res.put("dnd", ctx != null && CalAlarmReceiver.dndActive(ctx));          /* ✅ v2.7.12 */
                       res.put("sdk", Build.VERSION.SDK_INT);
                       call.resolve(res);
                   } catch (Exception e) {
                       call.reject("status-failed", e.getMessage());
+                  }
+              }
+
+              /* ---- تنظیم بلندی صدای آلارم (۰ تا ۱۰۰٪) — ✅ v2.7.12 ---- */
+              @PluginMethod
+              public void calAlarmSetVolume(PluginCall call) {
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  try {
+                      Integer v = call.getInt("vol");
+                      int vol = (v == null) ? 100 : v;
+                      if (vol < 0) vol = 0;
+                      if (vol > 100) vol = 100;
+                      CalAlarmReceiver.prefs(ctx).edit().putInt(CalAlarmReceiver.KEY_VOLUME, vol).apply();
+                      JSObject res = new JSObject();
+                      res.put("ok", true);
+                      res.put("volume", vol);
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      call.reject("set-volume-failed", e.getMessage());
                   }
               }
 
@@ -2178,9 +2201,11 @@ jobs:
               public static final String ACTION_CAL_NEXT = "ir.parsis.app.widget.CAL_NEXT";
               public static final String ACTION_CAL_TODAY = "ir.parsis.app.widget.CAL_TODAY";
 
-              /* محدودهٔ مجاز افست هفته — لایهٔ وب ۵ هفته (‎-۲ تا +۲) را ارسال می‌کند */
-              private static final int MIN_OFF = -2;
-              private static final int MAX_OFF = 2;
+              /* محدودهٔ مجاز افست هفته — ✅ v2.7.12: از ‎±۲ به ‎±۱۲ هفته ارتقا یافت
+                 (درخواست کاربر: «ویجت تقویم صفحهٔ اصلی گوشی بیشتر از ۲ هفته جلوتر نمی‌ره») —
+                 لایهٔ وب حالا ۲۵ هفته (‎-۱۲ تا +۱۲) را ارسال می‌کند */
+              private static final int MIN_OFF = -12;
+              private static final int MAX_OFF = 12;
 
               /* رنگ‌های پیش‌فرض متن — تم تیره */
               private static final int DARK_NAME = 0xFFB8C4DC;
@@ -6381,6 +6406,242 @@ jobs:
           XML
 
 
+          cat > android/app/src/main/java/ir/parsis/app/CalAlarmActivity.java <<'JAVA'
+          package ir.parsis.app;
+
+          import android.app.Activity;
+          import android.app.NotificationManager;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.view.Gravity;
+          import android.view.KeyEvent;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.TextClock;
+          import android.widget.TextView;
+
+          /* ============================================================
+             ✅ v2.7.12 — صفحهٔ تمام‌صفحهٔ آلارم رویدادها
+             درخواست کاربر:
+               «می‌شد با یک‌بار زدن دکمهٔ کم یا زیاد کردن صدا آلارم قطع بشه»
+
+             • Full-Screen Intent حالا به همین صفحه باز می‌شود (روی صفحهٔ
+               قفل هم نمایش داده می‌شود — showWhenLocked/turnScreenOn).
+             • فشردن «دکمهٔ کم/زیاد صدا» (حتی یک‌بار) → صدای آلارم فوراً
+               قطع و نوتیفیکیشن پاک می‌شود.
+             • دکمهٔ «قطع آلارم» و «مشاهدهٔ رویداد در اپ» هم روی همین صفحه است.
+             ============================================================ */
+          public class CalAlarmActivity extends Activity {
+
+              public static final String ACTION_SHOW = "ir.parsis.app.CAL_ALARM_SHOW";
+
+              private int notifId = -1;
+              private boolean stopped = false;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  try {
+                      if (Build.VERSION.SDK_INT >= 27) {
+                          setShowWhenLocked(true);
+                          setTurnScreenOn(true);
+                      } else {
+                          getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                                  | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+                      }
+                      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                              | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                  } catch (Exception eF) { /* مهم نیست */ }
+
+                  Intent in = getIntent();
+                  notifId = in != null ? in.getIntExtra("notifId", -1) : -1;
+                  String title = (in != null && in.getStringExtra("title") != null) ? in.getStringExtra("title") : "🔔 رویداد تقویم";
+                  String body  = (in != null && in.getStringExtra("body") != null)  ? in.getStringExtra("body")  : "";
+
+                  /* ---------- ساخت UI به‌صورت برنامه‌ای (بدون نیاز به layout xml) ---------- */
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setGravity(Gravity.CENTER);
+                  root.setPadding(dp(24), dp(24), dp(24), dp(24));
+                  try {
+                      GradientDrawable bg = new GradientDrawable(
+                              GradientDrawable.Orientation.TL_BR,
+                              new int[]{0xFF0B1220, 0xFF111C36, 0xFF0F172A});
+                      root.setBackground(bg);
+                  } catch (Exception eB) { root.setBackgroundColor(Color.parseColor("#0B1220")); }
+                  root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+                  TextView icon = new TextView(this);
+                  icon.setText("🔔");
+                  icon.setTextSize(64);
+                  icon.setGravity(Gravity.CENTER);
+                  root.addView(icon);
+
+                  TextClock clock = new TextClock(this);
+                  clock.setFormat12Hour("HH:mm");
+                  clock.setFormat24Hour("HH:mm");
+                  clock.setTextSize(46);
+                  clock.setTypeface(Typeface.DEFAULT_BOLD);
+                  clock.setTextColor(Color.WHITE);
+                  clock.setGravity(Gravity.CENTER);
+                  root.addView(clock);
+
+                  TextView tvTitle = new TextView(this);
+                  tvTitle.setText(title);
+                  tvTitle.setTextSize(20);
+                  tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+                  tvTitle.setTextColor(Color.parseColor("#BFDBFE"));
+                  tvTitle.setGravity(Gravity.CENTER);
+                  tvTitle.setPadding(0, dp(16), 0, dp(4));
+                  root.addView(tvTitle);
+
+                  if (body != null && body.length() > 0) {
+                      TextView tvBody = new TextView(this);
+                      tvBody.setText(body);
+                      tvBody.setTextSize(15);
+                      tvBody.setTextColor(Color.parseColor("#93A6C4"));
+                      tvBody.setGravity(Gravity.CENTER);
+                      tvBody.setPadding(0, dp(4), 0, dp(8));
+                      root.addView(tvBody);
+                  }
+
+                  TextView hint = new TextView(this);
+                  hint.setText("برای قطع صدا، یک‌بار دکمهٔ کم/زیاد صدا را فشار دهید");
+                  hint.setTextSize(13);
+                  hint.setTextColor(Color.parseColor("#64748B"));
+                  hint.setGravity(Gravity.CENTER);
+                  hint.setPadding(0, dp(10), 0, dp(18));
+                  root.addView(hint);
+
+                  LinearLayout btns = new LinearLayout(this);
+                  btns.setOrientation(LinearLayout.HORIZONTAL);
+                  btns.setGravity(Gravity.CENTER);
+                  btns.setLayoutParams(new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                  Button stopBtn = new Button(this);
+                  stopBtn.setText("🔇 قطع آلارم");
+                  stopBtn.setTextColor(Color.WHITE);
+                  stopBtn.setTextSize(15);
+                  stopBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  stopBtn.setAllCaps(false);
+                  GradientDrawable sb = new GradientDrawable();
+                  sb.setColor(Color.parseColor("#DC2626"));
+                  sb.setCornerRadius(dp(14));
+                  stopBtn.setBackground(sb);
+                  LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, dp(52), 1f);
+                  p1.setMargins(dp(6), 0, dp(6), 0);
+                  stopBtn.setLayoutParams(p1);
+                  stopBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override public void onClick(View v) { stopAlarm(); }
+                  });
+                  btns.addView(stopBtn);
+
+                  Button openBtn = new Button(this);
+                  openBtn.setText("📱 مشاهده در اپ");
+                  openBtn.setTextColor(Color.WHITE);
+                  openBtn.setTextSize(15);
+                  openBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  openBtn.setAllCaps(false);
+                  GradientDrawable ob = new GradientDrawable();
+                  ob.setColor(Color.parseColor("#1D4ED8"));
+                  ob.setCornerRadius(dp(14));
+                  openBtn.setBackground(ob);
+                  LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, dp(52), 1f);
+                  p2.setMargins(dp(6), 0, dp(6), 0);
+                  openBtn.setLayoutParams(p2);
+                  openBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override public void onClick(View v) { openApp(); }
+                  });
+                  btns.addView(openBtn);
+
+                  root.addView(btns);
+                  setContentView(root);
+
+                  /* اگر اپ باز شد و رویداد دید شد، صفحه خودش بسته شود */
+                  if (notifId >= 0) {
+                      try {
+                          NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                          /* نوتیف باقی می‌ماند تا کاربر قطع کند — فقط صفحه نمایش داده می‌شود */
+                      } catch (Exception eN) {}
+                  }
+              }
+
+              /* ✅ هستهٔ درخواست کاربر: یک‌بار زدن دکمهٔ کم/زیاد صدا = قطع آلارم */
+              @Override
+              public boolean onKeyDown(int keyCode, KeyEvent event) {
+                  if (keyCode == KeyEvent.KEYCODE_VOLUME_UP
+                          || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+                          || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
+                          || keyCode == KeyEvent.KEYCODE_BACK) {
+                      stopAlarm();
+                      return true; /* مصرف کلید — بلندگوی سیستم هم تغییر نکند */
+                  }
+                  return super.onKeyDown(keyCode, event);
+              }
+
+              private void stopAlarm() {
+                  if (stopped) return;
+                  stopped = true;
+                  try {
+                      Intent svc = new Intent(this, CalAlarmService.class);
+                      svc.setAction(CalAlarmService.ACTION_STOP);
+                      startService(svc);
+                  } catch (Exception e1) {}
+                  cancelNotif();
+                  try { finish(); } catch (Exception e2) {}
+              }
+
+              private void openApp() {
+                  if (stopped) return;
+                  stopped = true;
+                  try {
+                      Intent svc = new Intent(this, CalAlarmService.class);
+                      svc.setAction(CalAlarmService.ACTION_STOP);
+                      startService(svc);
+                  } catch (Exception e1) {}
+                  cancelNotif();
+                  try {
+                      Intent open = new Intent(this, MainActivity.class);
+                      open.setAction(CalAlarmReceiver.ACTION_OPEN);
+                      Intent in = getIntent();
+                      if (in != null) {
+                          if (in.getStringExtra("eventId") != null) open.putExtra("calAlarmEventId", in.getStringExtra("eventId"));
+                          if (in.getStringExtra("date") != null) open.putExtra("calAlarmEventDate", in.getStringExtra("date"));
+                      }
+                      open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                              | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                      startActivity(open);
+                  } catch (Exception e2) {}
+                  try { finish(); } catch (Exception e3) {}
+              }
+
+              private void cancelNotif() {
+                  try {
+                      if (notifId < 0) return;
+                      NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm != null) nm.cancel(notifId);
+                  } catch (Exception e) {}
+              }
+
+              private int dp(int v) {
+                  try {
+                      return Math.round(v * getResources().getDisplayMetrics().density);
+                  } catch (Exception e) { return v; }
+              }
+          }
+          JAVA
+
           cat > android/app/src/main/java/ir/parsis/app/CalAlarmReceiver.java <<'JAVA'
           package ir.parsis.app;
 
@@ -6421,6 +6682,7 @@ jobs:
               public static final String KEY_ALARMS = "alarms";
               public static final String KEY_SOUND_FILE = "soundFile";
               public static final String KEY_SOUND_NAME = "soundName";
+              public static final String KEY_VOLUME = "volume";   /* ✅ v2.7.12 */
               public static final String CHANNEL_ID = "parsis-cal-alarm";
 
               public static final String ACTION_FIRE = "ir.parsis.app.CAL_ALARM_FIRE";
@@ -6468,10 +6730,28 @@ jobs:
                        .setAutoCancel(true)
                        .setCategory(Notification.CATEGORY_ALARM)
                        .setOnlyAlertOnce(false);
+
+                      /* ✅ v2.7.12 — Full-Screen Intent → CalAlarmActivity
+                         (قطع آلارم با یک‌بار فشردن دکمهٔ کم/زیاد صدا روی صفحهٔ قفل) */
+                      Intent fs = new Intent(ctx, CalAlarmActivity.class);
+                      fs.setAction(CalAlarmActivity.ACTION_SHOW);
+                      fs.putExtra("notifId", id);
+                      fs.putExtra("title", title != null ? title : "🔔 رویداد تقویم");
+                      fs.putExtra("body", body != null ? body : "");
+                      if (eventId != null) fs.putExtra("eventId", eventId);
+                      if (date != null) fs.putExtra("date", date);
+                      fs.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                      PendingIntent fsPi = PendingIntent.getActivity(ctx, id + 300, fs, pif);
+
                       if (Build.VERSION.SDK_INT >= 21) {
-                          b.setFullScreenIntent(contentPi, true);
+                          b.setFullScreenIntent(fsPi, true);
                           b.setVisibility(Notification.VISIBILITY_PUBLIC);
                           b.setDefaults(Notification.DEFAULT_VIBRATE | Notification.DEFAULT_LIGHTS);
+                      }
+                      /* ✅ v2.7.12 — در حالت DND نوتیف بی‌صدا و بدون ویبره */
+                      if (dndActive(ctx)) {
+                          b.setDefaults(0);
+                          if (Build.VERSION.SDK_INT >= 26) b.setFlag(Notification.FLAG_INSISTENT, false);
                       }
                       nm.notify(id, b.build());
 
@@ -6504,6 +6784,25 @@ jobs:
 
               public static String soundName(Context ctx) {
                   try { return prefs(ctx).getString(KEY_SOUND_NAME, ""); } catch (Exception e) { return ""; }
+              }
+
+              /* ✅ v2.7.12 — بلندی صدای آلارم (۰ تا ۱۰۰؛ پیش‌فرض ۱۰۰) */
+              public static int volumePct(Context ctx) {
+                  try { return prefs(ctx).getInt(KEY_VOLUME, 100); } catch (Exception e) { return 100; }
+              }
+
+              /* ✅ v2.7.12 — آیا حالت «لطفاً مزاحم نشوید» (DND) فعال است؟
+                 درخواست کاربر: در حالت مزاحم نشوید گوشی نباید صدای آلارم داشته باشد */
+              public static boolean dndActive(Context ctx) {
+                  try {
+                      if (Build.VERSION.SDK_INT < 23) return false;
+                      NotificationManager nm = (NotificationManager) ctx.getApplicationContext()
+                              .getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm == null) return false;
+                      int f = nm.getCurrentInterruptionFilter();
+                      return f != NotificationManager.INTERRUPTION_FILTER_ALL
+                              && f != NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
+                  } catch (Exception e) { return false; }
               }
 
               public static void ensureAlarmChannel(Context ctx, boolean force) {
@@ -6647,6 +6946,16 @@ jobs:
              تکرار تا ۶۰ ثانیه پخش می‌کند + ویبرهٔ الگودار.
              توقف: دکمهٔ «خاموش کردن»، کشیدن (swipe) نوتیف، بازکردن اپ با
              کلیک روی آلارم یا پایان ۶۰ ثانیه.
+
+             ✅ v2.7.12 — درخواست کاربر:
+               • «تنظیمات کم و زیاد کردن صدای آلارم» — بلندی صدا از
+                 تنظیمات (۰ تا ۱۰۰٪) روی پخش اعمال می‌شود.
+               • «در حالت لطفاً مزاحم نشوید گوشی هم نباید آلارم صدا داشته
+                 باشد» — اگر حالت DND (مزاحم نشوید) فعال باشد، هیچ صدایی
+                 و ویبره‌ای پخش نمی‌شود (فقط نوتیفیکیشن بی‌صدا).
+               • «با یک‌بار زدن دکمهٔ کم یا زیاد کردن صدا آلارم قطع بشه» —
+                 Full-Screen Intent حالا CalAlarmActivity را باز می‌کند که
+                 دکمه‌های صدا را می‌گیرد و آلارم را قطع می‌کند.
              ============================================================ */
           public class CalAlarmService extends Service {
 
@@ -6680,6 +6989,8 @@ jobs:
                       CalAlarmReceiver.ensureAlarmChannel(this, false);
                       startForeground(notifId, buildNotification(notifId, title, body, eventId, date));
                       startRing();
+                      /* ✅ v2.7.12 — اگر DND فعال بود و صفحهٔ آلارم باز شد، وقتی
+                         کاربر با دکمهٔ صدا قطع کند نوتیف هم پاک شود */
                       if (stopper != null) handler.removeCallbacks(stopper);
                       stopper = new Runnable() {
                           @Override
@@ -6707,6 +7018,18 @@ jobs:
                   if (Build.VERSION.SDK_INT >= 23) pif |= PendingIntent.FLAG_IMMUTABLE;
                   PendingIntent contentPi = PendingIntent.getActivity(this, notifId, open, pif);
 
+                  /* ✅ v2.7.12 — Full-Screen Intent → CalAlarmActivity
+                     (صفحهٔ تمام‌صفحهٔ روی قفل؛ دکمهٔ کم/زیاد صدا آلارم را قطع می‌کند) */
+                  Intent fs = new Intent(this, CalAlarmActivity.class);
+                  fs.setAction(CalAlarmActivity.ACTION_SHOW);
+                  fs.putExtra("notifId", notifId);
+                  fs.putExtra("title", title != null ? title : "🔔 رویداد تقویم");
+                  fs.putExtra("body", body != null ? body : "");
+                  if (eventId != null) fs.putExtra("eventId", eventId);
+                  if (date != null) fs.putExtra("date", date);
+                  fs.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  PendingIntent fsPi = PendingIntent.getActivity(this, notifId + 300, fs, pif);
+
                   /* دکمهٔ خاموش‌کردن — ارسال اکشن STOP به همین سرویسِ در حال اجرا */
                   Intent stopI = new Intent(this, CalAlarmService.class);
                   stopI.setAction(ACTION_STOP);
@@ -6730,7 +7053,7 @@ jobs:
                       b.addAction(0, "🔇 خاموش کردن", stopPi);
                   }
                   if (Build.VERSION.SDK_INT >= 21) {
-                      b.setFullScreenIntent(contentPi, true);
+                      b.setFullScreenIntent(fsPi, true);
                       b.setVisibility(Notification.VISIBILITY_PUBLIC);
                   }
                   return b.build();
@@ -6738,6 +7061,11 @@ jobs:
 
               private void startRing() {
                   if (ringing) return;
+
+                  /* ✅ v2.7.12 — حالت «لطفاً مزاحم نشوید» (DND): هیچ صدایی و
+                     ویبره‌ای پخش نمی‌شود — درخواست صریح کاربر */
+                  if (CalAlarmReceiver.dndActive(this)) return;
+
                   try {
                       Uri sound = null;
                       String f = CalAlarmReceiver.soundFile(this);
@@ -6758,7 +7086,11 @@ jobs:
                       }
                       if (Build.VERSION.SDK_INT >= 21) mp.setLooping(true);
                       mp.prepare();
-                      if (Build.VERSION.SDK_INT >= 21) mp.setVolume(1.0f, 1.0f);
+                      /* ✅ v2.7.12 — اعمال بلندی صدای آلارم (۰ تا ۱۰۰٪ از تنظیمات) */
+                      float vol = CalAlarmReceiver.volumePct(this) / 100f;
+                      if (vol < 0f) vol = 0f;
+                      if (vol > 1f) vol = 1f;
+                      mp.setVolume(vol, vol);
                       mp.start();
                       ringing = true;
 
@@ -7133,6 +7465,17 @@ jobs:
                       android:exported="false"
                       android:permission="android.permission.BIND_REMOTEVIEWS" />
 
+                  <!-- ✅ v2.7.12 — صفحهٔ تمام‌صفحهٔ آلارم رویدادها (روی صفحهٔ قفل باز می‌شود؛
+                       یک‌بار فشردن دکمهٔ کم/زیاد صدا آلارم را قطع می‌کند) -->
+                  <activity
+                      android:name=".CalAlarmActivity"
+                      android:exported="false"
+                      android:excludeFromRecents="true"
+                      android:launchMode="singleTop"
+                      android:showOnLockScreen="true"
+                      android:screenOrientation="behind"
+                      android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
                   <!-- ✅ v2.7.11 — آلارم رویدادهای تقویم: گیرندهٔ آلارم + سرویس صدا + باز-زمان‌بندی بعد از بوت -->
                   <receiver
                       android:name=".CalAlarmReceiver"
@@ -7173,6 +7516,9 @@ jobs:
               <!-- یادآورها / نوتیفیکیشن -->
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+              <!-- ✅ v2.7.12 — صفحهٔ تمام‌صفحهٔ آلارم (روی صفحهٔ قفل) + دکمهٔ کم/زیاد صدا -->
+              <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
               <!-- ✅ v2.7.11 — آلارم اساسی رویدادها: سرویس صدا + نادیده‌گرفتن بهینه‌سازی باتری -->
