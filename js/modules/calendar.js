@@ -1493,6 +1493,22 @@ function calRender() {
          +  '</div>'
          +  '</div>';
 
+    /* ✅ v2.7.6 — افزودن تقویم به لاک اسکرین گوشی (درخواست کاربر:
+       «در تنظیمات تقویم افزودن به لاک اسکرین اصلی گوشی را بگذار —
+        وقتی گوشی را با دکمهٔ پاور قفل می‌کنم همان ویجت طراحی‌شده
+        قابل دیدن باشد»)
+       اندروید ۵ به بعد ویجتِ زنده روی صفحهٔ قفل را اجازه نمی‌دهد؛
+       راه استاندارد = رندر همان طراحی به تصویر و تنظیم روی والپیپر قفل.
+       با قفل‌کردن گوشی، همین تقویم روی صفحهٔ قفل دیده می‌شود. */
+    html += '<div class="calg-widget-set" style="margin-top:10px">'
+         +  '<div class="cws-head" id="lockscr-head">🖼 افزودن به لاک اسکرین گوشی <span class="cws-caret">▾</span></div>'
+         +  '<div class="cws-body" id="lockscr-body">'
+         +  '<div class="cws-note">همان طراحی ویجت تقویم — ماه کامل با تعطیلی‌ها، مناسبت‌ها و امروزِ هایلایت‌شده — به‌صورت تصویر روی <b>صفحهٔ قفل گوشی</b> قرار می‌گیرد؛ بعد از قفل‌کردن گوشی با دکمهٔ پاور، همین تقویم را می‌بینید. برای تازه‌شدن روزها و مناسبت‌ها هر چند روز یک‌بار دوباره بزنید.</div>'
+         +  '<button type="button" id="cws-lockscreen-btn" class="btn-primary" style="width:100%;padding:10px;font-size:.8rem">🖼 افزودن به لاک اسکرین گوشی</button>'
+         +  '<button type="button" id="cws-lockpreview-btn" style="width:100%;padding:9px;border-radius:10px;border:1.5px solid #dbe7f6;background:#fff;color:#1e40af;font-family:inherit;font-weight:800;font-size:.76rem;cursor:pointer">🔍 پیش‌نمایش و انتخاب نمای هفتگی / ماهانه</button>'
+         +  '</div>'
+         +  '</div>';
+
     html += '</div>';
     page.innerHTML = html;
 
@@ -1664,6 +1680,33 @@ function bindCalEvents41(active) {
             head.onclick = function () {
                 head.classList.toggle('sec-collapsed');
                 saveCollapsed();
+            };
+        }
+        /* ✅ v2.7.6 — جعبهٔ «افزودن به لاک اسکرین گوشی» (تنظیمات تقویم) */
+        var lockHead = document.getElementById('lockscr-head');
+        if (lockHead) {
+            try { if (DB.load('calLockScrCollapsed', false)) lockHead.classList.add('sec-collapsed'); } catch (eLS) {}
+            lockHead.onclick = function () {
+                lockHead.classList.toggle('sec-collapsed');
+                try { DB.save('calLockScrCollapsed', lockHead.classList.contains('sec-collapsed')); } catch (eLS2) {}
+            };
+        }
+        var lockSetBtn = document.getElementById('cws-lockscreen-btn');
+        if (lockSetBtn) {
+            lockSetBtn.onclick = function () {
+                var NW = window.ParsisNativeWidgets;
+                if (NW && typeof NW.setCalendarWallpaper === 'function') {
+                    NW.setCalendarWallpaper('month', 'lock');
+                } else if (typeof showToast === 'function') {
+                    showToast('این قابلیت در اپ اندروید پارسیس فعال است — از نسخهٔ APK استفاده کنید.');
+                }
+            };
+        }
+        var lockPrevBtn = document.getElementById('cws-lockpreview-btn');
+        if (lockPrevBtn) {
+            lockPrevBtn.onclick = function () {
+                var NW = window.ParsisNativeWidgets;
+                if (NW && typeof NW.openWallpaperPreview === 'function') NW.openWallpaperPreview();
             };
         }
         document.querySelectorAll('.calg-widget-set input[data-calw]').forEach(function (cb) {
