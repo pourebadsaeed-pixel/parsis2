@@ -1076,8 +1076,6 @@ jobs:
                           }
                           com.google.mlkit.common.model.DownloadConditions cond =
                               new com.google.mlkit.common.model.DownloadConditions.Builder()
-                                  .requiresWifi(false)
-                                  .requiresCharging(false)
                                   .build();
                           com.google.mlkit.common.model.RemoteModelManager.getInstance()
                               .download(model, cond)
