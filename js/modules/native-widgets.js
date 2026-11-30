@@ -242,6 +242,11 @@
             weeks: []
         };
         try { data.updatedAt = todayJalaliStr() + ' — ' + tsToJalaliTime(Date.now()); } catch (eT) {}
+        /* ✅ v2.7.7 — خط «مناسبت‌های امروز» برای ویجت زندهٔ صفحهٔ قفل (نوتیفیکیشن) */
+        try {
+            var tEv = (d.events || []).filter(function (ev) { return String(ev.date) === todayJalaliStr(); }).slice(0, 2);
+            data.todayLine = tEv.length ? '🎉 ' + tEv.map(function (ev) { return String(ev.title || ''); }).join(' ، ') : '';
+        } catch (eTL) { data.todayLine = ''; }
         d.days.forEach(function (dd) {
             data.days.push({ n: dd.name, jd: dd.jd, gd: dd.gd, hol: !!dd.isHoliday, today: !!dd.isToday });
         });
@@ -740,7 +745,7 @@
             +   '</div>'
             +   '<div id="calw-wp-imgbox"><img id="calw-wp-img" alt="پیش‌نمایش" style="width:100%;max-width:260px;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.35)"></div>'
             +   '<p style="font-size:.72rem;color:#64748b;line-height:1.9;margin-top:10px">'
-            +     '⚠️ اندروید ۱۳ اجازه نمی‌دهد ویجت زنده روی صفحهٔ قفل قرار بگیرد؛ این تصویر بهترین جایگزین استودارد. برای تازه‌شدن روزها و مناسبت‌ها، هر چند روز یک‌بار دوباره تنظیمش کنید (فقط یک لمس).'
+            +     '💡 <b>ویجت زندهٔ صفحهٔ قفل</b> (اندروید ۱۳+) از تنظیمات ← بخش «🤖 اندروید» ← «ویجت تقویم هفتگی روی گوشی» با کلید «📱 ویجت زندهٔ صفحهٔ قفل» روشن می‌شود و با دکمهٔ پاور روی صفحهٔ قفل می‌ماند. این تصویرِ پس‌زمینه، گزینهٔ ثابت و زیبای مکمل است — برای مناسبت‌های تازه هر چند روز یک‌بار دوباره تنظیمش کنید (فقط یک لمس).'
             +   '</p>'
             + '</div>'
             + '<div class="modal-foot" style="display:flex;gap:8px;flex-wrap:wrap">'
@@ -966,6 +971,54 @@
         });
     }
 
+    /* ============================================================
+       ✅ v2.7.7 — ویجت زندهٔ صفحهٔ قفل (نوتیفیکیشن همیشه‌روشن)
+       اندروید ۱۳+ ویجتِ لاک‌اسکرین را حذف کرده؛ راه استاندارد = یک
+       نوتیفیکیشنِ بی‌صدا و همیشه‌روشن با RemoteViews همان ویجت طراحی‌شده
+       که روی صفحهٔ قفل دیده می‌شود (با دکمهٔ پاور، بلافاصله).
+       ============================================================ */
+    function updateLockNotifStatus() {
+        var el = document.getElementById('set-calw-locknotif-status');
+        if (!el) return;
+        var P = getParsis();
+        if (!P || !P.getLockCalStatus) { el.textContent = '— فقط در اپ اندروید'; el.style.color = '#64748b'; return; }
+        P.getLockCalStatus().then(function (r) {
+            r = r || {};
+            var cb = document.getElementById('set-calw-locknotif-cb');
+            if (cb && typeof cb.checked !== 'undefined' && r.enabled !== undefined) cb.checked = !!r.enabled;
+            if (r.enabled && r.granted !== false) { el.textContent = '✅ فعال است — با قفل‌کردن گوشی (دکمهٔ پاور) ویجت تقویم روی صفحهٔ قفل دیده می‌شود'; el.style.color = '#166534'; }
+            else if (r.enabled && r.granted === false) { el.textContent = '⛔ اجازهٔ نوتیفیکیشن داده نشده — فعال‌سازی دسترسی نوتیفیکیشن لازم است'; el.style.color = '#b91c1c'; }
+            else { el.textContent = 'خاموش است'; el.style.color = '#64748b'; }
+        }).catch(function () { el.textContent = '—'; });
+    }
+
+    function showNotifPermissionHelp() {
+        try {
+            var old = document.getElementById('calw-notif-help');
+            if (old) old.remove();
+            var box = document.createElement('div');
+            box.id = 'calw-notif-help';
+            box.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(3px)';
+            box.innerHTML = '<div style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:18px 16px;max-height:80vh;overflow:auto">'
+                + '<div style="font-weight:900;color:#b91c1c;font-size:.95rem;margin-bottom:8px">🔔 اجازهٔ نوتیفیکیشن داده نشده؟</div>'
+                + '<div style="font-size:.78rem;color:#334155;line-height:2">'
+                + 'ویجت زندهٔ صفحهٔ قفل از یک «نوتیفیکیشن همیشه‌روشن» ساخته می‌شود؛ پس اندروید به آن اجازهٔ نوتیفیکیشن می‌خواهد:'
+                + '<ul style="margin:8px 0;padding-inline-start:20px">'
+                + '<li>تنظیمات اندروید ← Applications ← <b>پارسیس</b> ← Notifications را روشن کنید.</li>'
+                + '<li>اگر گزینهٔ «Lock screen notifications / نوتیفیکیشن‌های صفحهٔ قفل» جداگانه است، آن را روی <b>Show</b> بگذارید.</li>'
+                + '<li>کانال «تقویم روی صفحهٔ قفل» هم باید روشن باشد.</li>'
+                + '</ul>'
+                + 'بعد از دادن اجازه، یک‌بار این کلید را خاموش و دوباره روشن کنید.'
+                + '</div>'
+                + '<button id="calw-notif-help-close" class="btn-primary" style="width:100%;margin-top:12px">فهمیدم</button>'
+                + '</div>';
+            document.body.appendChild(box);
+            box.onclick = function (ev) { if (ev.target === box) box.remove(); };
+            var btn = document.getElementById('calw-notif-help-close');
+            if (btn) btn.onclick = function () { box.remove(); };
+        } catch (e) {}
+    }
+
     function bindSettings() {
         var smsBtn = document.getElementById('set-andr-sms-btn');
         if (smsBtn && !smsBtn._awBound) {
@@ -1071,6 +1124,34 @@
             calHomeWpBtn.addEventListener('click', function () { setCalendarWallpaper('week', 'system'); });
         }
 
+        /* ✅ v2.7.7 — ویجت زندهٔ صفحهٔ قفل (نوتیفیکیشن همیشه‌روشن) — درخواست کاربر:
+           «می‌خوام وقتی گوشیمو قفل می‌کنم با دکمهٔ پاور همان ویجت طراحی شده قابل دیدن باشد» */
+        var lockNotifCb = document.getElementById('set-calw-locknotif-cb');
+        if (lockNotifCb && !lockNotifCb._awBound) {
+            lockNotifCb._awBound = true;
+            lockNotifCb.addEventListener('change', async function () {
+                var P = getParsis();
+                if (!P || !P.setLockCalNotification) {
+                    toast('این قابلیت فقط در اپ اندروید است.');
+                    lockNotifCb.checked = false;
+                    return;
+                }
+                try {
+                    var r = await P.setLockCalNotification({ enabled: !!lockNotifCb.checked });
+                    var granted = r && r.granted !== false;
+                    if (lockNotifCb.checked) {
+                        if (granted) toast('✅ ویجت زندهٔ تقویم روی صفحهٔ قفل فعال شد — گوشی را قفل کنید و ببینید');
+                        else {
+                            toast('⚠️ ابتدا اجازهٔ نوتیفیکیشن را در تنظیمات اندروید بدهید');
+                            showNotifPermissionHelp();
+                        }
+                    } else toast('ویجت صفحهٔ قفل خاموش شد');
+                } catch (e) { toast('⚠️ تنظیم ناموفق بود — دوباره تلاش کنید'); }
+                updateLockNotifStatus();
+            });
+            updateLockNotifStatus();
+        }
+
         /* وضعیت اولیه بخش‌ها */
         updateSmsStatus();
         updateWidgetStatus();
@@ -1127,8 +1208,10 @@
         updateSmsStatus: updateSmsStatus,
         updateCameraStatus: updateCameraStatus,
         updateAlarmStatus: updateAlarmStatus,
-        requestAlarmPerm: requestAlarmPerm
+        requestAlarmPerm: requestAlarmPerm,
+        updateLockNotifStatus: updateLockNotifStatus,
+        showNotifPermissionHelp: showNotifPermissionHelp
     };
 
-    console.log('✅ [modules/native-widgets.js] loaded — v2.7.4 (والپیپر ماه کامل برای صفحهٔ قفل + نمای هفتگی)');
+    console.log('✅ [modules/native-widgets.js] loaded — v2.7.7 (ویجت زندهٔ صفحهٔ قفل با نوتیفیکیشن همیشه‌روشن)');
 })();

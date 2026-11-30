@@ -2406,11 +2406,18 @@
                 <!-- ✅ v2.7.3 — ویجت نیتیو تقویم هفتگی: صفحه اصلی + پس‌زمینهٔ قفل (درخواست کاربر) -->
                 <div style="border:1px solid #dbe7f6;border-radius:12px;padding:10px 12px;background:#f6f9ff">
                     <div style="font-size:.8rem;font-weight:900;color:#1e40af;margin-bottom:6px">📅 ویجت تقویم هفتگی روی گوشی</div>
-                    <p class="muted" style="font-size:.7rem;line-height:1.9;margin-bottom:8px">💡 ویجت تقویم هفته (با ساعتِ زنده، روزهای تعطیل قرمز و فهرستِ قابل اسکرول رویدادها) روی صفحهٔ اصلی گوشی. برای صفحهٔ قفل: اندروید ۱۳ اجازهٔ ویجت روی قفل را نمی‌دهد؛ بنابراین تصویر زیبای تقویم (نمای هفتگی یا ماه کامل) به‌عنوان پس‌زمینهٔ صفحهٔ قفل تنظیم می‌شود — بهترین راه‌حل استاندارد. انتخاب «کدام تقویم در ویجت دیده شود» از صفحهٔ مدیریت تقویم انجام می‌شود.</p>
+                    <!-- ✅ v2.7.7 — متن به‌روز: ویجت زندهٔ صفحهٔ قفل با نوتیفیکیشن همیشه‌روشن -->
+                    <p class="muted" style="font-size:.7rem;line-height:1.9;margin-bottom:8px">💡 ویجت تقویم هفته (با ساعتِ زنده، روزهای تعطیل قرمز و فهرستِ قابل اسکرول رویدادها) روی صفحهٔ اصلی گوشی. برای صفحهٔ قفل هم «ویجت زندهٔ تقویم» زیر را روشن کنید: با قفل‌کردن گوشی (دکمهٔ پاور)، همان ویجت طراحی‌شده به‌صورت اعلان همیشه‌روشن و بی‌صدا روی صفحهٔ قفل می‌ماند — و اگر خواستید، تصویر تقویم (هفتگی یا ماه کامل) هم به‌عنوان پس‌زمینهٔ ثابت قفل تنظیم می‌شود.</p>
                     <div class="form-buttons" style="gap:8px">
                         <button id="set-calw-pin-btn" class="btn-secondary" style="flex:1">📌 افزودن ویجت به صفحهٔ اصلی</button>
                         <button id="set-calw-refresh-btn" class="btn-secondary" style="flex:1">🔄 به‌روزرسانی ویجت</button>
                     </div>
+                    <!-- ✅ v2.7.7 — کلید ویجت زندهٔ صفحهٔ قفل (درخواست کاربر: دیدن ویجت با دکمهٔ پاور هنگام قفل) -->
+                    <label style="display:flex;align-items:flex-start;gap:10px;background:#eef7f2;border:1.5px solid #a7f3d0;border-radius:12px;padding:10px 12px;margin-top:8px;cursor:pointer">
+                        <input type="checkbox" id="set-calw-locknotif-cb" style="width:20px;height:20px;accent-color:#059669;margin-top:2px;flex-shrink:0;cursor:pointer">
+                        <span style="font-size:.74rem;line-height:1.9;color:#065f46"><b>📱 ویجت زندهٔ صفحهٔ قفل (نوتیفیکیشن همیشه‌روشن)</b><br>با قفل‌کردن گوشی، ویجت تقویم (ساعت زنده + روزهای هفته + مناسبت‌های امروز) روی صفحهٔ قفل دیده می‌شود؛ روی اندروید ۱۳+ این راه استاندارد است و نیازی به تنظیم دوباره ندارد — خودش تازه می‌شود.</span>
+                    </label>
+                    <div id="set-calw-locknotif-status" style="font-size:.74rem;margin-top:6px;font-weight:bold;color:#64748b">…</div>
                     <div class="form-buttons" style="gap:8px;margin-top:8px">
                         <button id="set-calw-preview-btn" class="btn-secondary" style="flex:1">🔍 پیش‌نمایش پس‌زمینه</button>
                         <button id="set-calw-lock-btn" class="btn-primary" style="flex:1">🖼 پس‌زمینهٔ قفل گوشی</button>
@@ -2738,7 +2745,7 @@
     </div>
 </div>
 
-<script>window.__PARSIS_VER = '2.7.5';</script>
+<script>window.__PARSIS_VER = '2.7.7';</script>
 <script src="./js/core/db.js?v=2.3.5"></script>
 <script>
 (async function loadApp() {
