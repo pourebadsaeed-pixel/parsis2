@@ -497,15 +497,17 @@ function renderPhonebookList() {
     companies.forEach(function (c) { cMap[c.id] = c; });
 
     var filterCompanyId = (_pbEl('pb-list-company-filter') || {}).value || '';
-    var searchQ = ((_pbEl('pb-list-search') || {}).value || '').toLowerCase();
+    /* ✅ v2.8.1 — جستجوی نرمال‌شدهٔ فارسی: ی/ي، ک/ك، نیم‌فاصله و فاصله
+       دیگر باعث «پیدا نشدن» نمی‌شوند */
+    var searchQ = (_pbEl('pb-list-search') || {}).value || '';
 
     var filtered = list.filter(function (item) {
         if (filterCompanyId && item.companyId !== filterCompanyId) return false;
         if (searchQ) {
             var person = pMap[item.personId];
             var name = person ? ((person.first || '') + ' ' + (person.last || '')) : '';
-            var hay = (name + ' ' + (item.mobile || '') + ' ' + (item.role || '') + ' ' + (item.orgUnit || '') + ' ' + (item.extension || '')).toLowerCase();
-            if (hay.indexOf(searchQ) === -1) return false;
+            var hay = (name + ' ' + (item.mobile || '') + ' ' + (item.role || '') + ' ' + (item.orgUnit || '') + ' ' + (item.extension || '') + ' ' + (cMap[item.companyId] ? cMap[item.companyId].name : ''));
+            if (!(typeof faMatch === 'function' ? faMatch(hay, searchQ) : hay.toLowerCase().indexOf(searchQ.toLowerCase()) !== -1)) return false;
         }
         return true;
     });

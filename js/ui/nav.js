@@ -97,10 +97,12 @@ function setupTabs() {
     });
 }
 
-/* ✅ v2.7.12 — نرمال‌سازی فارسی برای جستجوی دقیق نوار کناری:
+/* ✅ v2.8.1 — نرمال‌سازی فارسی برای جستجوی دقیق نوار کناری:
    ی/ي، ک/ك، أ/إ/آ، ه/ة، اعراب، نیم‌فاصله/کاراکترهای کنترل،
-   ارقام فارسی/عربی و فاصله‌های تکراری — همه یکسان می‌شوند */
+   ارقام فارسی/عربی و «حذف کامل فاصله‌ها» — تا «ماشین حساب» هم
+   «ماشین‌حساب» را پیدا کند */
 function _normFaSearch(s) {
+    if (typeof normFa === 'function') return normFaStrict(s);
     return String(s || '')
         .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')       /* أ إ آ ٱ → ا */
         .replace(/[\u064A\u0649]/g, '\u06CC')                   /* ي ى → ی */
@@ -110,7 +112,7 @@ function _normFaSearch(s) {
         .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')     /* نیم‌فاصله/کنترل */
         .replace(/[۰-۹]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0x06F0 + 0x30); })
         .replace(/[٠-٩]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0x0660 + 0x30); })
-        .replace(/\s+/g, ' ')
+        .replace(/\s+/g, '')
         .trim()
         .toLowerCase();
 }
@@ -122,6 +124,23 @@ function initSidebarSearch() {
 
     /* ✅ v2.8.0 — جستجو روی منوی درختی: وضعیت همهٔ سطوح (گروه/زیرشاخه/زیرمجموعه)
        قبل از جستجو ذخیره و بعد از پاک‌شدن دقیقاً بازگردانده می‌شود */
+    /* ✅ v2.8.1 — بازسازی nav-sec-hidden از روی وضعیت sec-collapsed
+       (کلاس مخفی‌کنندهٔ آیتم‌های بخش جمع‌شده باید همیشه با برچسب بخش
+       هم‌راستا باشد؛ در restore قبلی فقط برچسب برمی‌گشت و آیتم‌ها
+       مخفی می‌ماندند) */
+    function _navReapplySecCollapse() {
+        document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) {
+            var gid = '';
+            var g = lb.closest('.nav-group');
+            if (g) gid = g.getAttribute('data-nav-group') || '';
+            var secId = lb.getAttribute('data-nav-sec') || '';
+            var collapsed = lb.classList.contains('sec-collapsed');
+            g.querySelectorAll('.nav-group-items > .nav-item-btn[data-sec], .nav-group-items > .nav-sub-tree[data-sec]').forEach(function (row) {
+                if (row.getAttribute('data-sec') === secId) row.classList.toggle('nav-sec-hidden', collapsed);
+            });
+        });
+    }
+
     function snapshotState() {
         var snap = { groups: {}, secs: {}, subs: {} };
         document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (g) {
@@ -160,9 +179,13 @@ function initSidebarSearch() {
                 var btn = t.querySelector('.nav-sub-btn');
                 if (btn) btn.classList.toggle('sub-open', !collapsed);
                 t.style.display = '';
+                t.classList.remove('nav-sec-hidden');
+                t.querySelectorAll('.nav-sub-child').forEach(function (ch) { ch.style.display = ''; ch.classList.remove('nav-sec-hidden'); });
             });
-            g.querySelectorAll('.nav-item-btn').forEach(function (b) { b.style.display = ''; });
+            g.querySelectorAll('.nav-item-btn').forEach(function (b) { b.style.display = ''; b.classList.remove('nav-sec-hidden'); });
         });
+        /* ✅ v2.8.1 — وضعیت بخش‌های جمع‌شده دوباره روی آیتم‌ها اعمال می‌شود */
+        _navReapplySecCollapse();
     }
 
     inp.addEventListener('input', function () {
@@ -181,11 +204,17 @@ function initSidebarSearch() {
             var anyMatch = gMatch;
 
             var secMatch = {};
+            var secExact = {};
             var secHasVisible = {};
             group.querySelectorAll('.nav-group-items .nav-sec-label').forEach(function (lb) {
                 var key = lb.getAttribute('data-nav-sec') || '';
                 var t = _normFaSearch((lb.querySelector('.nav-sec-txt') || {}).textContent);
                 secMatch[key] = !!(t && t.indexOf(q) !== -1);
+                /* ✅ v2.8.1 — «مرور کل بخش» فقط وقتی عبارت جستجو دقیقاً
+                   برابر عنوان بخش باشد (مثلاً «گزارش‌ها»)؛ وقتی فقط کلمه‌ای
+                   از عنوان بخش بخورد (مثلاً «گزارش»)، فقط آیتم‌هایی که
+                   خودشان می‌خورند نشان داده می‌شوند تا موارد نامربوط نیایند */
+                secExact[key] = !!(t && t === q);
             });
 
             var itemsBox = group.querySelector('.nav-group-items');
@@ -196,28 +225,41 @@ function initSidebarSearch() {
                 var labelEl = row.querySelector('.nav-item-label');
                 var rowLabel = _normFaSearch(labelEl ? labelEl.textContent : '');
                 var secId = row.getAttribute('data-sec') || '';
-                var rowMatch = gMatch || secMatch[secId] || !!(rowLabel && rowLabel.indexOf(q) !== -1);
+                var rowMatch = gMatch || secExact[secId] || !!(rowLabel && rowLabel.indexOf(q) !== -1);
 
                 if (row.classList.contains('nav-sub-tree')) {
-                    /* درخت: اگر خودِ فهرست یا هر زیرمجموعه‌اش بخورد، کل درخت باز و دیده می‌شود */
-                    var childMatch = false;
+                    /* ✅ v2.8.1 — فرزندان درخت «فردبه‌فرد» فیلتر می‌شوند؛
+                       فقط زیرمجموعه‌هایی که خودشان با جستجو بخورند دیده
+                       می‌شوند (قبلاً کل درخت با همهٔ موارد نامربوط باز می‌شد) */
+                    var childMatchAny = false;
                     row.querySelectorAll('.nav-sub-child').forEach(function (ch) {
                         var cl = _normFaSearch((ch.querySelector('.nav-item-label') || {}).textContent);
-                        if (cl && cl.indexOf(q) !== -1) childMatch = true;
+                        var chVis = !!(cl && cl.indexOf(q) !== -1);
+                        ch.style.display = chVis ? '' : 'none';
+                        ch.classList.remove('nav-sec-hidden');
+                        if (chVis) childMatchAny = true;
                     });
-                    var treeVisible = rowMatch || childMatch;
+                    var treeVisible = rowMatch || childMatchAny;
                     row.style.display = treeVisible ? '' : 'none';
+                    row.classList.remove('nav-sec-hidden');
                     if (treeVisible) {
                         anyMatch = true;
                         if (secId) secHasVisible[secId] = true;
                         var kids = row.querySelector('.nav-sub-children');
-                        if (kids) kids.classList.remove('sub-collapsed');
                         var sbtn = row.querySelector('.nav-sub-btn');
-                        if (sbtn) sbtn.classList.add('sub-open');
-                        row.querySelectorAll('.nav-sub-child').forEach(function (ch) { ch.style.display = ''; });
+                        if (childMatchAny) {
+                            /* وقتی خودِ زیرمجموعه‌ها بخورند درخت باز می‌شود */
+                            if (kids) kids.classList.remove('sub-collapsed');
+                            if (sbtn) sbtn.classList.add('sub-open');
+                        }
+                        /* وقتی فقط عنوان درخت بخورد: درخت دیده می‌شود ولی
+                           باز نشده تا کاربر با کلیک خودش ببیند */
                     }
                 } else {
                     row.style.display = rowMatch ? '' : 'none';
+                    /* ✅ v2.8.1 — رفع «جستجو کار نمی‌کند وقتی بخش جمع است»:
+                       کلاس مخفی‌کنندهٔ بخش باید از آیتم‌های یافت‌شده برداشته شود */
+                    row.classList.remove('nav-sec-hidden');
                     if (rowMatch) { anyMatch = true; if (secId) secHasVisible[secId] = true; }
                 }
             });
@@ -311,12 +353,9 @@ function bindSidebarNav() {
         var btn = e.target.closest('.nav-group-items button[data-page]');
         if (btn) { 
             var pageName = btn.getAttribute('data-page');
-            if (pageName === 'home') {
-                if (typeof goToPage === 'function') goToPage('home');
-            } else {
-                // ✅ قابلیت باز کردن تب جدید با true
-                if (typeof goToPage === 'function') goToPage(pageName, true);
-            }
+            /* ✅ v2.8.1 — forceNew حذف شد: هر صفحه فقط یک تب دارد؛ کلیک
+               دوباره روی آیتم منو به همان تب برمی‌گردد (جلوگیری از انباشت تب) */
+            if (typeof goToPage === 'function') goToPage(pageName);
             /* ✅ v2.4.0 — الگوی «فهرست/ایجاد»: اگر دکمه منو تب مقصد داشت،
                بعد از باز شدن صفحه همان تب فعال می‌شود */
             var tabName = btn.getAttribute('data-tab');

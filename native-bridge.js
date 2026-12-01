@@ -7,7 +7,8 @@
 
    قابلیت‌ها:
      ۱. هندل دکمه بازگشت اندروید (پاپ‌آپ → سایدبار → صفحه اصلی → خروج با دو بار زدن)
-     ۲. رهگیری دانلودها (خروجی اکسل/پشتیبان/تصاویر) و ذخیره با اشتراک‌گذاری نیتیو
+     ۲. رهگیری دانلودها (خروجی اکسل/پشتیبان/تصاویر) و ذخیره مستقیم در Download/Parsis فایل‌منیجر
+        (✅ v2.0.7 — کادر اشتراک‌گذاری فقط وقتی ذخیره نیتیو ممکن نشد باز می‌شود)
      ۳. پنهان‌سازی اسپلش‌اسکرین پس از آماده شدن
      ۴. رنگ نوار وضعیت هماهنگ با اپ
      ۵. هپتیک ملایم در رویدادهای مهم
@@ -50,7 +51,27 @@
     /* ---------- ۲. رهگیری دانلود فایل‌ها ---------- */
     function saveAndShare(href, filename) {
         filename = (filename || 'parsis-file').replace(/[\\/:*?"<>|]/g, '-');
+        var Parsis = Plugins.Parsis;
         var fail = function () { toastShort('⚠️ ذخیره فایل ناموفق بود'); };
+        /* مسیر قدیمی: نوشتن در حافظهٔ موقت + کادر اشتراک‌گذاری — فقط به‌عنوان جایگزین */
+        function legacyShare(b64, mime) {
+            try {
+                var dir = Filesystem && Filesystem.Directory ? Filesystem.Directory.Cache : 'CACHE';
+                Filesystem.writeFile({
+                    path: 'parsis/' + filename,
+                    data: b64,
+                    directory: dir,
+                    recursive: true
+                }).then(function (w) {
+                    return Filesystem.getUri({ path: 'parsis/' + filename, directory: dir });
+                }).then(function (u) {
+                    if (Share) {
+                        return Share.share({ title: filename, text: filename, files: [u.uri], dialogTitle: 'ذخیره/اشتراک‌گذاری فایل' });
+                    }
+                    toastShort('💾 در حافظه موقت ذخیره شد: parsis/' + filename);
+                }).catch(fail);
+            } catch (e2) { fail(); }
+        }
         try {
             fetch(href)
                 .then(function (res) { return res.blob(); })
@@ -60,20 +81,22 @@
                         try {
                             var dataUrl = String(reader.result || '');
                             var b64 = dataUrl.indexOf(',') !== -1 ? dataUrl.split(',')[1] : dataUrl;
-                            var dir = Filesystem && Filesystem.Directory ? Filesystem.Directory.Cache : 'CACHE';
-                            Filesystem.writeFile({
-                                path: 'parsis/' + filename,
-                                data: b64,
-                                directory: dir,
-                                recursive: true
-                            }).then(function (w) {
-                                return Filesystem.getUri({ path: 'parsis/' + filename, directory: dir });
-                            }).then(function (u) {
-                                if (Share) {
-                                    return Share.share({ title: filename, text: filename, files: [u.uri], dialogTitle: 'ذخیره/اشتراک‌گذاری فایل' });
-                                }
-                                toastShort('💾 در حافظه موقت ذخیره شد: parsis/' + filename);
-                            }).catch(fail);
+                            var mime = (blob && blob.type) || 'application/octet-stream';
+                            /* ✅ v2.0.7 — ذخیره مستقیم در Download/Parsis تا در فایل‌منیجر
+                               دیده شود؛ کادر اشتراک‌گذاری دیگر پیش‌فرض نیست */
+                            if (Parsis && typeof Parsis.saveFile === 'function') {
+                                Parsis.saveFile({ name: filename, mime: mime, base64: b64 })
+                                    .then(function (r) {
+                                        if (r && r.ok) {
+                                            toastShort('✅ فایل در پوشهٔ Download/Parsis ذخیره شد: ' + filename);
+                                        } else {
+                                            legacyShare(b64, mime);
+                                        }
+                                    })
+                                    .catch(function () { legacyShare(b64, mime); });
+                            } else {
+                                legacyShare(b64, mime);
+                            }
                         } catch (e2) { fail(); }
                     };
                     reader.onerror = fail;
@@ -172,12 +195,14 @@
             var d = (e && e.detail) ? e.detail : {};
             /* Capacitor داده رویداد را مستقیماً روی شیء رویداد هم می‌گذارد */
             var body = String(d.body || (e && e.body) || '');
+            var sender = String(d.sender || (e && e.sender) || '').trim();
             if (!body) return;
             var live = true;
             try { live = DB.load('androidSmsLive', true) !== false; } catch (e0) {}
             if (!live) return;
             if (typeof window.handleMultipleIncomingSms === 'function') {
-                window.handleMultipleIncomingSms(body, 'android', false);
+                /* ✅ v2.7.5 — سرشمارهٔ فرستنده هم ارسال می‌شود (فیلتر الگو) */
+                window.handleMultipleIncomingSms(body, 'android', false, sender);
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
             } else if (typeof window.addSmsToInbox === 'function') {
                 window.addSmsToInbox(body, 'android');
@@ -200,7 +225,8 @@
                     try { live = DB.load('androidSmsLive', true) !== false; } catch (e1) {}
                     if (!live) break;
                     if (typeof window.handleMultipleIncomingSms === 'function') {
-                        var r2 = window.handleMultipleIncomingSms(String(items[i].body || ''), 'android-buffer', false);
+                        /* ✅ v2.7.5 — سرشمارهٔ بافر نیتیو هم پاس داده می‌شود */
+                        var r2 = window.handleMultipleIncomingSms(String(items[i].body || ''), 'android-buffer', false, String(items[i].sender || ''));
                         if (r2 && r2.ok && (r2.matched + r2.unmatched) > 0) added++;
                     } else if (typeof window.addSmsToInbox === 'function' && window.addSmsToInbox(String(items[i].body || ''), 'android-buffer').ok) added++;
                 }

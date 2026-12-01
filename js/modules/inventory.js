@@ -61,14 +61,15 @@ function renderInvItemsList() {
     if (!tb) return;
 
     var filterEl = document.getElementById('iv-filter');
-    var filter = (filterEl ? filterEl.value : '').toLowerCase();
+    /* ✅ v2.8.1 — جستجوی نرمال‌شدهٔ فارسی */
+    var filter = filterEl ? (filterEl.value || '') : '';
 
     var shown = 0, html = '';
     list.forEach(function (it) {
         var stock = inventoryStockOf(it.id);
         var low = (Number(it.minQty) > 0) && (stock <= Number(it.minQty));
-        var hay = ((it.code || '') + ' ' + (it.name || '') + ' ' + (it.group || '') + ' ' + (it.desc || '')).toLowerCase();
-        if (filter && hay.indexOf(filter) === -1) return;
+        var hay = ((it.code || '') + ' ' + (it.name || '') + ' ' + (it.group || '') + ' ' + (it.desc || ''));
+        if (filter && !(typeof faMatch === 'function' ? faMatch(hay, filter) : hay.toLowerCase().indexOf(filter.toLowerCase()) !== -1)) return;
         shown++;
         html += '<tr>'
             + '<td dir="ltr">' + toFa(esc(it.code || '—')) + '</td>'
@@ -225,7 +226,8 @@ function renderInvMovesList() {
     if (!tb) return;
 
     var filterEl = document.getElementById('im-filter');
-    var filter = (filterEl ? filterEl.value : '').toLowerCase();
+    /* ✅ v2.8.1 — جستجوی نرمال‌شدهٔ فارسی */
+    var filter = filterEl ? (filterEl.value || '') : '';
 
     var rows = list.slice().sort(function (a, b) {
         return String(b.date || '').localeCompare(String(a.date || ''));
@@ -237,8 +239,8 @@ function renderInvMovesList() {
         var itemName = it ? ((it.code ? it.code + ' - ' : '') + (it.name || '')) : '—';
         var qty = Number(m.qty) || 0;
         var sum = qty * (Number(m.price) || 0);
-        var hay = ((m.kind === 'in' ? 'ورود خروج' : '') + ' ' + itemName + ' ' + (m.party || '') + ' ' + (m.refNo || '') + ' ' + (m.desc || '') + ' ' + (m.date || '')).toLowerCase();
-        if (filter && hay.indexOf(filter) === -1) return;
+        var hay = ((m.kind === 'in' ? 'ورود خروج' : '') + ' ' + itemName + ' ' + (m.party || '') + ' ' + (m.refNo || '') + ' ' + (m.desc || '') + ' ' + (m.date || ''));
+        if (filter && !(typeof faMatch === 'function' ? faMatch(hay, filter) : hay.toLowerCase().indexOf(filter.toLowerCase()) !== -1)) return;
         shown++;
         html += '<tr>'
             + '<td dir="ltr">' + toFa(esc(m.date || '—')) + '</td>'

@@ -249,9 +249,8 @@ function closeOtherTabs(keepTabId) {
     if (!confirm(msg)) return;
 
     others.forEach(function (t) {
+        try { _clearStaleSearchInputs(document.getElementById(t.domId)); } catch (eC) {}
         clearFormData(t.page);
-        var remNode = document.getElementById(t.domId);
-        if (remNode && !remNode.classList.contains('page-template')) remNode.remove();
     });
 
     TAB_STATE.tabs = TAB_STATE.tabs.filter(function (t) {
@@ -290,11 +289,18 @@ function switchToTab(tabId) {
     applyGlobalContext(tab.context);
 
     var targetPage = document.getElementById(tab.domId);
-    if (targetPage) targetPage.classList.add('active');
-    else {
+    if (targetPage) {
+        targetPage.classList.add('active');
+        targetPage.classList.remove('page-template');
+    } else {
         var origPage = document.getElementById('page-' + tab.page);
-        if (origPage) origPage.classList.add('active');
+        if (origPage) { origPage.classList.add('active'); origPage.classList.remove('page-template'); }
     }
+
+    /* ✅ v2.8.1 — پاک‌سازی «جستجوی کهنه»: وقتی کاربر به تب برمی‌گردد،
+       کادر جستجو باید خالی باشد و لیست کامل نمایش داده شود؛ در غیر این
+       صورت تایپ جدید به عبارت قبلی می‌چسبید و «جستجو کار نمی‌کرد» */
+    _clearStaleSearchInputs(targetPage || origPage);
 
     TAB_STATE.active = tabId;
     renderTabs();
@@ -304,7 +310,7 @@ function switchToTab(tabId) {
             try {
                 if (typeof runPageRenderer === 'function') runPageRenderer(tab.page);
                 if (typeof applyPageHelpers === 'function') applyPageHelpers();
-                
+
                 var fnName = PAGE_BINDERS[tab.page];
                 if (fnName && typeof window[fnName] === 'function') window[fnName]();
                 if (typeof bindFilterInputs === 'function') bindFilterInputs();
@@ -314,6 +320,22 @@ function switchToTab(tabId) {
     }
 }
 
+/* ============================================================
+   ✅ v2.8.1 — خالی کردن کادرهای جستجوی متنی یک صفحه
+   (فقط ورودی‌های متنی جستجو — تاریخ‌ها و کمبوها دست‌نخورده می‌مانند)
+   ============================================================ */
+function _clearStaleSearchInputs(pageEl) {
+    if (!pageEl) return;
+    try {
+        var inputs = pageEl.querySelectorAll('input.filter-input, input[id*="search" i], input[type="search"]');
+        inputs.forEach(function (inp) {
+            if (!inp.value) return;
+            inp.value = '';
+            try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (eE) {}
+        });
+    } catch (e) {}
+}
+
 function closeTab(tabId) {
     if (tabId === 'home') return;
     var idx = TAB_STATE.tabs.findIndex(function(t) { return t.id === tabId; });
@@ -321,9 +343,11 @@ function closeTab(tabId) {
     var tab = TAB_STATE.tabs[idx];
     if (hasUnsavedData(tab.page)) { if (!confirm('این فرم داده ذخیره‌نشده دارد. بسته شود؟')) return; clearFormData(tab.page); }
     var wasActive = TAB_STATE.active === tabId;
+    /* ✅ v2.8.1 — دیگر صفحه از DOM حذف نمی‌شود (صفحه‌ها یکتا هستند؛
+       فقط ورودی تب پاک می‌شود تا فرم‌ها برای دفعهٔ بعد تازه باز شوند) */
+    try { _clearStaleSearchInputs(document.getElementById(tab.domId)); } catch (eC) {}
+    clearFormData(tab.page);
     TAB_STATE.tabs.splice(idx, 1);
-    var remNode = document.getElementById(tab.domId);
-    if (remNode && !remNode.classList.contains('page-template') && remNode.id !== 'page-' + tab.page) remNode.remove();
     if (wasActive) {
         var prevIdx = Math.max(0, idx - 1);
         var prev = TAB_STATE.tabs[prevIdx];
@@ -336,10 +360,10 @@ function closeAllTabs() {
     var nonHome = TAB_STATE.tabs.filter(function (t) { return t.id !== 'home'; });
     if (nonHome.length === 0) { if (typeof showToast === 'function') showToast('فرم بازی وجود ندارد'); return; }
     if (nonHome.some(function(t) { return hasUnsavedData(t.page); })) { if (!confirm('بعضی فرم‌ها ذخیره نشده‌اند. بسته شوند؟')) return; }
+    /* ✅ v2.8.1 — فقط تب‌ها بسته می‌شوند؛ صفحهٔ اصلی هرگز از DOM حذف نمی‌شود */
     nonHome.forEach(function (t) {
+        try { _clearStaleSearchInputs(document.getElementById(t.domId)); } catch (eC) {}
         clearFormData(t.page);
-        var remNode = document.getElementById(t.domId);
-        if (remNode && !remNode.classList.contains('page-template')) remNode.remove();
     });
     TAB_STATE.tabs = [{ id: 'home', page: 'home', domId: 'page-home', title: 'صفحه اصلی', icon: '🏠' }];
     TAB_STATE.active = 'home';
@@ -422,31 +446,53 @@ function _bindVoucherCards272() {
     return true;
 }
 
+/* ============================================================
+   ✅ v2.8.1 — رفع اشکال بنیادی «صفحهٔ تکراری»:
+   قبلاً هر بار باز کردن یک صفحه از منو، کل صفحه با cloneNode(true)
+   کلون می‌شد و idهای تکراری به وجود می‌آمد؛ نتیجه اینکه مرورگر
+   (getElementById) شروع به برگرداندن «المان اشتباه» می‌کرد و
+   جستجوها/فرم‌ها/لیست‌ها به نسخهٔ پنهان صفحه وصل می‌شدند
+   (مثلاً جستجوی دفترچه تلفن «کار نمی‌کرد»).
+   حالا هر صفحه فقط «یک» نسخهٔ DOM دارد و تب‌ها فقط همان صفحه را
+   فعال می‌کنند؛ دادهٔ فرم‌ها هم بین تب‌ها حفظ می‌شود.
+   ============================================================ */
 function installGoToPageOverride() {
     if (typeof window.goToPage !== 'function' || window._origGoToPage) return false;
     var orig = window.goToPage; window._origGoToPage = orig;
     window.goToPage = function (name, forceNew) {
         if (!name) return;
         if (name === 'home') { var ht = TAB_STATE.tabs.find(function(t) { return t.page === 'home'; }); if (ht) switchToTab(ht.id); return; }
-        var existingTab = TAB_STATE.tabs.find(function(t) { return t.page === name; });
-        if (!forceNew && existingTab) { switchToTab(existingTab.id); return; }
-        
+
+        /* ✅ v2.8.1 — نگهبان دسترسی (قبلاً در override جا مانده بود) */
+        if (typeof window.permsCanSee === 'function' && !window.permsCanSee(name)) {
+            try {
+                var _pt = (typeof window.permsPageTitle === 'function') ? window.permsPageTitle(name) : name;
+                showToast('⛔ دسترسی دیدن صفحه «' + _pt + '» برای شما ندارید');
+            } catch (e0) {}
+            return;
+        }
+
         var origPage = document.getElementById('page-' + name);
         if (!origPage) return;
-        if (!origPage.classList.contains('page-template')) { origPage.classList.add('page-template'); origPage.classList.remove('active'); }
 
-        var uniqueId = 'page-' + name + '-' + Date.now();
-        var clone = origPage.cloneNode(true);
-        clone.id = uniqueId; clone.classList.remove('active', 'page-template');
-        cleanClonedPage(clone);
-        clone.querySelectorAll('#ra-result, #rt-result, #rc-result, #cf-result, #cfd-result, #ri-result, #rf-result, #rff-result, #dash-grid-container').forEach(function(b) { b.innerHTML = ''; });
-        origPage.parentNode.appendChild(clone);
+        /* ✅ v2.8.1 — صفحهٔ اصلی را به حالت عادی برگردان (خودترمیمی
+           نسخه‌های قبلی که صفحه به page-template تبدیل شده بود) */
+        origPage.classList.remove('page-template');
 
-        var meta = getPageMeta(name); var newTabId = 'tab_' + Date.now();
-        if (name === 'voucher-new') { voucherLines = [{ id: uid(), account: '', details: {}, debit: 0, credit: 0, description: '' }]; currentVoucherStatus = 'draft'; }
-        TAB_STATE.tabs.push({ id: newTabId, page: name, domId: uniqueId, title: meta.title, icon: meta.icon, context: null });
+        /* ✅ v2.8.1 — یک صفحه = یک تب: اگر تبش باز است همان فعال می‌شود */
+        var domId = 'page-' + name;
+        var existingTab = TAB_STATE.tabs.find(function(t) { return t.domId === domId; });
+        if (!existingTab) {
+            var meta = getPageMeta(name);
+            /* ✅ v2.8.1 — شناسهٔ تب یکتا (Date.now() به‌تنهایی در باز شدن
+               سریعِ چند صفحه یکسان می‌شد و تب‌ها روی هم می‌افتادند) */
+            var newTabId = 'tab_' + uid();
+            if (name === 'voucher-new') { voucherLines = [{ id: uid(), account: '', details: {}, debit: 0, credit: 0, description: '' }]; currentVoucherStatus = 'draft'; }
+            TAB_STATE.tabs.push({ id: newTabId, page: name, domId: domId, title: meta.title, icon: meta.icon, context: null });
+            existingTab = TAB_STATE.tabs[TAB_STATE.tabs.length - 1];
+        }
         if (typeof trackFormUsage === 'function') trackFormUsage(name);
-        switchToTab(newTabId);
+        switchToTab(existingTab.id);
     };
     return true;
 }

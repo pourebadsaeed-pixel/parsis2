@@ -507,30 +507,104 @@ function findMatchingSmsPattern(raw) {
     return best ? { pattern: best, score: bestScore, built: built, reason: bestReason } : null;
 }
 
-function isBankSms(text) {
+/* ============================================================
+   ✅ v2.8.1 — تشخیص سخت‌گیرانهٔ پیامک تراکنش بانکی
+   مشکل قبلی: پیامک‌هایی که «مانده» نداشتند به‌اشتباه بانکی تشخیص
+   داده می‌شدند، چون:
+     • تطبیق آزادِ نام بانک ذخیره‌شده (مثلاً «شهر» داخل «شهریه»)
+     • قواعد ضعیف «مبلغ + هر عدد» / «کارت یا حساب + هر عدد ۶ رقمی»
+     • چسباندن همهٔ ارقام متن و جستجوی پسوند شمارهٔ حساب در آن
+   قواعد جدید (به ترتیب اطمینان):
+     ۱) استثناها: کد OTP/دعوت‌نامه/قرعه‌کشی/تخفیف/تبلیغ → غیربانکی
+     ۲) سیگنال‌های قطعی: الگوی ثبت‌شدهٔ کاربر، سرشمارهٔ ثبت‌شده،
+        شمارهٔ کامل حساب/کارت/شبای ذخیره‌شده (تطبیق سخت‌گیرانه با مرز رقم)
+     ۳) «مانده/موجودی» + رقم → بانکی (سیگنال اصلی پیامک تراکنش)
+     ۴) شبأ کامل (IR + ۲۲ رقم)
+     ۵) کارت ماسک‌شده + مبلغ با واحد پول
+     ۶) ساختار بانکی صریح (بانک/شبا/خودپرداز/حساب‌معدد/کارت‌معدد/
+        برداشت‌وجه/واریز‌وجه) + مبلغ با واحد پول
+   ============================================================ */
+function _digitsRunPresent(t, probe) {
+    /* آیا probe به‌صورت یک رشتهٔ رقمِ کامل با مرزِ غیررقمی داخل t هست؟ */
+    if (!probe) return false;
+    var digitRe = /[\d]/;
+    var idx = t.indexOf(probe);
+    while (idx !== -1) {
+        var before = idx > 0 ? t.charAt(idx - 1) : '';
+        var after = (idx + probe.length) < t.length ? t.charAt(idx + probe.length) : '';
+        if (!digitRe.test(before) && !digitRe.test(after)) return true;
+        idx = t.indexOf(probe, idx + 1);
+    }
+    return false;
+}
+
+function bankAccountDigitsPresent(text) {
+    /* فقط وقتی شمارهٔ حساب/کارت/شبای ذخیره‌شدهٔ خود کاربر به‌صورت
+       یک عدد کامل (با مرز عددی) در متن بیاید → سیگنال بانکی */
+    var t = normalizeDigits(String(text || ''));
+    if (!t) return false;
+    /* ارقامی که با فاصله/خط‌تیره/نقطه جدا شده‌اند به هم می‌چسبند
+       (مثل 6037-9911-1222-3334)؛ تاریخ‌ها با «/» دست‌نخورده می‌مانند */
+    var t2 = t.replace(/(\d)[\s\-\.]+(?=\d)/g, '$1');
+    var ba = DB.load('bankAccounts', []);
+    for (var i = 0; i < ba.length; i++) {
+        var b = ba[i] || {};
+        var fields = [b.account, b.card, b.iban];
+        for (var f = 0; f < fields.length; f++) {
+            var n = String(fields[f] || '').replace(/\D/g, '');
+            if (n.length < 6) continue;
+            var probe = n.length > 12 ? n.slice(-12) : n;
+            if (_digitsRunPresent(t, probe) || _digitsRunPresent(t2, probe)) return true;
+        }
+    }
+    return false;
+}
+
+function isBankSms(text, sender) {
     if (!text) return false;
-    var t = String(text).trim();
+    var t = String(text).replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim();
     if (t.length < 15) return false;
-    if (/کد\s*(ورود|تایید|تأیید|فعال\s*سازی|فعالسازی|احراز|ثبت\s*نام)/.test(t)) return false;
-    if (/رمز\s*(یک\s*بار|یکبار|پویا|دوم|موقت)/.test(t)) return false;
-    if (/\bOTP\b/i.test(t)) return false;
-    if (/one[\s-]?time\s*(password|code)/i.test(t)) return false;
-    if (/کد\s*تخفیف|کد\s*معرف|کد\s*هدیه|کد\s*پنل/.test(t)) return false;
-    if (/^\s*\D*\d{4,6}\D*\s*$/.test(t) && !/ریال|تومان|مبلغ|برداشت|واریز/.test(t)) return false;
-    try { if (findMatchingBankAccount(t)) return true; } catch (e) {}
-    var hasBankWord = /بانک|حساب|کارت|شبا|سپرده|ATM|خودپرداز|درگاه/.test(t);
-    var hasMoneyWord = /ریال|تومان|مبلغ|موجودی|مانده/.test(t);
-    var hasDirWord = /برداشت|واریز|پرداخت|دریافت|خرید|انتقال|بستانکار|بدهکار|افزایش|کسر|قسط|حقوق|اجاره/.test(t);
-    var hasBigNumber = /\d{1,3}(?:,\d{3})+|\d{6,}/.test(t);
-    var hasDate = /\d{4}\/\d{1,2}\/\d{1,2}|\d{2}\/\d{1,2}\/\d{1,2}/.test(t);
-    /* ✅ v2.7.6 — درخواست کاربر: پیامک‌هایی که «مانده» دارند و یک مبلغ
-       مشخص در متن‌شان هست، همیشه پیامک تراکنش بانکی حساب می‌شوند
-       (پیامک‌های برداشت/واریز/انتقال بانکی معمولاً دو مبلغ و عبارت «مانده» دارند) */
-    var hasBalanceWord = /مانده/.test(t);
-    if (hasBalanceWord && (hasBigNumber || /\d{1,3}(?:,\d{3})+/.test(t) || /\d{3,}/.test(t))) return true;
-    if (hasBankWord && hasBigNumber) return true;
-    if (hasMoneyWord && (hasDirWord || hasBigNumber)) return true;
-    if (hasDirWord && hasBigNumber && hasDate) return true;
+    var num = normalizeDigits(t);
+
+    /* ---------- ۱) پیامک‌هایی که قطعاً بانکی نیستند ---------- */
+    if (/کد\s*(ورود|تایید|تأیید|فعال\s*سازی|فعالسازی|احراز|ثبت\s*نام|امنیت)/.test(num)) return false;
+    if (/رمز\s*(یک\s*بار|یکبار|پویا|دوم|موقت)/.test(num)) return false;
+    if (/\bOTP\b/i.test(num)) return false;
+    if (/one[\s-]?time\s*(password|code)/i.test(num)) return false;
+    if (/کد\s*(تخفیف|معرف|هدیه|پنل|سفارش|اشتراک|بازاریابی|ویژه)/.test(num)) return false;
+    if (/قرعه\s*کشی|جایزه|هدیه|تخفیف|حراج|فروش\s*ویژه|پیشنهاد\s*ویژه|تبلیغ/.test(num)) return false;
+    if (/نصب\s*اپلیکیشن|دانلود\s*اپلیکیشن|اپلیکیشن\s*را\s*دریافت|لینک\s*زیر|دانلود\s*از/.test(num)) return false;
+    if (/^\s*\D*\d{4,6}\D*\s*$/.test(num) && !/ریال|تومان|مبلغ|برداشت|واریز/.test(num)) return false;
+
+    /* ---------- ۲) سیگنال‌های قطعی ---------- */
+    /* الف) متن با یکی از الگوهای ثبت‌شدهٔ کاربر جور می‌شود */
+    try { if (typeof findMatchingSmsPattern === 'function' && findMatchingSmsPattern(t)) return true; } catch (e) {}
+    /* ب) سرشمارهٔ فرستنده در الگوها ثبت شده است */
+    try { if (sender && typeof smsSenderRegistered === 'function' && smsSenderRegistered(loadSmsPatterns(), sender)) return true; } catch (e2) {}
+    /* ج) شمارهٔ کامل حساب/کارت/شبای ذخیره‌شدهٔ کاربر در متن هست */
+    try { if (bankAccountDigitsPresent(num)) return true; } catch (e3) {}
+
+    /* ---------- ۳) ساختار پیامک تراکنش بانکی ---------- */
+    var hasBalanceWord = /مانده|موجودی/.test(num);
+    var hasAnyAmount = /\d{3,}/.test(num);
+    if (hasBalanceWord && hasAnyAmount) return true;
+
+    /* شبای کامل */
+    if (/IR\s*\d{22,26}/.test(num)) return true;
+
+    /* مبلغ با واحد پول (جداکنندهٔ هزارگان یا ≥۴ رقم) */
+    var amtCur = /(\d{1,3}(?:[,،٬]\d{3})+|\d{4,})\s*(?:ریال|تومان)/.test(num);
+    /* کارت ماسک‌شده مثل 1234-****-****-5678 یا ****1234 */
+    var maskedCard = /\d{2,4}[\s\-]?\*{4}[\s\-*]?\d{0,6}[\s\-]?\d{2,4}|\*{4,6}\s*\d{4}/.test(num);
+    /* ساختار بانکی صریح */
+    var bankStruct = /بانک|شبا|خودپرداز|ATM|حساب\s*[:：]?\s*\d{3,}|کارت\s*[:：]?\s*[\d\*]{4,}|برداشت\s*وجه|واریز\s*وجه|کارت\s*به\s*کارت/.test(num);
+    var hasDirWord = /برداشت|واریز|پرداخت|دریافت|انتقال|خرید|کسر|بستانکار|بدهکار|قسط|اجاره|حقوق/.test(num);
+    var hasDate = /\d{4}\/\d{1,2}\/\d{1,2}|\d{2}\/\d{1,2}\/\d{1,2}/.test(num);
+
+    if (maskedCard && amtCur) return true;
+    if (bankStruct && amtCur) return true;
+    if (hasDirWord && amtCur && hasDate && bankStruct) return true;
+
     return false;
 }
 
@@ -727,7 +801,7 @@ function addPendingSms(raw, source, force, extraData, sender) {
     if (!text) return null;
     var list = getPendingSms();
     if (list.some(function (p) { return p.raw === text; })) return null;
-    if (!force && !isBankSms(text)) return null;
+    if (!force && !isBankSms(text, sender)) return null;
 
     var amount    = suggestAmount(text);
     var direction = detectSmsDirection(text) || '';
@@ -1498,7 +1572,7 @@ function renderPendingSmsBox() {
     countEls.forEach(function(el) { el.textContent = toFa(list.length); });
 
     var searchEl = document.getElementById('pending-sms-search');
-    var q = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
+    var q = searchEl ? (searchEl.value || '').trim() : '';
 
     if (list.length === 0) {
         boxes.forEach(function(box) {
@@ -1515,8 +1589,8 @@ function renderPendingSmsBox() {
     for (var i = 0; i < sorted.length; i++) {
         var p = sorted[i];
         if (q) {
-            var hay = ((p.raw || '') + ' ' + ((p.suggestion && p.suggestion.description) || '') + ' ' + ((p.suggestion && p.suggestion.bankName) || '') + ' ' + (p.patternLabel || '')).toLowerCase();
-            if (hay.indexOf(q) === -1) continue;
+            var hay = ((p.raw || '') + ' ' + ((p.suggestion && p.suggestion.description) || '') + ' ' + ((p.suggestion && p.suggestion.bankName) || '') + ' ' + (p.patternLabel || ''));
+            if (!(typeof faMatch === 'function' ? faMatch(hay, q) : hay.toLowerCase().indexOf(q.toLowerCase()) !== -1)) continue;
         }
         shown++;
         var s = p.suggestion || {};
@@ -2245,13 +2319,17 @@ function extractValuesFromPattern(newRaw, pattern) {
 function handleIncomingSms(text, source, force, sender) {
     var t = String(text || '').trim();
     if (!t) return { ok: false, reason: 'empty' };
-    if (!force && !isBankSms(t)) return { ok: false, reason: 'not-bank' };
-
     var snd = String(sender || '').trim();
-    /* ✅ v2.7.6 — سرشمارهٔ مسدود: بی‌صدا رد می‌شود (نه وارد، نه ردشده) */
+
+    /* ✅ v2.8.1 — سرشمارهٔ مسدود اول از همه چک می‌شود (بی‌صدا رد) */
     if (snd && isSmsSenderBlocked(snd)) {
         return { ok: false, reason: 'sender-blocked', sender: snd };
     }
+
+    /* ✅ v2.8.1 — سرشمارهٔ ثبت‌شده به isBankSms پاس داده می‌شود تا
+       پیامک فرستندهٔ معتبر حتی اگر ساختار متنش کامل نبود، رد نشود */
+    if (!force && !isBankSms(t, snd)) return { ok: false, reason: 'not-bank' };
+
     /* ✅ v2.7.5 — فیلتر سرشماره: وقتی حداقل یک الگو سرشمارهٔ ثبت‌شده دارد،
        فقط پیامک‌های فرستنده‌همان سرشماره‌ها وارد می‌شوند؛ بقیه در
        «ردشده‌ها» نگه داشته می‌شوند تا در صورت بانکی‌بودن، سرشماره‌شان
@@ -2366,7 +2444,7 @@ function renderSmsInbox() {
 
     var searchEl = document.getElementById('sms-inbox-search');
     var statusEl = document.getElementById('sms-inbox-status-filter');
-    var q = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
+    var q = searchEl ? (searchEl.value || '').trim() : '';
     var statusF = statusEl ? statusEl.value : 'converted';
     if (!statusF) statusF = 'converted';
 
@@ -2381,8 +2459,8 @@ function renderSmsInbox() {
     if (q) {
         filtered = filtered.filter(function (s) {
             var p = s.parsed || {};
-            var hay = ((s.rawText || '') + ' ' + (p.bankName || '') + ' ' + (p.matchedAccountTitle || '')).toLowerCase();
-            return hay.indexOf(q) !== -1;
+            var hay = ((s.rawText || '') + ' ' + (p.bankName || '') + ' ' + (p.matchedAccountTitle || ''));
+            return (typeof faMatch === 'function' ? faMatch(hay, q) : hay.toLowerCase().indexOf(q.toLowerCase()) !== -1);
         });
     }
 
@@ -2626,7 +2704,7 @@ function renderSmsPatternsTab() {
     countEls.forEach(function(el) { el.textContent = toFa(patterns.length); });
 
     var searchEl = document.getElementById('sms-patterns-search');
-    var q = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
+    var q = searchEl ? (searchEl.value || '').trim() : '';
 
     /* ✅ v2.8.0 — جعبهٔ «سرشماره‌های مسدود» به تب اختصاصی خودش منتقل شد (تب «شماره‌های مسدود») */
     if (patterns.length === 0) {
@@ -2653,8 +2731,8 @@ function renderSmsPatternsTab() {
             var dirCls = p.direction === 'out' ? 'badge-draft' : p.direction === 'in'  ? 'badge-approved' : '';
 
             if (q) {
-                var hay = ((p.label || '') + ' ' + accLabel + ' ' + (p.voucherDesc || '') + ' ' + (p.counterLineDesc || '')).toLowerCase();
-                if (hay.indexOf(q) === -1) continue;
+                var hay = ((p.label || '') + ' ' + accLabel + ' ' + (p.voucherDesc || '') + ' ' + (p.counterLineDesc || ''));
+                if (!(typeof faMatch === 'function' ? faMatch(hay, q) : hay.toLowerCase().indexOf(q.toLowerCase()) !== -1)) continue;
             }
             shown++;
 

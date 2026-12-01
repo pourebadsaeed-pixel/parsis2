@@ -57,15 +57,16 @@ function renderPersonsList() {
     list = list.filter(function (x) { return x && typeof x === 'object'; });
 
     var filterEl = document.getElementById('persons-filter');
-    var filter = (filterEl ? filterEl.value : '').toLowerCase();
+    /* ✅ v2.8.1 — جستجوی نرمال‌شدهٔ فارسی */
+    var filter = filterEl ? (filterEl.value || '') : '';
     var tb = document.getElementById('persons-list-body');
     if (!tb) return;
     tb.innerHTML = '';
 
     var shown = 0;
     var filtered = list.filter(function (p) {
-        var txt = ((p.first || '') + ' ' + (p.last || '') + ' ' + (p.mobile || '') + ' ' + (p.email || '') + ' ' + (p.nationalId || '')).toLowerCase();
-        if (filter && txt.indexOf(filter) === -1) return false;
+        var txt = ((p.first || '') + ' ' + (p.last || '') + ' ' + (p.mobile || '') + ' ' + (p.email || '') + ' ' + (p.nationalId || ''));
+        if (filter && !(typeof faMatch === 'function' ? faMatch(txt, filter) : txt.toLowerCase().indexOf(filter.toLowerCase()) !== -1)) return false;
         return true;
     });
 

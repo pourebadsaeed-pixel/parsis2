@@ -89,7 +89,8 @@ function renderAssetsList() {
     if (!tb) return;
 
     var filterEl = document.getElementById('as-filter');
-    var filter = (filterEl ? filterEl.value : '').toLowerCase();
+    /* ✅ v2.8.1 — جستجوی نرمال‌شدهٔ فارسی */
+    var filter = filterEl ? (filterEl.value || '') : '';
 
     var totalBuy = 0, totalBook = 0, shown = 0;
     var rows = list.slice().sort(function (a, b) {
@@ -106,8 +107,8 @@ function renderAssetsList() {
             var p = (DB.load('persons', []) || []).filter(function (x) { return x && x.id === a.personId; })[0];
             if (p) personName = ((p.first || '') + ' ' + (p.last || '')).trim() || '—';
         }
-        var hay = ((a.name || '') + ' ' + (a.group || '') + ' ' + (a.loc || '') + ' ' + personName + ' ' + (a.desc || '')).toLowerCase();
-        if (filter && hay.indexOf(filter) === -1) return;
+        var hay = ((a.name || '') + ' ' + (a.group || '') + ' ' + (a.loc || '') + ' ' + personName + ' ' + (a.desc || ''));
+        if (filter && !(typeof faMatch === 'function' ? faMatch(hay, filter) : hay.toLowerCase().indexOf(filter.toLowerCase()) !== -1)) return;
         shown++;
         html += '<tr>'
             + '<td>' + esc(a.name || '—') + '</td>'

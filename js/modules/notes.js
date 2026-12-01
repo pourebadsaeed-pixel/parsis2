@@ -490,7 +490,8 @@ async function saveNote() {
 function renderNotesList() {
     var list = DB.load('notes', []);
     var filterEl = document.getElementById('notes-filter');
-    var filter = (filterEl ? filterEl.value : '').toLowerCase();
+    /* ✅ v2.8.1 — جستجوی نرمال‌شدهٔ فارسی */
+    var filter = filterEl ? (filterEl.value || '') : '';
     var box = document.getElementById('notes-list-body');
     if (!box) return;
     box.innerHTML = '';
@@ -510,8 +511,8 @@ function renderNotesList() {
         if (view === 'all' && n.archived) return;
         var noteCat = n.category || 'personal';
         if (catFilter && noteCat !== catFilter) return;
-        var txt = ((n.title || '') + ' ' + (n.content || '')).toLowerCase();
-        if (filter && txt.indexOf(filter) === -1) return;
+        var txt = ((n.title || '') + ' ' + (n.content || ''));
+        if (filter && !(typeof faMatch === 'function' ? faMatch(txt, filter) : txt.toLowerCase().indexOf(filter.toLowerCase()) !== -1)) return;
         shown++;
 
         var catMeta = getNoteCategoryMeta(noteCat);

@@ -37,6 +37,45 @@ function pad2(n) {
     return String(n).length < 2 ? '0' + n : String(n);
 }
 
+/* ============================================================
+   ✅ v2.8.1 — نرمال‌سازی فارسی برای جستجو (مشترک بین همهٔ ماژول‌ها)
+   ی/ي، ک/ك، أ/إ/آ/ٱ، ه/ة، اعراب، نیم‌فاصله/کاراکترهای کنترل،
+   ارقام فارسی/عربی → همه یکسان می‌شوند.
+   normFaStrict: فاصله‌ها هم حذف می‌شوند تا «ماشین حساب» با
+   «ماشین‌حساب» و «ماشینحساب» یکی شود.
+   ============================================================ */
+function normFa(s) {
+    return String(s === undefined || s === null ? '' : s)
+        .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')       /* أ إ آ ٱ → ا */
+        .replace(/[\u064A\u0649]/g, '\u06CC')                   /* ي ى → ی */
+        .replace(/[\u0643]/g, '\u06A9')                         /* ك → ک */
+        .replace(/[\u0629]/g, '\u0647')                         /* ة → ه */
+        .replace(/[\u064B-\u0652\u0670\u0640]/g, '')            /* اعراب + کشیده */
+        .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')     /* نیم‌فاصله/کنترل */
+        .replace(/[۰-۹]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0x06F0 + 0x30); })
+        .replace(/[٠-٩]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0x0660 + 0x30); })
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+}
+
+function normFaStrict(s) {
+    return normFa(s).replace(/\s+/g, '');
+}
+
+/* آیا hay شامل عبارت جستجوی q هست؟ (نرمال فارسی + بی‌توجه به فاصله)
+   ✅ v2.8.1 — چندکلمه‌ای: همهٔ کلمات باید باشند ولی «ترتیب مهم نیست»
+   تا جستجوی «رضایی علی» هم «علی رضایی» را پیدا کند */
+function faMatch(hay, q) {
+    if (!q) return true;
+    var H = normFaStrict(hay);
+    if (!H) return false;
+    var words = normFa(q).split(' ').filter(Boolean).map(function (w) { return w.replace(/\s+/g, ''); }).filter(Boolean);
+    if (words.length === 0) return true;
+    if (words.length === 1) return H.indexOf(words[0]) !== -1;
+    return words.every(function (w) { return H.indexOf(w) !== -1; });
+}
+
 function uid() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
@@ -310,6 +349,9 @@ function linkTypeName(t) {
 window.toFa              = toFa;
 window.toFaSimple        = toFaSimple;
 window.normalizeDigits   = normalizeDigits;
+window.normFa            = normFa;
+window.normFaStrict      = normFaStrict;
+window.faMatch           = faMatch;
 window.pad2              = pad2;
 window.uid               = uid;
 window.esc               = esc;

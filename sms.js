@@ -507,25 +507,104 @@ function findMatchingSmsPattern(raw) {
     return best ? { pattern: best, score: bestScore, built: built, reason: bestReason } : null;
 }
 
-function isBankSms(text) {
+/* ============================================================
+   ✅ v2.8.1 — تشخیص سخت‌گیرانهٔ پیامک تراکنش بانکی
+   مشکل قبلی: پیامک‌هایی که «مانده» نداشتند به‌اشتباه بانکی تشخیص
+   داده می‌شدند، چون:
+     • تطبیق آزادِ نام بانک ذخیره‌شده (مثلاً «شهر» داخل «شهریه»)
+     • قواعد ضعیف «مبلغ + هر عدد» / «کارت یا حساب + هر عدد ۶ رقمی»
+     • چسباندن همهٔ ارقام متن و جستجوی پسوند شمارهٔ حساب در آن
+   قواعد جدید (به ترتیب اطمینان):
+     ۱) استثناها: کد OTP/دعوت‌نامه/قرعه‌کشی/تخفیف/تبلیغ → غیربانکی
+     ۲) سیگنال‌های قطعی: الگوی ثبت‌شدهٔ کاربر، سرشمارهٔ ثبت‌شده،
+        شمارهٔ کامل حساب/کارت/شبای ذخیره‌شده (تطبیق سخت‌گیرانه با مرز رقم)
+     ۳) «مانده/موجودی» + رقم → بانکی (سیگنال اصلی پیامک تراکنش)
+     ۴) شبأ کامل (IR + ۲۲ رقم)
+     ۵) کارت ماسک‌شده + مبلغ با واحد پول
+     ۶) ساختار بانکی صریح (بانک/شبا/خودپرداز/حساب‌معدد/کارت‌معدد/
+        برداشت‌وجه/واریز‌وجه) + مبلغ با واحد پول
+   ============================================================ */
+function _digitsRunPresent(t, probe) {
+    /* آیا probe به‌صورت یک رشتهٔ رقمِ کامل با مرزِ غیررقمی داخل t هست؟ */
+    if (!probe) return false;
+    var digitRe = /[\d]/;
+    var idx = t.indexOf(probe);
+    while (idx !== -1) {
+        var before = idx > 0 ? t.charAt(idx - 1) : '';
+        var after = (idx + probe.length) < t.length ? t.charAt(idx + probe.length) : '';
+        if (!digitRe.test(before) && !digitRe.test(after)) return true;
+        idx = t.indexOf(probe, idx + 1);
+    }
+    return false;
+}
+
+function bankAccountDigitsPresent(text) {
+    /* فقط وقتی شمارهٔ حساب/کارت/شبای ذخیره‌شدهٔ خود کاربر به‌صورت
+       یک عدد کامل (با مرز عددی) در متن بیاید → سیگنال بانکی */
+    var t = normalizeDigits(String(text || ''));
+    if (!t) return false;
+    /* ارقامی که با فاصله/خط‌تیره/نقطه جدا شده‌اند به هم می‌چسبند
+       (مثل 6037-9911-1222-3334)؛ تاریخ‌ها با «/» دست‌نخورده می‌مانند */
+    var t2 = t.replace(/(\d)[\s\-\.]+(?=\d)/g, '$1');
+    var ba = DB.load('bankAccounts', []);
+    for (var i = 0; i < ba.length; i++) {
+        var b = ba[i] || {};
+        var fields = [b.account, b.card, b.iban];
+        for (var f = 0; f < fields.length; f++) {
+            var n = String(fields[f] || '').replace(/\D/g, '');
+            if (n.length < 6) continue;
+            var probe = n.length > 12 ? n.slice(-12) : n;
+            if (_digitsRunPresent(t, probe) || _digitsRunPresent(t2, probe)) return true;
+        }
+    }
+    return false;
+}
+
+function isBankSms(text, sender) {
     if (!text) return false;
-    var t = String(text).trim();
+    var t = String(text).replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim();
     if (t.length < 15) return false;
-    if (/کد\s*(ورود|تایید|تأیید|فعال\s*سازی|فعالسازی|احراز|ثبت\s*نام)/.test(t)) return false;
-    if (/رمز\s*(یک\s*بار|یکبار|پویا|دوم|موقت)/.test(t)) return false;
-    if (/\bOTP\b/i.test(t)) return false;
-    if (/one[\s-]?time\s*(password|code)/i.test(t)) return false;
-    if (/کد\s*تخفیف|کد\s*معرف|کد\s*هدیه|کد\s*پنل/.test(t)) return false;
-    if (/^\s*\D*\d{4,6}\D*\s*$/.test(t) && !/ریال|تومان|مبلغ|برداشت|واریز/.test(t)) return false;
-    try { if (findMatchingBankAccount(t)) return true; } catch (e) {}
-    var hasBankWord = /بانک|حساب|کارت|شبا|سپرده|ATM|خودپرداز|درگاه/.test(t);
-    var hasMoneyWord = /ریال|تومان|مبلغ|موجودی|مانده/.test(t);
-    var hasDirWord = /برداشت|واریز|پرداخت|دریافت|خرید|انتقال|بستانکار|بدهکار|افزایش|کسر|قسط|حقوق|اجاره/.test(t);
-    var hasBigNumber = /\d{1,3}(?:,\d{3})+|\d{6,}/.test(t);
-    var hasDate = /\d{4}\/\d{1,2}\/\d{1,2}|\d{2}\/\d{1,2}\/\d{1,2}/.test(t);
-    if (hasBankWord && hasBigNumber) return true;
-    if (hasMoneyWord && (hasDirWord || hasBigNumber)) return true;
-    if (hasDirWord && hasBigNumber && hasDate) return true;
+    var num = normalizeDigits(t);
+
+    /* ---------- ۱) پیامک‌هایی که قطعاً بانکی نیستند ---------- */
+    if (/کد\s*(ورود|تایید|تأیید|فعال\s*سازی|فعالسازی|احراز|ثبت\s*نام|امنیت)/.test(num)) return false;
+    if (/رمز\s*(یک\s*بار|یکبار|پویا|دوم|موقت)/.test(num)) return false;
+    if (/\bOTP\b/i.test(num)) return false;
+    if (/one[\s-]?time\s*(password|code)/i.test(num)) return false;
+    if (/کد\s*(تخفیف|معرف|هدیه|پنل|سفارش|اشتراک|بازاریابی|ویژه)/.test(num)) return false;
+    if (/قرعه\s*کشی|جایزه|هدیه|تخفیف|حراج|فروش\s*ویژه|پیشنهاد\s*ویژه|تبلیغ/.test(num)) return false;
+    if (/نصب\s*اپلیکیشن|دانلود\s*اپلیکیشن|اپلیکیشن\s*را\s*دریافت|لینک\s*زیر|دانلود\s*از/.test(num)) return false;
+    if (/^\s*\D*\d{4,6}\D*\s*$/.test(num) && !/ریال|تومان|مبلغ|برداشت|واریز/.test(num)) return false;
+
+    /* ---------- ۲) سیگنال‌های قطعی ---------- */
+    /* الف) متن با یکی از الگوهای ثبت‌شدهٔ کاربر جور می‌شود */
+    try { if (typeof findMatchingSmsPattern === 'function' && findMatchingSmsPattern(t)) return true; } catch (e) {}
+    /* ب) سرشمارهٔ فرستنده در الگوها ثبت شده است */
+    try { if (sender && typeof smsSenderRegistered === 'function' && smsSenderRegistered(loadSmsPatterns(), sender)) return true; } catch (e2) {}
+    /* ج) شمارهٔ کامل حساب/کارت/شبای ذخیره‌شدهٔ کاربر در متن هست */
+    try { if (bankAccountDigitsPresent(num)) return true; } catch (e3) {}
+
+    /* ---------- ۳) ساختار پیامک تراکنش بانکی ---------- */
+    var hasBalanceWord = /مانده|موجودی/.test(num);
+    var hasAnyAmount = /\d{3,}/.test(num);
+    if (hasBalanceWord && hasAnyAmount) return true;
+
+    /* شبای کامل */
+    if (/IR\s*\d{22,26}/.test(num)) return true;
+
+    /* مبلغ با واحد پول (جداکنندهٔ هزارگان یا ≥۴ رقم) */
+    var amtCur = /(\d{1,3}(?:[,،٬]\d{3})+|\d{4,})\s*(?:ریال|تومان)/.test(num);
+    /* کارت ماسک‌شده مثل 1234-****-****-5678 یا ****1234 */
+    var maskedCard = /\d{2,4}[\s\-]?\*{4}[\s\-*]?\d{0,6}[\s\-]?\d{2,4}|\*{4,6}\s*\d{4}/.test(num);
+    /* ساختار بانکی صریح */
+    var bankStruct = /بانک|شبا|خودپرداز|ATM|حساب\s*[:：]?\s*\d{3,}|کارت\s*[:：]?\s*[\d\*]{4,}|برداشت\s*وجه|واریز\s*وجه|کارت\s*به\s*کارت/.test(num);
+    var hasDirWord = /برداشت|واریز|پرداخت|دریافت|انتقال|خرید|کسر|بستانکار|بدهکار|قسط|اجاره|حقوق/.test(num);
+    var hasDate = /\d{4}\/\d{1,2}\/\d{1,2}|\d{2}\/\d{1,2}\/\d{1,2}/.test(num);
+
+    if (maskedCard && amtCur) return true;
+    if (bankStruct && amtCur) return true;
+    if (hasDirWord && amtCur && hasDate && bankStruct) return true;
+
     return false;
 }
 
@@ -670,6 +749,12 @@ function addSmsPattern(opts) {
             existing.counterAccount = opts.counterAccount;
             existing.counterDetails = JSON.parse(JSON.stringify(opts.counterDetails || {}));
         }
+        /* ✅ v2.7.5 — ادغام سرشماره‌های فرستنده پیامک */
+        if (Array.isArray(opts.senders) && opts.senders.length > 0) {
+            var sSet = Array.isArray(existing.senders) ? existing.senders : [];
+            opts.senders.forEach(function (s) { if (s && sSet.indexOf(s) === -1) sSet.push(s); });
+            existing.senders = sSet;
+        }
         if (!existing.cardKey && newCardKey) existing.cardKey = newCardKey;
         if ((!existing.keywords || existing.keywords.length === 0) && newKeywords.length > 0) {
             existing.keywords = newKeywords;
@@ -684,11 +769,13 @@ function addSmsPattern(opts) {
         label: opts.label || 'الگوی پیامک', direction: opts.direction || '',
         linkedAccountId: opts.linkedAccountId || '', blocked: false,
         cardKey: newCardKey, keywords: newKeywords, numberGroups: newNumGroups,
-        voucherDesc: (typeof opts.voucherDesc === 'string') ? opts.voucherDesc : (opts.label || ''),
-        counterLineDesc: (typeof opts.counterLineDesc === 'string') ? opts.counterLineDesc : (opts.label || ''),
-        bankLineDesc: (typeof opts.bankLineDesc === 'string') ? opts.bankLineDesc : (opts.label || ''),
+        voucherDesc: (typeof opts.voucherDesc === 'string') ? opts.voucherDesc : '',
+        counterLineDesc: (typeof opts.counterLineDesc === 'string') ? opts.counterLineDesc : '',
+        bankLineDesc: (typeof opts.bankLineDesc === 'string') ? opts.bankLineDesc : '',
         counterAccount: opts.counterAccount || '',
         counterDetails: JSON.parse(JSON.stringify(opts.counterDetails || {})),
+        /* ✅ v2.7.5 — سرشماره(های) فرستندهٔ این نوع پیامک — مبنای فیلتر ورود */
+        senders: (Array.isArray(opts.senders) ? opts.senders.filter(Boolean) : []),
         uses: 1, createdAt: Date.now(), lastUsed: Date.now()
     };
     patterns.push(rec);
@@ -709,12 +796,12 @@ function deleteSmsPattern(id) {
     saveSmsPatterns(loadSmsPatterns().filter(function (p) { return p.id !== id; }));
 }
 
-function addPendingSms(raw, source, force, extraData) {
+function addPendingSms(raw, source, force, extraData, sender) {
     var text = String(raw || '').trim();
     if (!text) return null;
     var list = getPendingSms();
     if (list.some(function (p) { return p.raw === text; })) return null;
-    if (!force && !isBankSms(text)) return null;
+    if (!force && !isBankSms(text, sender)) return null;
 
     var amount    = suggestAmount(text);
     var direction = detectSmsDirection(text) || '';
@@ -724,9 +811,12 @@ function addPendingSms(raw, source, force, extraData) {
     var matched   = findMatchingBankAccount(text);
     var bankM     = text.match(/بانک\s+([^\s*،,\n]+)/);
 
+    /* ✅ v2.7.5 — پیش‌فرض معین و هر سه شرح «خالی» است؛ فقط اگر الگویی
+       مقدار مشخصی تعریف کرده باشد آن مقدار می‌آید (درخواست کاربر) */
     var rec = {
         id: 'pd_' + uid(),
         raw: text,
+        sender: String(sender || ''),
         source: source || 'clipboard',
         createdAt: Date.now(),
         forced: !!force,
@@ -734,9 +824,9 @@ function addPendingSms(raw, source, force, extraData) {
             amount: amount, direction: direction, date: date, time: time, description: desc,
             bankName: bankM ? 'بانک ' + bankM[1] : '',
             linkedAccountId: matched ? matched.id : '',
-            voucherDesc: suggestLabel(text, bankM ? 'بانک ' + bankM[1] : '', direction),
-            counterLineDesc: suggestLabel(text, bankM ? 'بانک ' + bankM[1] : '', direction),
-            bankLineDesc: suggestLabel(text, bankM ? 'بانک ' + bankM[1] : '', direction),
+            voucherDesc: '',
+            counterLineDesc: '',
+            bankLineDesc: '',
             counterAccount: '', counterDetails: {}, trackingNumber: '', trackingDate: '', detailComplete: false
         }
     };
@@ -785,30 +875,34 @@ function splitMultipleSms(text) {
     return result;
 }
 
-function handleMultipleIncomingSms(text, source, force) {
+function handleMultipleIncomingSms(text, source, force, sender) {
     var blocks = splitMultipleSms(text);
     if (blocks.length === 0) return { ok: false, reason: 'empty', total: 0, matched: 0, unmatched: 0, duplicate: 0, notBank: 0 };
     
     if (blocks.length === 1) {
-        var single = handleIncomingSms(blocks[0], source, force);
+        var single = handleIncomingSms(blocks[0], source, force, sender);
         var resSingle = {
             ok: single.ok, reason: single.reason, total: 1,
             matched: single.ok && single.matched ? 1 : 0, unmatched: single.ok && !single.matched ? 1 : 0,
             duplicate: single.reason === 'duplicate' ? 1 : 0, notBank: single.reason === 'not-bank' ? 1 : 0,
+            senderBlocked: single.reason === 'sender-not-registered' ? 1 : 0,
+            silentBlocked: single.reason === 'sender-blocked' ? 1 : 0,
             items: single.ok ? [single] : []
         };
         _afterSmsIncoming(resSingle);
         return resSingle;
     }
     
-    var results = { ok: true, total: blocks.length, matched: 0, unmatched: 0, duplicate: 0, notBank: 0, items: [] };
+    var results = { ok: true, total: blocks.length, matched: 0, unmatched: 0, duplicate: 0, notBank: 0, senderBlocked: 0, silentBlocked: 0, items: [] };
     blocks.forEach(function (block) {
-        var r = handleIncomingSms(block, source || 'paste-multi', force);
+        var r = handleIncomingSms(block, source || 'paste-multi', force, sender);
         if (r.ok) {
             if (r.matched) results.matched++;
             else results.unmatched++;
             results.items.push(r);
         } else if (r.reason === 'duplicate') results.duplicate++;
+        else if (r.reason === 'sender-not-registered') results.senderBlocked++;
+        else if (r.reason === 'sender-blocked') results.silentBlocked++;
         else if (r.reason === 'not-bank') results.notBank++;
     });
 
@@ -828,11 +922,473 @@ function _afterSmsIncoming(results) {
         }
     } else if (results.duplicate > 0) {
         showToast('⚠️ همه پیامک‌ها قبلاً ثبت شده بودند');
+    } else if (results.senderBlocked > 0) {
+        showToast('🚫 ' + toFa(results.senderBlocked) + ' پیامک از سرشمارهٔ ثبت‌نشده رد شد — در «ردشده‌ها» ردیف همان سرشماره را باز کنید و «ثبت در الگو» بزنید', 6000);
+    } else if (results.silentBlocked > 0 && results.duplicate === 0 && results.notBank === 0) {
+        /* ✅ v2.7.6 — پیامک‌های سرشمارهٔ مسدود بی‌صدا رد شدند */
+        showToast('🔒 ' + toFa(results.silentBlocked) + ' پیامک از سرشمارهٔ مسدود رد شد');
     } else if (results.notBank > 0) {
         showToast('❌ هیچ پیامک بانکی معتبری یافت نشد');
     }
     updateSmsBadge();
 }
+
+/* ============================================================
+   ✅ v2.7.5 — پیامک‌های ردشده (سرشمارهٔ ثبت‌نشده)
+   هر پیامکی که فرستنده‌اش در الگوها ثبت نیست اینجا نگه داشته می‌شود
+   تا کاربر بتواند سرشماره را به الگوی مناسب اضافه کند.
+   ============================================================ */
+var SMS_REJECTED_KEY = 'smsRejected';
+function getSmsRejected() { var l = DB.load(SMS_REJECTED_KEY, []); return Array.isArray(l) ? l : []; }
+
+/* ============================================================
+   ✅ v2.7.6 — نرمال‌سازی و تطبیق سرشماره‌ها
+   ============================================================
+   رفع اشکال بزرگ: سرشماره‌ای که در الگو ثبت شده بود، به‌خاطر تفاوتِ
+   قالب نوشتاری رد می‌شد. مثال‌ها:
+     «B.Pasargad» / «b.pasargad» / «Pasargad»
+     «+98500033003» / «98500033003» / «500033003» / «0500033003»
+     «9820009000» / «20009000» / «+9820009000»
+   حالا هر دو سمت (سرشمارهٔ ثبت‌شده در الگو و سرشمارهٔ پیامک ورودی)
+   نرمال می‌شوند و با قواعد زیر مقایسه:
+     ۱) حروف بزرگ، حذف فاصله/خط‌تیره/پرانتز/نقطه (برای فرستنده‌های
+        الفبایی مثل B.Pasargad → BPASARGAD)
+     ۲) عددی: حذف + و ۰۰ و پیشوند ۹۸ و صفرهای ابتدایی
+     ۳) برابری دقیق پس از نرمال‌سازی
+     ۴) فرستندهٔ الفبایی: شمول یکی در دیگری (PASARGAD ⊂ BPASARGAD)
+     ۵) عددی: اگر هر دو ≥۱۰ رقم باشند، ۱۰ رقم آخر (شمارهٔ موبایل)
+   ============================================================ */
+function smsNormSender(s) {
+    var v = String(s || '').trim().toUpperCase().replace(/[\s\-_()[\]{}]/g, '');
+    if (!v) return '';
+    var d = v.replace(/^\+/, '');
+    if (/^\d+$/.test(d)) {
+        if (d.indexOf('00') === 0) d = d.slice(2);
+        if (d.indexOf('98') === 0 && d.length >= 9) d = d.slice(2);
+        d = d.replace(/^0+/, '');
+        return d;
+    }
+    return d.replace(/[.]/g, '');
+}
+/* فاصلهٔ ویرایشی (Levenshtein) — برای غلط‌های املایی فرستنده‌های الفبایی */
+function smsLev(a, b) {
+    if (a === b) return 0;
+    var m = a.length, n = b.length;
+    if (!m) return n; if (!n) return m;
+    var prev = new Array(n + 1), cur = new Array(n + 1);
+    for (var j0 = 0; j0 <= n; j0++) prev[j0] = j0;
+    for (var i = 1; i <= m; i++) {
+        cur[0] = i;
+        for (var j = 1; j <= n; j++) {
+            var cost = (a.charAt(i - 1) === b.charAt(j - 1)) ? 0 : 1;
+            cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        }
+        var tmp = prev; prev = cur; cur = tmp;
+    }
+    return prev[n];
+}
+function smsSendersMatch(a, b) {
+    var A = smsNormSender(a), B = smsNormSender(b);
+    if (!A || !B) return false;
+    if (A === B) return true;
+    var ANum = /^\d+$/.test(A), BNum = /^\d+$/.test(B);
+    /* فرستندهٔ الفبایی (نام بانک): شمول با حداقل ۴ حرف */
+    if (!ANum && !BNum) {
+        if (A.length >= 4 && B.length >= 4 && (A.indexOf(B) !== -1 || B.indexOf(A) !== -1)) return true;
+        /* غلط املایی کوچک (مثل Pasargad / Pasargard): فاصلهٔ ویرایشی ≤۲
+           برای نام‌های ≥۶ حرف */
+        var shorter = Math.min(A.length, B.length);
+        if (shorter >= 6 && smsLev(A, B) <= 2) return true;
+        return false;
+    }
+    /* عددی: ۱۰ رقم آخر برای شمارهٔ موبایل‌ها */
+    if (ANum && BNum && A.length >= 10 && B.length >= 10) return A.slice(-10) === B.slice(-10);
+    return false;
+}
+/* آیا این سرشماره در یکی از الگوهای فعال ثبت شده؟ */
+function smsSenderRegistered(patterns, sender) {
+    if (!sender) return false;
+    return (patterns || []).some(function (p) {
+        if (p.blocked) return false;
+        if (!Array.isArray(p.senders) || !p.senders.length) return false;
+        return p.senders.some(function (s) { return smsSendersMatch(s, sender); });
+    });
+}
+
+/* ============================================================
+   ✅ v2.7.6 — سرشماره‌های مسدود (درخواست کاربر)
+   «امکان مسدود کردن و لغو مسدودیت سرشماره — دیگر از آن سرشماره
+    پیامک شناسایی نشود»
+   پیامکِ سرشمارهٔ مسدود، بی‌صدا رد می‌شود (نه وارد لیست می‌شود،
+   نه در ردشده‌ها جایی می‌گیرد).
+   ============================================================ */
+var SMS_BLOCKED_SENDERS_KEY = 'smsBlockedSenders';
+function getSmsBlockedSenders() {
+    var l = DB.load(SMS_BLOCKED_SENDERS_KEY, []);
+    return Array.isArray(l) ? l : [];
+}
+function isSmsSenderBlocked(sender) {
+    if (!sender) return false;
+    var snd = String(sender);
+    return getSmsBlockedSenders().some(function (b) { return smsSendersMatch(b, snd); });
+}
+function blockSmsSender(sender) {
+    var s = String(sender || '').trim();
+    if (!s) return false;
+    var l = getSmsBlockedSenders();
+    if (l.some(function (b) { return smsSendersMatch(b, s); })) return true;
+    l.push(s);
+    DB.save(SMS_BLOCKED_SENDERS_KEY, l);
+    /* پیامک‌های ردشدهٔ همین سرشماره هم پاک شوند (مسدود شده) */
+    purgeRejectedBySender(s);
+    return true;
+}
+function unblockSmsSender(sender) {
+    var s = String(sender || '').trim();
+    if (!s) return false;
+    var l = getSmsBlockedSenders().filter(function (b) { return !smsSendersMatch(b, s); });
+    DB.save(SMS_BLOCKED_SENDERS_KEY, l);
+    return true;
+}
+/* پاک‌کردن همهٔ پیامک‌های ردشده از یک سرشماره (بعد از ثبت در الگو یا مسدودی) */
+function purgeRejectedBySender(sender) {
+    if (!sender) return;
+    DB.save(SMS_REJECTED_KEY, getSmsRejected().filter(function (x) { return !smsSendersMatch(x.sender, sender); }));
+    renderSmsRejectedBox();
+}
+window.blockSmsSender = blockSmsSender;
+window.unblockSmsSender = unblockSmsSender;
+window.getSmsBlockedSenders = getSmsBlockedSenders;
+window.smsSendersMatch = smsSendersMatch;
+window.purgeRejectedBySender = purgeRejectedBySender;
+
+function addSmsRejected(item) {
+    try {
+        var raw = String(item && item.raw || '');
+        if (!raw) return;
+        /* ✅ v2.7.7 — درخواست کاربر: «پیامک‌های ثبت‌شده را نادیده بگیر».
+           اگر این متن قبلاً در لیست ثبت‌نشده‌هاست یا سندش صادر شده
+           (در پیامک‌های ثبت‌شده), اصلاً به ردشده‌ها اضافه نمی‌شود */
+        if (smsRawAlreadyKnown(raw)) return;
+        var l = getSmsRejected();
+        if (l.some(function (x) { return x.raw === raw; })) return;
+        item.id = 'sr_' + uid();
+        item.ts = Date.now();
+        l.unshift(item);
+        while (l.length > 60) l.pop();
+        DB.save(SMS_REJECTED_KEY, l);
+        renderSmsRejectedBox();
+    } catch (e) {}
+}
+
+/* ✅ v2.7.7 — آیا این پیامک قبلاً وارد سیستم شده؟ (لیست ثبت‌نشده یا ثبت‌شده‌ها) */
+function smsRawAlreadyKnown(raw) {
+    var t = String(raw || '');
+    if (!t) return true;
+    try {
+        if (getPendingSms().some(function (p) { return p.raw === t; })) return true;
+    } catch (e1) {}
+    try {
+        if (getSmsInbox().some(function (s) { return s.rawText === t; })) return true;
+    } catch (e2) {}
+    return false;
+}
+window.smsRawAlreadyKnown = smsRawAlreadyKnown;
+window.purgeRejectedAlreadyKnown = purgeRejectedAlreadyKnown;
+
+/* ✅ v2.7.7 — حذف یکتای ردشده‌هایی که دیگر «ردشده» نیستند:
+   متن‌شان در ثبت‌نشده‌ها/ثبت‌شده‌ها موجود است (درخواست کاربر:
+   «پیامک‌های ثبت‌شده را نادیده بگیر») — هنگام رندر، پاک‌سازی می‌شوند */
+function purgeRejectedAlreadyKnown() {
+    var l = getSmsRejected();
+    var keep = l.filter(function (x) { return !smsRawAlreadyKnown(x.raw); });
+    if (keep.length !== l.length) DB.save(SMS_REJECTED_KEY, keep);
+    return keep;
+}
+function deleteSmsRejected(id) {
+    DB.save(SMS_REJECTED_KEY, getSmsRejected().filter(function (x) { return x.id !== id; }));
+    renderSmsRejectedBox();
+}
+/* افزودن سرشماره به الگوی انتخابی + پاک‌کردن از ردشده‌ها */
+function addSenderToPattern(sender, patternId) {
+    var all = loadSmsPatterns();
+    var p = all.find(function (x) { return x.id === patternId; });
+    if (!p) return false;
+    if (!Array.isArray(p.senders)) p.senders = [];
+    if (p.senders.indexOf(sender) === -1) p.senders.push(sender);
+    saveSmsPatterns(all);
+    return true;
+}
+window.addSenderToPattern = addSenderToPattern;
+
+/* ============================================================
+   ✅ v2.7.7 — بازپرداخت پیامک‌های ردشدهٔ یک سرشماره بعد از ثبت
+   (درخواست کاربر: «در تراکنش بعدی اگر حساب بانکی با شماره حساب و
+   سرشماره مشخص شناسایی کنه») → پیامک‌های ردشدهٔ همین سرشماره که
+   قبلاً وارد نشده بودند، حالا خودکار شناسایی و به لیست «ثبت نشده»
+   با پیشنهاد الگو/حساب اضافه می‌شوند؛ متن‌های تکراری نادیده گرفته
+   می‌شوند. سپس از جعبهٔ ردشده‌ها پاک می‌شوند.
+   ============================================================ */
+function reprocessRejectedForSender(sender) {
+    var res = { added: 0, dup: 0, total: 0 };
+    try {
+        var rej = getSmsRejected().filter(function (x) { return smsSendersMatch(x.sender, sender); });
+        res.total = rej.length;
+        rej.forEach(function (r) {
+            var out = handleIncomingSms(String(r.raw || ''), 'rejected-import', false, sender);
+            if (out.ok) res.added++;
+            else if (out.reason === 'duplicate') res.dup++;
+        });
+        purgeRejectedBySender(sender);
+        renderPendingSmsBox();
+        updateSmsBadge();
+    } catch (e) { console.warn('[sms] reprocessRejectedForSender', e); }
+    return res;
+}
+window.reprocessRejectedForSender = reprocessRejectedForSender;
+
+/* ============================================================
+   ✅ v2.7.7 — مودال مدیریت سرشماره — بازطراحی کامل (درخواست کاربر):
+   «ثبت سرشماره فقط به الگوهای از قبل تعریف‌شده تخصیص می‌دهد؛ امکان
+   تخصیص و تعریف الگوی جدید وجود ندارد!!! ضمنا اگر اولین بار باشه چی؟»
+   حالا دو مسیر دارد:
+     ۱) تخصیص به یکی از الگوهای موجود (با جست‌وجو)
+     ۲) تعریف الگوی جدید از دل همین پیامک (اگر الگویی پیدا نشد یا
+        هیچ الگویی وجود نداشت — حالت اولین‌بار بدون بن‌بست)
+   ============================================================ */
+window.openAddSenderModal = function (sender, rejId) {
+    try {
+        var all = loadSmsPatterns();
+        var rejList = getSmsRejected().filter(function (x) { return smsSendersMatch(x.sender, sender); });
+        var sampleRaw = (rejList[0] && rejList[0].raw) || '';
+
+        var old = document.getElementById('sms-rej-modal'); if (old) old.remove();
+        var oldO = document.getElementById('sms-rej-overlay'); if (oldO) oldO.remove();
+
+        /* --- بخش ۱: الگوهای موجود --- */
+        var existingHtml = '';
+        if (all.length) {
+            var opts = all.map(function (p) {
+                var sds = (Array.isArray(p.senders) && p.senders.length) ? '<div style="font-size:.68rem;font-weight:600;color:#64748b;margin-top:3px" dir="ltr">📱 ' + esc(p.senders.join(' ، ')) + '</div>' : '';
+                var dirIc = p.direction === 'in' ? '📥' : (p.direction === 'out' ? '📤' : '🔁');
+                return '<button type="button" class="sms-rej-pick" data-pid="' + p.id + '" style="width:100%;text-align:right;padding:9px 12px;margin-bottom:6px;border:1.5px solid var(--border);border-radius:10px;background:var(--card-alt);font-family:inherit;font-weight:800;font-size:.78rem;cursor:pointer">'
+                    + dirIc + ' ' + esc(p.label || p.key) + sds + '</button>';
+            }).join('');
+            existingHtml = ''
+                + '<div style="font-weight:900;font-size:.8rem;color:#1e40af;margin:4px 0 6px">۱) تخصیص به الگوی موجود</div>'
+                + '<input type="text" id="sms-rej-search" placeholder="🔍 جست‌وجوی الگو…" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:9px;font-family:inherit;font-size:.75rem;margin-bottom:8px">'
+                + '<div id="sms-rej-patlist" style="max-height:200px;overflow-y:auto">' + opts + '</div>';
+        } else {
+            existingHtml = ''
+                + '<div style="font-weight:900;font-size:.8rem;color:#1e40af;margin:4px 0 6px">۱) تخصیص به الگوی موجود</div>'
+                + '<div style="background:#fef3c7;color:#92400e;border-radius:10px;padding:10px;font-size:.72rem;line-height:1.9">هنوز هیچ الگویی ثبت نشده‌است — مشکلی نیست! از بخش ۲ زیر، الگوی جدید را از دل همین پیامک بسازید؛ سرشماره هم خودکار به آن تعلق می‌گیرد.</div>';
+        }
+
+        /* --- بخش ۲: تعریف الگوی جدید --- */
+        var dir = detectSmsDirection(sampleRaw) || '';
+        var bankM = String(sampleRaw).match(/بانک\s+([^\s*،,\n]+)/);
+        var defLabel = (bankM ? 'بانک ' + bankM[1] : 'الگوی ' + String(sender).slice(0, 20)) + (dir === 'in' ? ' — واریز' : (dir === 'out' ? ' — برداشت' : ''));
+        var matchedAcc = null;
+        try { matchedAcc = findMatchingBankAccount(sampleRaw); } catch (eM) {}
+        var bankOpts = _buildPendingBankOptions(matchedAcc ? matchedAcc.id : '');
+        var accounts = DB.load('accounts', []);
+        var leaves = accounts.filter(function (a) { return !accounts.some(function (x) { return x.parent === a.id; }); });
+        var counterOpts = '<option value="">— بدون معین (بعداً قابل تکمیل) —</option>' + leaves.map(function (a) {
+            return '<option value="' + a.id + '">' + esc(getAccountLabel(a.id, accounts)) + '</option>';
+        }).join('');
+
+        var newHtml = ''
+            + '<div style="border-top:1.5px dashed var(--border);margin:12px 0 10px"></div>'
+            + '<div style="font-weight:900;font-size:.8rem;color:#059669;margin-bottom:6px">۲) تعریف الگوی جدید از این پیامک</div>'
+            + '<p style="font-size:.72rem;color:var(--text-muted);margin-bottom:8px;line-height:1.9">اگر هیچ‌کدام از الگوهای بالا به این پیامک نمی‌خورند، همین پیامک را مبنای یک الگوی تازه کنید؛ از پیامک‌های بعدیِ همین سرشماره، مبلغ/جهت/حساب خودکار پیشنهاد می‌شود.</p>'
+            + '<div class="field"><label>عنوان الگو *</label><input type="text" id="sms-rej-new-label" value="' + esc(defLabel) + '"></div>'
+            + '<div class="field"><label>جهت تراکنش *</label><div style="display:flex;gap:8px">'
+            +   '<button type="button" id="sms-rej-new-in" style="flex:1;padding:9px;border:2px solid ' + (dir === 'in' ? '#059669' : 'var(--border)') + ';border-radius:10px;background:' + (dir === 'in' ? '#d1fae5' : '#fff') + ';font-family:inherit;font-weight:800;font-size:.75rem;cursor:pointer;color:' + (dir === 'in' ? '#065f46' : 'inherit') + '">📥 واریز</button>'
+            +   '<button type="button" id="sms-rej-new-out" style="flex:1;padding:9px;border:2px solid ' + (dir === 'out' ? '#dc2626' : 'var(--border)') + ';border-radius:10px;background:' + (dir === 'out' ? '#fee2e2' : '#fff') + ';font-family:inherit;font-weight:800;font-size:.75rem;cursor:pointer;color:' + (dir === 'out' ? '#991b1b' : 'inherit') + '">📤 برداشت</button>'
+            + '</div></div>'
+            + '<div class="field"><label>حساب بانکی مرتبط</label><select id="sms-rej-new-bank" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:9px;font-family:inherit;font-size:.78rem">' + bankOpts + '</select></div>'
+            + '<div class="field"><label>حساب معین طرف مقابل (اختیاری)</label><select id="sms-rej-new-counter" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:9px;font-family:inherit;font-size:.78rem">' + counterOpts + '</select></div>'
+            + '<div class="field"><label>📝 شرح سند</label><input type="text" id="sms-rej-new-vdesc" list="std-desc-list" placeholder="خالی = بدون شرح ثابت"></div>'
+            + '<div class="grid-2">'
+            +   '<div class="field"><label>📝 شرح قلم (بانک)</label><input type="text" id="sms-rej-new-bdesc" placeholder="خالی"></div>'
+            +   '<div class="field"><label>📝 شرح قلم (طرف مقابل)</label><input type="text" id="sms-rej-new-cdesc" placeholder="خالی"></div>'
+            + '</div>'
+            + '<button type="button" id="sms-rej-new-save" class="btn-primary" style="width:100%;margin-top:4px">✅ تعریف الگوی جدید + ثبت سرشماره</button>';
+
+        var html = '<div id="sms-rej-overlay" class="overlay show" style="z-index:99990"></div>'
+            + '<div id="sms-rej-modal" class="modal show" style="max-width:500px;z-index:99995">'
+            +   '<div class="modal-head"><h2>📱 مدیریت سرشماره</h2><button type="button" class="close-btn" id="sms-rej-close">×</button></div>'
+            +   '<div class="modal-body" style="max-height:75vh;overflow-y:auto">'
+            +     '<div style="background:var(--card-alt);border-radius:10px;padding:10px;margin-bottom:10px;font-size:.8rem"><b>سرشماره:</b> <span dir="ltr" style="font-weight:900">' + esc(sender) + '</span>'
+            +       (sampleRaw ? '<div style="font-size:.7rem;color:var(--text-muted);margin-top:6px;max-height:70px;overflow-y:auto;line-height:1.8;word-break:break-word">📄 ' + esc(sampleRaw) + '</div>' : '')
+            +     '</div>'
+            +     existingHtml
+            +     newHtml
+            +   '</div>'
+            + '</div>';
+        document.body.insertAdjacentHTML('beforeend', html);
+
+        var modalDir = dir;
+        function close() { var m = document.getElementById('sms-rej-modal'); if (m) m.remove(); var o = document.getElementById('sms-rej-overlay'); if (o) o.remove(); }
+        function afterRegister(okMsg) {
+            /* ✅ v2.7.7 — پیامک‌های ردشدهٔ همین سرشماره حالا خودکار شناسایی و
+               به «ثبت نشده» اضافه می‌شوند (با پیشنهاد الگو/حساب) — نه حذف بی‌جواب */
+            var rp = reprocessRejectedForSender(sender);
+            showToast(okMsg + (rp.added ? ' — ' + toFa(rp.added) + ' پیامک ردشدهٔ همین شماره شناسایی و به «ثبت نشده» اضافه شد' : ''), 6000);
+            renderSmsPatternsTab();
+            renderSmsRejectedBox();
+            close();
+        }
+
+        document.getElementById('sms-rej-close').onclick = close;
+        document.getElementById('sms-rej-overlay').onclick = close;
+
+        /* جست‌وجوی الگوها */
+        var searchEl = document.getElementById('sms-rej-search');
+        if (searchEl) {
+            searchEl.addEventListener('input', function () {
+                var q = smsNormalizeForPattern(this.value || '');
+                document.querySelectorAll('#sms-rej-patlist .sms-rej-pick').forEach(function (b) {
+                    var txt = b.textContent || '';
+                    b.style.display = (!q || smsNormalizeForPattern(txt).indexOf(q) !== -1) ? '' : 'none';
+                });
+            });
+        }
+
+        /* انتخاب الگوی موجود */
+        document.querySelectorAll('.sms-rej-pick').forEach(function (b) {
+            b.onclick = function () {
+                var pid = this.getAttribute('data-pid');
+                if (addSenderToPattern(sender, pid)) afterRegister('✅ سرشماره به الگو تخصیص یافت');
+                else showToast('⚠️ افزودن ناموفق بود');
+            };
+        });
+
+        /* جهت الگوی جدید */
+        function markDirBtns() {
+            var bi = document.getElementById('sms-rej-new-in'), bo = document.getElementById('sms-rej-new-out');
+            if (bi) {
+                bi.style.borderColor = modalDir === 'in' ? '#059669' : 'var(--border)';
+                bi.style.background = modalDir === 'in' ? '#d1fae5' : '#fff';
+                bi.style.color = modalDir === 'in' ? '#065f46' : 'inherit';
+            }
+            if (bo) {
+                bo.style.borderColor = modalDir === 'out' ? '#dc2626' : 'var(--border)';
+                bo.style.background = modalDir === 'out' ? '#fee2e2' : '#fff';
+                bo.style.color = modalDir === 'out' ? '#991b1b' : 'inherit';
+            }
+        }
+        var bin = document.getElementById('sms-rej-new-in');
+        var bout = document.getElementById('sms-rej-new-out');
+        if (bin) bin.onclick = function () { modalDir = 'in'; markDirBtns(); };
+        if (bout) bout.onclick = function () { modalDir = 'out'; markDirBtns(); };
+
+        /* تعریف الگوی جدید از همین پیامک */
+        var saveBtn = document.getElementById('sms-rej-new-save');
+        if (saveBtn) {
+            saveBtn.onclick = function () {
+                var label = (document.getElementById('sms-rej-new-label') || {}).value || '';
+                label = String(label).trim();
+                if (!label) { showToast('⚠️ عنوان الگو را وارد کنید'); return; }
+                if (!modalDir) { showToast('⚠️ جهت تراکنش را انتخاب کنید'); return; }
+                var bankAcc = (document.getElementById('sms-rej-new-bank') || {}).value || '';
+                var counterAcc = (document.getElementById('sms-rej-new-counter') || {}).value || '';
+                var vdesc = String(((document.getElementById('sms-rej-new-vdesc') || {}).value) || '').trim();
+                var bdesc = String(((document.getElementById('sms-rej-new-bdesc') || {}).value) || '').trim();
+                var cdesc = String(((document.getElementById('sms-rej-new-cdesc') || {}).value) || '').trim();
+                var base = sampleRaw || '';
+                if (!base) { showToast('⚠️ متن پیامکی برای ساخت الگو در دسترس نیست'); return; }
+                var rec = addSmsPattern({
+                    raw: base,
+                    label: label,
+                    direction: modalDir,
+                    linkedAccountId: bankAcc,
+                    voucherDesc: vdesc,
+                    bankLineDesc: bdesc,
+                    counterLineDesc: cdesc,
+                    counterAccount: counterAcc,
+                    counterDetails: {},
+                    senders: [sender]
+                });
+                if (rec) afterRegister('✅ الگوی «' + label + '» تعریف شد و سرشماره به آن تعلق گرفت');
+                else showToast('⚠️ ساخت الگو ناموفق بود');
+            };
+        }
+
+        setTimeout(function () {
+            if (typeof attachDatePickers === 'function') { /* noop */ }
+            if (typeof refreshStdDescDatalist === 'function') refreshStdDescDatalist();
+        }, 80);
+    } catch (e) { console.warn('[sms] openAddSenderModal', e); }
+};
+
+/* ✅ v2.7.7 — بازطراحی کامل جعبهٔ ردشده‌ها (درخواست کاربر):
+   ۱) «باید در ردیف‌های جدا بیان» → هر سرشماره یک ردیف (گروه) مستقل
+      با دکمه‌های خودش؛ مسدود یا ثبت کردنِ یک گروه، فقط همان سرشماره را
+      مدیریت می‌کند و بقیهٔ ردیف‌ها دست‌نخورده می‌مانند.
+   ۲) «پیامک‌های ثبت‌شده را نادیده بگیر» → متن‌هایی که قبلاً در
+      ثبت‌نشده‌ها/ثبت‌شده‌ها هستند، هنگام رندر پاک‌سازی و نمایش داده نمی‌شوند. */
+function renderSmsRejectedBox() {
+    var boxes = document.querySelectorAll('#pending-sms-list');
+    if (boxes.length === 0) return;
+    var old = document.getElementById('sms-rejected-box');
+    if (old) old.remove();
+
+    var rej = purgeRejectedAlreadyKnown();
+    if (!rej.length) return;
+
+    /* گروه‌بندی بر اساس سرشماره — ترتیب: جدیدترین پیامک هر گروه */
+    var groups = [], bySender = {};
+    rej.forEach(function (r) {
+        var key = String(r.sender || '—');
+        if (!bySender[key]) { bySender[key] = { sender: key, items: [], blocked: false, latest: 0 }; groups.push(bySender[key]); }
+        bySender[key].items.push(r);
+        var ts = Number(r.ts) || 0;
+        if (ts > bySender[key].latest) bySender[key].latest = ts;
+        if (isSmsSenderBlocked(key)) bySender[key].blocked = true;
+    });
+    /* گروه‌های سرشمارهٔ مسدود اصلاً نمایش داده نمی‌شوند (مسدود = بی‌صدا) */
+    groups = groups.filter(function (g) { return !g.blocked; });
+    if (!groups.length) return;
+    groups.sort(function (a, b) { return b.latest - a.latest; });
+
+    var totalSms = rej.length;
+    var items = groups.map(function (g, gi) {
+        var rows = g.items.map(function (r) {
+            var full = String(r.raw || '');
+            return '<div style="display:flex;align-items:flex-start;gap:6px;padding:6px 0;border-top:1px dashed rgba(180,83,9,.25)">'
+                +   '<span style="flex:1;font-size:.72rem;color:#57534e;line-height:1.8;word-break:break-word;white-space:pre-wrap;max-height:110px;overflow-y:auto">' + esc(full) + '</span>'
+                +   '<button type="button" class="sms-rej-del" data-id="' + esc(r.id) + '" title="حذف این پیامک" style="background:#fee2e2;color:#dc2626;border:none;border-radius:8px;padding:5px 9px;font-family:inherit;font-size:.75rem;cursor:pointer;flex-shrink:0">🗑</button>'
+                + '</div>';
+        }).join('');
+        var n = g.items.length;
+        return '<details class="sms-rej-group"' + (gi === 0 ? ' open' : '') + ' data-sender="' + esc(g.sender) + '" style="background:rgba(255,255,255,.6);border:1px solid #fcd34d;border-radius:10px;margin-bottom:8px;overflow:hidden">'
+            +   '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:9px 10px;user-select:none">'
+            +     '<span style="font-size:.9rem">▸</span>'
+            +     '<span dir="ltr" style="font-weight:900;color:#b45309;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(g.sender) + '</span>'
+            +     '<span style="background:#fef3c7;color:#92400e;border-radius:8px;padding:2px 8px;font-size:.68rem;font-weight:800;flex-shrink:0">' + toFa(n) + ' پیامک</span>'
+            +   '</summary>'
+            +   '<div style="padding:4px 10px 10px">'
+            +     rows
+            +     '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'
+            +       '<button type="button" class="sms-rej-add" data-sender="' + esc(g.sender) + '" style="flex:1;min-width:120px;background:#dbeafe;color:#1e40af;border:none;border-radius:9px;padding:8px 10px;font-family:inherit;font-weight:800;font-size:.72rem;cursor:pointer">➕ ثبت در الگو</button>'
+            +       '<button type="button" class="sms-rej-block" data-sender="' + esc(g.sender) + '" style="background:#fee2e2;color:#991b1b;border:none;border-radius:9px;padding:8px 10px;font-family:inherit;font-weight:800;font-size:.72rem;cursor:pointer">🔒 مسدود ' + (n > 1 ? '(' + toFa(n) + ')' : '') + '</button>'
+            +       '<button type="button" class="sms-rej-delg" data-sender="' + esc(g.sender) + '" style="background:#f1f5f9;color:#475569;border:none;border-radius:9px;padding:8px 10px;font-family:inherit;font-weight:800;font-size:.72rem;cursor:pointer">🗑 حذف گروه</button>'
+            +     '</div>'
+            +   '</div>'
+            + '</details>';
+    }).join('');
+
+    var box = document.createElement('div');
+    box.id = 'sms-rejected-box';
+    box.style.cssText = 'background:#fffbeb;border:1.5px solid #fcd34d;border-radius:12px;padding:10px 12px;margin-bottom:10px';
+    box.innerHTML = '<div style="font-weight:900;color:#92400e;font-size:.8rem;margin-bottom:4px">🚫 پیامک‌های ردشده (سرشمارهٔ ثبت‌نشده) — ' + toFa(groups.length) + ' سرشماره / ' + toFa(totalSms) + ' پیامک</div>'
+        + '<div style="font-size:.7rem;color:#92400e;margin-bottom:8px">هر سرشماره یک ردیف جداگانه است؛ «مسدود» یا «ثبت در الگو» فقط همان ردیف را مدیریت می‌کند و بقیه دست‌نخورده می‌مانند.</div>'
+        + items;
+    var first = boxes[0].parentNode;
+    if (first) first.insertBefore(box, boxes[0]);
+}
+window.renderSmsRejectedBox = renderSmsRejectedBox;
 
 function _smsBuildDescField(opts) {
     var inputId     = opts.id;
@@ -938,9 +1494,9 @@ function _buildUnmatchedCardHtml(p, s) {
     var clsOut = (effectiveDir === 'out') ? ' active-out' : '';
     var forcedBadge = p.forced ? '<span class="badge">دستی</span>' : '';
     var meta = '📅 ' + toFa(tsToJalaliDate(p.createdAt)) + ' — ' + toFa(tsToJalaliTime(p.createdAt));
-    var voucherDescVal = (typeof s.voucherDesc === 'string') ? s.voucherDesc : suggestLabel(p.raw, s.bankName, effectiveDir);
-    var counterLineDescVal = (typeof s.counterLineDesc === 'string') ? s.counterLineDesc : suggestLabel(p.raw, s.bankName, effectiveDir);
-    var bankLineDescVal = (typeof s.bankLineDesc === 'string') ? s.bankLineDesc : suggestLabel(p.raw, s.bankName, effectiveDir);
+    var voucherDescVal = (typeof s.voucherDesc === 'string') ? s.voucherDesc : '';
+    var counterLineDescVal = (typeof s.counterLineDesc === 'string') ? s.counterLineDesc : '';
+    var bankLineDescVal = (typeof s.bankLineDesc === 'string') ? s.bankLineDesc : '';
     var isComplete = !!s.detailComplete && !!s.counterAccount;
     var completeBadge = isComplete
         ? '<span style="background:#d1fae5;color:#065f46;padding:2px 8px;border-radius:8px;font-size:.68rem;font-weight:800">✅ تکمیل شد</span>'
@@ -1016,7 +1572,7 @@ function renderPendingSmsBox() {
     countEls.forEach(function(el) { el.textContent = toFa(list.length); });
 
     var searchEl = document.getElementById('pending-sms-search');
-    var q = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
+    var q = searchEl ? (searchEl.value || '').trim() : '';
 
     if (list.length === 0) {
         boxes.forEach(function(box) {
@@ -1033,8 +1589,8 @@ function renderPendingSmsBox() {
     for (var i = 0; i < sorted.length; i++) {
         var p = sorted[i];
         if (q) {
-            var hay = ((p.raw || '') + ' ' + ((p.suggestion && p.suggestion.description) || '') + ' ' + ((p.suggestion && p.suggestion.bankName) || '') + ' ' + (p.patternLabel || '')).toLowerCase();
-            if (hay.indexOf(q) === -1) continue;
+            var hay = ((p.raw || '') + ' ' + ((p.suggestion && p.suggestion.description) || '') + ' ' + ((p.suggestion && p.suggestion.bankName) || '') + ' ' + (p.patternLabel || ''));
+            if (!(typeof faMatch === 'function' ? faMatch(hay, q) : hay.toLowerCase().indexOf(q.toLowerCase()) !== -1)) continue;
         }
         shown++;
         var s = p.suggestion || {};
@@ -1053,6 +1609,8 @@ function renderPendingSmsBox() {
     updateSmsBadge();
     _injectSmsActionButtons();
     _injectPendingSelectAllBtn();
+    /* ✅ v2.7.5 — جعبه پیامک‌های ردشده بالای لیست */
+    renderSmsRejectedBox();
 }
 
 function bindPendingEventsNew(box) {
@@ -1331,10 +1889,35 @@ function savePendingSmsDetail(pid) {
     pending.suggestion.linkedAccountId = ctx.bankAccountId;
     pending.suggestion.detailComplete = true;
 
+    /* ✅ v2.8.0 — زمان ویرایش جزئیات برای مقایسهٔ تازگی با الگو ذخیره می‌شود */
+    pending.suggestion.editedAt = Date.now();
     savePendingSms(list);
+
+    /* ✅ v2.8.0 — رفع «فهرست الگوها مقدار کهنه نشان می‌دهد»: اگر پیامک با الگو
+       تطبیق خورده باشد، معین/شرح‌های تازه همان لحظه روی خودِ الگو هم اعمال
+       و فهرست الگوها دوباره رندر می‌شود (قبلاً فقط پیشنهادِ پیامک به‌روز می‌شد). */
+    var patSynced = false;
+    try {
+        if (pending.patternMatchedId) {
+            var allPats = loadSmsPatterns();
+            var pat = allPats.find(function (p2) { return p2.id === pending.patternMatchedId; });
+            if (pat) {
+                pat.counterAccount  = ctx.account;
+                pat.counterDetails  = JSON.parse(JSON.stringify(ctx.details || {}));
+                pat.counterLineDesc = ctx.counterLineDesc;
+                pat.bankLineDesc    = ctx.bankLineDesc;
+                pat.voucherDesc     = ctx.voucherDesc;
+                pat.lastEdited      = Date.now();
+                saveSmsPatterns(allPats);
+                patSynced = true;
+            }
+        }
+    } catch (ePatSync) { console.warn('[sms] pattern sync on detail save failed', ePatSync); }
+
     closePendingSmsDetailModal();
     renderPendingSmsBox();
-    showToast('✅ جزئیات ذخیره شد — آماده صدور سند');
+    if (patSynced && typeof renderSmsPatternsTab === 'function') renderSmsPatternsTab();
+    showToast(patSynced ? '✅ جزئیات و الگوی مرتبط به‌روز شد — آماده صدور سند' : '✅ جزئیات ذخیره شد — آماده صدور سند');
 }
 
 function closePendingSmsDetailModal() {
@@ -1377,14 +1960,28 @@ function savePendingAsPattern(pid, withVoucher) {
             if (labelStr.trim()) matched.label = labelStr.trim();
             matched.direction = direction;
             matched.linkedAccountId = accountId;
-            matched.voucherDesc = voucherDesc.trim() || s.voucherDesc || '';
-            matched.counterLineDesc = counterLineDesc.trim() || s.counterLineDesc || '';
-            matched.bankLineDesc = bankLineDesc.trim() || s.bankLineDesc || '';
+            /* ✅ v2.8.0 — شرح‌ها/معینِ الگو فقط وقتی از جزئیاتِ پیامک تازه‌ترند
+               بازنویسی می‌شوند تا ویرایش‌های مستقیم الگو (تب الگوها) برنگردند */
+            var sNewer = (s.editedAt || pending.createdAt || 0) >= (matched.lastEdited || 0);
+            if (sNewer) {
+                matched.voucherDesc = voucherDesc.trim() || s.voucherDesc || matched.voucherDesc || '';
+                matched.counterLineDesc = counterLineDesc.trim() || s.counterLineDesc || matched.counterLineDesc || '';
+                matched.bankLineDesc = bankLineDesc.trim() || s.bankLineDesc || matched.bankLineDesc || '';
+                if (s.counterAccount) {
+                    matched.counterAccount = s.counterAccount;
+                    matched.counterDetails = JSON.parse(JSON.stringify(s.counterDetails || {}));
+                }
+            } else {
+                if (voucherDesc.trim())     matched.voucherDesc = voucherDesc.trim();
+                if (counterLineDesc.trim()) matched.counterLineDesc = counterLineDesc.trim();
+                if (bankLineDesc.trim())    matched.bankLineDesc = bankLineDesc.trim();
+            }
             matched.lastUsed = Date.now();
             matched.uses = (matched.uses || 0) + 1;
-            if (s.counterAccount) {
-                matched.counterAccount = s.counterAccount;
-                matched.counterDetails = JSON.parse(JSON.stringify(s.counterDetails || {}));
+            /* ✅ v2.7.5 — اگر پیامک از سرشمارهٔ ثبت‌نشده‌ای آمده، به همین الگو ضمیمه شود */
+            if (pending.sender) {
+                if (!Array.isArray(matched.senders)) matched.senders = [];
+                if (matched.senders.indexOf(pending.sender) === -1) matched.senders.push(pending.sender);
             }
             saveSmsPatterns(allPatterns);
         }
@@ -1400,7 +1997,9 @@ function savePendingAsPattern(pid, withVoucher) {
             slots: { amount: amountSlot2 }, label: labelStr.trim(), direction: direction,
             linkedAccountId: accountId, voucherDesc: voucherDesc.trim(),
             counterLineDesc: counterLineDesc.trim(), bankLineDesc: bankLineDesc.trim(),
-            counterAccount: s.counterAccount || '', counterDetails: s.counterDetails || {}
+            counterAccount: s.counterAccount || '', counterDetails: s.counterDetails || {},
+            /* ✅ v2.7.5 — سرشمارهٔ فرستندهٔ همین پیامک هم با الگو ذخیره می‌شود */
+            senders: (pending.sender ? [pending.sender] : [])
         });
     }
 
@@ -1717,13 +2316,46 @@ function extractValuesFromPattern(newRaw, pattern) {
     return result;
 }
 
-function handleIncomingSms(text, source, force) {
+function handleIncomingSms(text, source, force, sender) {
     var t = String(text || '').trim();
     if (!t) return { ok: false, reason: 'empty' };
-    if (!force && !isBankSms(t)) return { ok: false, reason: 'not-bank' };
+    var snd = String(sender || '').trim();
+
+    /* ✅ v2.8.1 — سرشمارهٔ مسدود اول از همه چک می‌شود (بی‌صدا رد) */
+    if (snd && isSmsSenderBlocked(snd)) {
+        return { ok: false, reason: 'sender-blocked', sender: snd };
+    }
+
+    /* ✅ v2.8.1 — سرشمارهٔ ثبت‌شده به isBankSms پاس داده می‌شود تا
+       پیامک فرستندهٔ معتبر حتی اگر ساختار متنش کامل نبود، رد نشود */
+    if (!force && !isBankSms(t, snd)) return { ok: false, reason: 'not-bank' };
+
+    /* ✅ v2.7.5 — فیلتر سرشماره: وقتی حداقل یک الگو سرشمارهٔ ثبت‌شده دارد،
+       فقط پیامک‌های فرستنده‌همان سرشماره‌ها وارد می‌شوند؛ بقیه در
+       «ردشده‌ها» نگه داشته می‌شوند تا در صورت بانکی‌بودن، سرشماره‌شان
+       به الگو اضافه شود (درخواست کاربر: اول الگو ثبت، بعد تراکنش‌ها)
+       ✅ v2.7.6 — تطبیق «نرمال‌شده» به‌جای مقایسهٔ متنی دقیق:
+       تفاوت قالب (‎+۹۸ / ۹۸ / ۰ / حروف کوچک‌وبزرگ / نقطه) دیگر باعث
+       ردشدنِ سرشمارهٔ ثبت‌شده نمی‌شود (رفع اشکال گزارش‌شده) */
+    if (!force && snd) {
+        var patterns0 = loadSmsPatterns();
+        var anySenderDefined = patterns0.some(function (p) {
+            return !p.blocked && Array.isArray(p.senders) && p.senders.length > 0;
+        });
+        if (anySenderDefined && !smsSenderRegistered(patterns0, snd)) {
+            addSmsRejected({ sender: snd, raw: t, source: source || '' });
+            return { ok: false, reason: 'sender-not-registered', sender: snd };
+        }
+    }
 
     var existingPending = getPendingSms();
     if (existingPending.some(function (p) { return p.raw === t; })) return { ok: false, reason: 'duplicate' };
+    /* ✅ v2.7.7 — درخواست کاربر: «پیامک‌های ثبت‌شده را نادیده بگیر».
+       متن‌هایی که قبلاً سندشان صادر شده یا در پیامک‌های ثبت‌شده هستند،
+       دیگر هیچ‌وقت وارد لیست نمی‌شوند */
+    try {
+        if (getSmsInbox().some(function (s) { return s.rawText === t; })) return { ok: false, reason: 'duplicate' };
+    } catch (eDup) {}
 
     var m = findMatchingSmsPattern(t);
     var extraData = null;
@@ -1742,7 +2374,7 @@ function handleIncomingSms(text, source, force) {
         bumpSmsPatternUsage(m.pattern.id);
     }
 
-    var added = addPendingSms(t, source || 'clipboard', force, extraData);
+    var added = addPendingSms(t, source || 'clipboard', force, extraData, snd);
     if (!added) return { ok: false, reason: 'duplicate' };
     return { ok: true, matched: matched, pattern: m ? m.pattern : null, pending: added };
 }
@@ -1812,7 +2444,7 @@ function renderSmsInbox() {
 
     var searchEl = document.getElementById('sms-inbox-search');
     var statusEl = document.getElementById('sms-inbox-status-filter');
-    var q = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
+    var q = searchEl ? (searchEl.value || '').trim() : '';
     var statusF = statusEl ? statusEl.value : 'converted';
     if (!statusF) statusF = 'converted';
 
@@ -1827,8 +2459,8 @@ function renderSmsInbox() {
     if (q) {
         filtered = filtered.filter(function (s) {
             var p = s.parsed || {};
-            var hay = ((s.rawText || '') + ' ' + (p.bankName || '') + ' ' + (p.matchedAccountTitle || '')).toLowerCase();
-            return hay.indexOf(q) !== -1;
+            var hay = ((s.rawText || '') + ' ' + (p.bankName || '') + ' ' + (p.matchedAccountTitle || ''));
+            return (typeof faMatch === 'function' ? faMatch(hay, q) : hay.toLowerCase().indexOf(q.toLowerCase()) !== -1);
         });
     }
 
@@ -1931,8 +2563,8 @@ function convertMultipleSmsToVoucher() {
 
             var matched = findMatchingSmsPattern(s.rawText);
             var voucherDesc = (matched && typeof matched.pattern.voucherDesc === 'string') ? matched.pattern.voucherDesc : '';
-            var cLineDesc = (matched && typeof matched.pattern.counterLineDesc === 'string') ? matched.pattern.counterLineDesc : voucherDesc;
-            var bLineDesc = (matched && typeof matched.pattern.bankLineDesc === 'string') ? matched.pattern.bankLineDesc : voucherDesc;
+            var cLineDesc = (matched && typeof matched.pattern.counterLineDesc === 'string') ? matched.pattern.counterLineDesc : '';
+            var bLineDesc = (matched && typeof matched.pattern.bankLineDesc === 'string') ? matched.pattern.bankLineDesc : '';
             var counterAccount = (matched && matched.pattern.counterAccount) ? matched.pattern.counterAccount : '';
             var counterDetails = (matched && matched.pattern.counterDetails) ? matched.pattern.counterDetails : {};
 
@@ -2012,8 +2644,8 @@ function convertSelectedInboxToIndividualVouchers() {
 
             var matched = findMatchingSmsPattern(s.rawText);
             var voucherDesc = (matched && typeof matched.pattern.voucherDesc === 'string') ? matched.pattern.voucherDesc : '';
-            var cLineDesc = (matched && typeof matched.pattern.counterLineDesc === 'string') ? matched.pattern.counterLineDesc : voucherDesc;
-            var bLineDesc = (matched && typeof matched.pattern.bankLineDesc === 'string') ? matched.pattern.bankLineDesc : voucherDesc;
+            var cLineDesc = (matched && typeof matched.pattern.counterLineDesc === 'string') ? matched.pattern.counterLineDesc : '';
+            var bLineDesc = (matched && typeof matched.pattern.bankLineDesc === 'string') ? matched.pattern.bankLineDesc : '';
             var counterAccount = (matched && matched.pattern.counterAccount) ? matched.pattern.counterAccount : '';
             var counterDetails = (matched && matched.pattern.counterDetails) ? matched.pattern.counterDetails : {};
 
@@ -2072,8 +2704,9 @@ function renderSmsPatternsTab() {
     countEls.forEach(function(el) { el.textContent = toFa(patterns.length); });
 
     var searchEl = document.getElementById('sms-patterns-search');
-    var q = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
+    var q = searchEl ? (searchEl.value || '').trim() : '';
 
+    /* ✅ v2.8.0 — جعبهٔ «سرشماره‌های مسدود» به تب اختصاصی خودش منتقل شد (تب «شماره‌های مسدود») */
     if (patterns.length === 0) {
         boxes.forEach(function(box) { box.innerHTML = '<div class="widget-empty">📭 هنوز الگویی ثبت نشده.<br><span style="font-size:.72rem;opacity:.8">با تأیید یک پیامک، الگو ذخیره می‌شود.</span></div>'; });
         return;
@@ -2098,8 +2731,8 @@ function renderSmsPatternsTab() {
             var dirCls = p.direction === 'out' ? 'badge-draft' : p.direction === 'in'  ? 'badge-approved' : '';
 
             if (q) {
-                var hay = ((p.label || '') + ' ' + accLabel + ' ' + (p.voucherDesc || '') + ' ' + (p.counterLineDesc || '')).toLowerCase();
-                if (hay.indexOf(q) === -1) continue;
+                var hay = ((p.label || '') + ' ' + accLabel + ' ' + (p.voucherDesc || '') + ' ' + (p.counterLineDesc || ''));
+                if (!(typeof faMatch === 'function' ? faMatch(hay, q) : hay.toLowerCase().indexOf(q.toLowerCase()) !== -1)) continue;
             }
             shown++;
 
@@ -2154,6 +2787,65 @@ function renderSmsPatternsTab() {
     boxes.forEach(function(box) { box.innerHTML = html; });
 }
 
+/* ✅ v2.8.0 — تب اختصاصی «شماره‌های مسدود» (درخواست کاربر: جدا از تب الگوها) */
+function renderSmsBlockedTab() {
+    var boxes = document.querySelectorAll('#sms-blocked-list');
+    if (boxes.length === 0) return;
+    var blocked = getSmsBlockedSenders();
+    var html = '<div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:12px;padding:12px 14px">'
+        + '<div style="font-weight:900;color:#991b1b;font-size:.85rem;margin-bottom:6px">🔒 سرشماره‌های مسدود — ' + toFa(blocked.length) + '</div>'
+        + '<div style="font-size:.72rem;color:#991b1b;margin-bottom:8px">پیامک این سرشماره‌ها هرگز شناسایی نمی‌شود (نه وارد لیست، نه ردشده).</div>'
+        + '<div style="display:flex;gap:6px;align-items:stretch">'
+        + '<input type="text" id="sms-blk-input" dir="ltr" placeholder="سرشماره برای مسدود کردن، مثلاً +98500033003 یا B.Pasargad" style="flex:1;min-width:0;font-size:.75rem">'
+        + '<button type="button" id="sms-blk-add" style="background:#fee2e2;color:#991b1b;border:none;border-radius:10px;padding:6px 12px;font-family:inherit;font-weight:800;font-size:.72rem;cursor:pointer;flex-shrink:0">🔒 مسدود کن</button>'
+        + '</div>';
+    if (blocked.length) {
+        html += blocked.map(function (b) {
+            return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed #fecaca">'
+                +   '<span dir="ltr" style="font-weight:900;color:#991b1b;flex:1">🔒 ' + esc(b) + '</span>'
+                +   '<button type="button" class="sms-blk-unblock" data-sender="' + esc(b) + '" style="background:#d1fae5;color:#065f46;border:none;border-radius:8px;padding:6px 10px;font-family:inherit;font-weight:800;font-size:.7rem;cursor:pointer">🔓 لغو مسدودیت</button>'
+                + '</div>';
+        }).join('');
+    } else {
+        html += '<div style="padding:10px 0;color:var(--text-muted);font-size:.78rem">🔓 هنوز سرشماره‌ای مسدود نشده است.</div>';
+    }
+    html += '</div>';
+    boxes.forEach(function (box) { box.innerHTML = html; });
+    _smsBindBlockedBox();
+}
+
+/* ✅ v2.7.6 — اتصال جعبهٔ سرشماره‌های مسدود (ورودی + دکمهٔ مسدود + لغو مسدودیت) */
+function _smsBindBlockedBox() {
+    try {
+        var addBtn = document.getElementById('sms-blk-add');
+        var inp = document.getElementById('sms-blk-input');
+        function doBlock() {
+            if (!inp) return;
+            var v = (inp.value || '').trim();
+            if (!v) { showToast('⚠️ سرشماره را بنویسید'); return; }
+            blockSmsSender(v);
+            showToast('🔒 سرشمارهٔ «' + v + '» مسدود شد — پیامک‌های آن دیگر شناسایی نمی‌شوند');
+            renderSmsBlockedTab();
+            renderSmsRejectedBox();
+        }
+        if (addBtn && !addBtn._blkBound) { addBtn._blkBound = true; addBtn.onclick = doBlock; }
+        if (inp && !inp._blkBound) {
+            inp._blkBound = true;
+            inp.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); doBlock(); } };
+        }
+        document.querySelectorAll('.sms-blk-unblock').forEach(function (b) {
+            if (b._blkBound) return; b._blkBound = true;
+            b.onclick = function () {
+                var s = this.getAttribute('data-sender');
+                unblockSmsSender(s);
+                showToast('🔓 مسدودیت سرشمارهٔ «' + s + '» لغو شد');
+                renderSmsBlockedTab();
+                renderSmsRejectedBox();
+            };
+        });
+    } catch (e) { console.warn('[sms] _smsBindBlockedBox', e); }
+}
+
 function openEditSmsPattern(patternId) {
     try {
         var p = loadSmsPatterns().find(function (x) { return x.id === patternId; });
@@ -2193,6 +2885,10 @@ function openEditSmsPattern(patternId) {
             +       '<label style="flex:1;padding:10px;background:var(--card-alt);border-radius:10px;cursor:pointer;border:1.5px solid var(--border);text-align:center"><input type="radio" name="se_dir" value="in" ' + dirIn + '> 📥 واریز</label>'
             +       '<label style="flex:1;padding:10px;background:var(--card-alt);border-radius:10px;cursor:pointer;border:1.5px solid var(--border);text-align:center"><input type="radio" name="se_dir" value="out" ' + dirOut + '> 📤 برداشت</label>'
             +     '</div></div>'
+            +     '<div class="field" style="padding:12px;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:12px">'
+            +       '<label style="color:#92400e;font-weight:900;font-size:.88rem;margin-bottom:8px">📱 سرشماره‌های فرستنده پیامک <span style="font-size:.7rem;font-weight:600;color:#b45309">(با کاما جدا کنید — پیامک‌های این شماره‌ها وارد بخش پیامک می‌شوند)</span></label>'
+            +       '<input type="text" id="se-senders" dir="ltr" placeholder="مثلاً: +98500077 , BKMA" style="width:100%;padding:10px;border:1.5px solid #fcd34d;border-radius:10px;font-family:monospace;box-sizing:border-box">'
+            +     '</div>'
             +     '<div class="field" style="padding:12px;background:#eef2ff;border:1.5px solid #818cf8;border-radius:12px">'
             +       '<label style="color:#3730a3;font-weight:900;font-size:.88rem;margin-bottom:8px">🎯 حساب معین طرف مقابل</label>'
             +       '<select id="se-counter-acc">' + counterAccOpts + '</select>'
@@ -2213,6 +2909,10 @@ function openEditSmsPattern(patternId) {
             + '</div>';
 
         document.body.insertAdjacentHTML('beforeend', html);
+
+        /* ✅ v2.7.5 — پیش‌فرض سرشماره‌ها در ویرایش الگو */
+        var sendersInp0 = document.getElementById('se-senders');
+        if (sendersInp0) sendersInp0.value = (Array.isArray(p.senders) ? p.senders : []).join(' , ');
 
         var pCtx = { counterAccount: p.counterAccount || '', counterDetails: JSON.parse(JSON.stringify(p.counterDetails || {})) };
         window._seCtx = pCtx;
@@ -2275,6 +2975,21 @@ function openEditSmsPattern(patternId) {
             } else {
                 all[idx].counterDetails = JSON.parse(JSON.stringify(pCtx.counterDetails || {}));
             }
+
+            /* ✅ v2.7.5 — ذخیره سرشماره‌های فرستنده */
+            try {
+                var sv = document.getElementById('se-senders');
+                if (sv) {
+                    var oldSenders = Array.isArray(all[idx].senders) ? all[idx].senders : [];
+                    all[idx].senders = sv.value.split(/[,،;]+/).map(function (s2) { return s2.trim(); }).filter(Boolean);
+                    /* ✅ v2.7.7 — سرشماره‌های تازه‌افزوده‌شده از فرم الگو هم
+                       پیامک‌های ردشدهٔ خودشان را شناسایی و وارد می‌کنند */
+                    var fresh = all[idx].senders.filter(function (s3) {
+                        return oldSenders.indexOf(s3) === -1;
+                    });
+                    fresh.forEach(function (s4) { reprocessRejectedForSender(s4); });
+                }
+            } catch (eS) {}
 
             all[idx].lastEdited = Date.now();
             saveSmsPatterns(all);
@@ -2384,6 +3099,56 @@ function _smsBindGlobalDelegation() {
             var list = getSmsInbox().filter(function (s) { return s.status !== 'converted'; });
             saveSmsInbox(list); renderSmsInbox(); return;
         }
+
+        /* ✅ v2.7.5/2.7.7 — پیامک‌های ردشده: مدیریت سرشماره (گروه‌ها) / حذف */
+        var rejAdd = e.target.closest('.sms-rej-add');
+        if (rejAdd) {
+            e.preventDefault(); e.stopPropagation();
+            if (typeof window.openAddSenderModal === 'function') {
+                window.openAddSenderModal(rejAdd.getAttribute('data-sender'), rejAdd.getAttribute('data-rej'));
+            }
+            return;
+        }
+        /* ✅ v2.7.7 — مسدود کردن سرشماره از جعبهٔ ردشده‌ها — فقط همین سرشماره */
+        var rejBlk = e.target.closest('.sms-rej-block');
+        if (rejBlk) {
+            e.preventDefault(); e.stopPropagation();
+            var blkSender = rejBlk.getAttribute('data-sender');
+            var blkGrp = getSmsRejected().filter(function (x) { return smsSendersMatch(x.sender, blkSender); }).length;
+            if (blkSender && confirm('سرشماره «' + blkSender + '» مسدود شود؟\n\nفقط همین سرشماره مسدود می‌شود و بقیهٔ ردیف‌ها دست‌نخورده می‌مانند.\n' + (blkGrp > 1 ? toFa(blkGrp) + ' پیامک ردشدهٔ همین سرشماره از جعبه پاک می‌شود.\n' : '') + 'از این پس پیامک این سرشماره اصلاً شناسایی نمی‌شود (نه وارد، نه ردشده).\nلغو مسدودیت: تب «شماره‌های مسدود».')) {
+                blockSmsSender(blkSender);
+                renderSmsRejectedBox();
+                showToast('🔒 سرشماره مسدود شد — پیامک‌های آن دیگر شناسایی نمی‌شوند');
+            }
+            return;
+        }
+        /* ✅ v2.7.6 — لغو مسدودیت سرشماره از جعبهٔ ردشده‌ها */
+        var rejUnblk = e.target.closest('.sms-rej-unblock');
+        if (rejUnblk) {
+            e.preventDefault(); e.stopPropagation();
+            unblockSmsSender(rejUnblk.getAttribute('data-sender'));
+            renderSmsRejectedBox();
+            showToast('🔓 مسدودیت لغو شد');
+            return;
+        }
+        /* ✅ v2.7.7 — حذف کل گروه یک سرشماره (فقط همان ردیف) */
+        var rejDelG = e.target.closest('.sms-rej-delg');
+        if (rejDelG) {
+            e.preventDefault(); e.stopPropagation();
+            var gSender = rejDelG.getAttribute('data-sender');
+            if (gSender && confirm('همهٔ پیامک‌های ردشدهٔ «' + gSender + '» حذف شوند؟\n(فقط همین ردیف حذف می‌شود؛ بقیهٔ ردیف‌ها می‌مانند)')) {
+                purgeRejectedBySender(gSender);
+                showToast('🗑 حذف شد');
+            }
+            return;
+        }
+        var rejDel = e.target.closest('.sms-rej-del');
+        if (rejDel) {
+            e.preventDefault(); e.stopPropagation();
+            if (!confirm('این پیامک ردشده حذف شود؟')) return;
+            deleteSmsRejected(rejDel.getAttribute('data-id'));
+            return;
+        }
     }, true);
 }
 
@@ -2401,18 +3166,12 @@ function _injectSmsActionButtons() {
         pendingAggBtn.parentNode.insertBefore(indBtn, pendingAggBtn);
     }
 
+    /* ✅ v2.7.5 — درخواست کاربر: صدور سند تکی/تجمیعی در بخش «ثبت شده» اضافی است
+       → دکمه‌های آن بخش حذف می‌شوند؛ صدور سند فقط از «ثبت نشده‌ها» انجام می‌شود */
     var inboxAggBtn = document.getElementById('sms-bulk-create-voucher');
-    if (inboxAggBtn && !inboxAggBtn.dataset.v15Renamed) {
-        inboxAggBtn.textContent = '📝 صدور سند تجمیعی';
-        inboxAggBtn.dataset.v15Renamed = '1';
-    }
-    if (inboxAggBtn && !document.getElementById('sms-individual-voucher')) {
-        var indBtn2 = document.createElement('button');
-        indBtn2.type = 'button'; indBtn2.id = 'sms-individual-voucher'; indBtn2.className = 'export-btn';
-        indBtn2.style.cssText = 'background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:none';
-        indBtn2.textContent = '📝 صدور سند تکی';
-        inboxAggBtn.parentNode.insertBefore(indBtn2, inboxAggBtn);
-    }
+    if (inboxAggBtn) { inboxAggBtn.style.display = 'none'; }
+    var inboxIndBtn = document.getElementById('sms-individual-voucher');
+    if (inboxIndBtn) { inboxIndBtn.style.display = 'none'; }
 }
 
 function _injectPendingSelectAllBtn() {
@@ -2504,6 +3263,7 @@ function initSmsModule() {
                         if (tabId === 'sms-pending')       renderPendingSmsBox();
                         else if (tabId === 'sms-inbox')    renderSmsInbox();
                         else if (tabId === 'sms-patterns') renderSmsPatternsTab();
+                        else if (tabId === 'sms-blocked')  renderSmsBlockedTab();
                         _smsBindSearchInputs();
                     } catch (e) { console.warn('[sms tab render]', tabId, e); }
                 }, 100);
