@@ -119,49 +119,119 @@ function initSidebarSearch() {
     var inp = document.getElementById('sidebar-search-input');
     if (!inp || inp.dataset.boundSearch) return;
     inp.dataset.boundSearch = '1';
-    inp.addEventListener('input', function () {
-        var raw = this.value;
-        var q = _normFaSearch(raw);
-        var snapshot = inp._collapsedSnapshot;
-        document.querySelectorAll('#sidebar-nav .nav-group').forEach(function (group) {
-            /* ذخیرهٔ وضعیت جمع‌شدگی برای بازیابی هنگام پاک‌کردن جستجو */
-            if (!snapshot) {
-                snapshot = {};
-                inp._collapsedSnapshot = snapshot;
-            }
-            var gid = group.getAttribute('data-nav-group') || group.id || '';
-            if (!(gid in snapshot)) snapshot[gid] = group.classList.contains('collapsed');
 
-            /* ✅ v2.7.12 — عنوان گروه هم جستجو می‌شود («حسابداری»، «خزانه»، ...)
-               + برچسب بخش‌ها («فهرست‌ها»/«عملیات») هم */
+    /* ✅ v2.8.0 — جستجو روی منوی درختی: وضعیت همهٔ سطوح (گروه/زیرشاخه/زیرمجموعه)
+       قبل از جستجو ذخیره و بعد از پاک‌شدن دقیقاً بازگردانده می‌شود */
+    function snapshotState() {
+        var snap = { groups: {}, secs: {}, subs: {} };
+        document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (g) {
+            var gid = g.getAttribute('data-nav-group') || g.id || '';
+            snap.groups[gid] = g.classList.contains('collapsed');
+            g.querySelectorAll('.nav-sec-label').forEach(function (lb) {
+                var k = lb.getAttribute('data-nav-group-sec') || '';
+                if (k) snap.secs[k] = lb.classList.contains('sec-collapsed');
+            });
+            g.querySelectorAll('.nav-sub-tree').forEach(function (t) {
+                var gEl = t.closest('.nav-group');
+                var k = (gEl ? (gEl.getAttribute('data-nav-group') || '') : '') + ':' + (t.getAttribute('data-nav-sub') || '');
+                var kids = t.querySelector('.nav-sub-children');
+                snap.subs[k] = kids ? kids.classList.contains('sub-collapsed') : false;
+            });
+        });
+        return snap;
+    }
+
+    function restoreState(snap) {
+        document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (g) {
+            var gid = g.getAttribute('data-nav-group') || g.id || '';
+            g.classList.toggle('collapsed', !!snap.groups[gid]);
+            g.style.display = '';
+            g.querySelectorAll('.nav-sec-label').forEach(function (lb) {
+                var k = lb.getAttribute('data-nav-group-sec') || '';
+                lb.classList.toggle('sec-collapsed', !!snap.secs[k]);
+                lb.style.display = '';
+            });
+            g.querySelectorAll('.nav-sub-tree').forEach(function (t) {
+                var gEl = t.closest('.nav-group');
+                var k = (gEl ? (gEl.getAttribute('data-nav-group') || '') : '') + ':' + (t.getAttribute('data-nav-sub') || '');
+                var collapsed = !!snap.subs[k];
+                var kids = t.querySelector('.nav-sub-children');
+                if (kids) kids.classList.toggle('sub-collapsed', collapsed);
+                var btn = t.querySelector('.nav-sub-btn');
+                if (btn) btn.classList.toggle('sub-open', !collapsed);
+                t.style.display = '';
+            });
+            g.querySelectorAll('.nav-item-btn').forEach(function (b) { b.style.display = ''; });
+        });
+    }
+
+    inp.addEventListener('input', function () {
+        var q = _normFaSearch(this.value);
+
+        if (!q) {
+            if (inp._navTreeSnap) { restoreState(inp._navTreeSnap); inp._navTreeSnap = null; }
+            return;
+        }
+        if (!inp._navTreeSnap) inp._navTreeSnap = snapshotState();
+
+        document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (group) {
+            /* ✅ عنوان گروه و برچسب بخش‌ها و زیرمجموعه‌ها همه جستجو می‌شوند */
             var gTitle = _normFaSearch((group.querySelector('.nav-group-title .nav-item-label') || {}).textContent);
-            var titleMatch = q && gTitle && gTitle.indexOf(q) !== -1;
+            var gMatch = !!(gTitle && gTitle.indexOf(q) !== -1);
+            var anyMatch = gMatch;
+
             var secMatch = {};
+            var secHasVisible = {};
             group.querySelectorAll('.nav-group-items .nav-sec-label').forEach(function (lb) {
-                var key = lb.getAttribute('data-nav-group-sec') || lb.getAttribute('data-nav-sec') || '';
+                var key = lb.getAttribute('data-nav-sec') || '';
                 var t = _normFaSearch((lb.querySelector('.nav-sec-txt') || {}).textContent);
-                if (q && t && t.indexOf(q) !== -1) secMatch[key] = true;
-                lb.style.display = q ? 'none' : '';
+                secMatch[key] = !!(t && t.indexOf(q) !== -1);
             });
 
-            var anyMatch = !q || titleMatch;
-            group.querySelectorAll('.nav-group-items button[data-page]').forEach(function (btn) {
-                var label = _normFaSearch((btn.querySelector('.nav-item-label') || {}).textContent);
-                var secKey = btn.getAttribute('data-nav-group-sec') || (btn.getAttribute('data-sec') ? (gid + ':' + btn.getAttribute('data-sec')) : '');
-                var match = !q || titleMatch || secMatch[secKey]
-                    || (label && label.indexOf(q) !== -1);
-                btn.style.display = match ? '' : 'none';
-                if (match) anyMatch = true;
+            var itemsBox = group.querySelector('.nav-group-items');
+            if (!itemsBox) { group.style.display = 'none'; return; }
+
+            Array.prototype.slice.call(itemsBox.children).forEach(function (row) {
+                if (!row.classList || row.classList.contains('nav-sec-label')) return;
+                var labelEl = row.querySelector('.nav-item-label');
+                var rowLabel = _normFaSearch(labelEl ? labelEl.textContent : '');
+                var secId = row.getAttribute('data-sec') || '';
+                var rowMatch = gMatch || secMatch[secId] || !!(rowLabel && rowLabel.indexOf(q) !== -1);
+
+                if (row.classList.contains('nav-sub-tree')) {
+                    /* درخت: اگر خودِ فهرست یا هر زیرمجموعه‌اش بخورد، کل درخت باز و دیده می‌شود */
+                    var childMatch = false;
+                    row.querySelectorAll('.nav-sub-child').forEach(function (ch) {
+                        var cl = _normFaSearch((ch.querySelector('.nav-item-label') || {}).textContent);
+                        if (cl && cl.indexOf(q) !== -1) childMatch = true;
+                    });
+                    var treeVisible = rowMatch || childMatch;
+                    row.style.display = treeVisible ? '' : 'none';
+                    if (treeVisible) {
+                        anyMatch = true;
+                        if (secId) secHasVisible[secId] = true;
+                        var kids = row.querySelector('.nav-sub-children');
+                        if (kids) kids.classList.remove('sub-collapsed');
+                        var sbtn = row.querySelector('.nav-sub-btn');
+                        if (sbtn) sbtn.classList.add('sub-open');
+                        row.querySelectorAll('.nav-sub-child').forEach(function (ch) { ch.style.display = ''; });
+                    }
+                } else {
+                    row.style.display = rowMatch ? '' : 'none';
+                    if (rowMatch) { anyMatch = true; if (secId) secHasVisible[secId] = true; }
+                }
+            });
+
+            /* برچسب بخش‌ها فقط وقتی دیده می‌شوند که خودشان یا محتوایشان بخورد */
+            group.querySelectorAll('.nav-sec-label').forEach(function (lb) {
+                var sid = lb.getAttribute('data-nav-sec') || '';
+                var vis = gMatch || secMatch[sid] || secHasVisible[sid];
+                lb.style.display = vis ? '' : 'none';
+                if (vis) lb.classList.remove('sec-collapsed');
             });
 
             group.style.display = anyMatch ? '' : 'none';
-            if (q && anyMatch) group.classList.remove('collapsed');
-            else if (!q) {
-                /* پاک‌کردن جستجو → وضعیت قبلی باز/بسته بازگردانده می‌شود */
-                group.classList.toggle('collapsed', !!snapshot[gid]);
-                group.querySelectorAll('.nav-group-items button[data-page]').forEach(function (btn) { btn.style.display = ''; });
-                group.querySelectorAll('.nav-sec-label').forEach(function (lb) { lb.style.display = ''; });
-            }
+            if (anyMatch) group.classList.remove('collapsed');
         });
     });
 }

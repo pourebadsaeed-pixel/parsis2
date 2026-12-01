@@ -22,49 +22,60 @@
    کلید پایدار آیتم = page|tab|preset  (برای ذخیرهٔ ترتیب) */
 
 var NAV_MENU_GROUPS = [
+    /* ✅ v2.8.0 — ساختار درختی الگوی راهکاران:
+       «فهرست‌ها» ← «اطلاعات پایه»، حذف کامل «عملیات»،
+       حسابداری ← «دفتر مالی»، اقلام پایهٔ بانک/صندوق ← خزانه،
+       تسهیلات مالی زیربخش خزانه، دفترچه تلفن ← برنامه‌ریزی،
+       ایجادها زیرمجموعهٔ فهرست خودشان (children) */
     {
         id: 'general', icon: '🗂', color: '#3b82f6', title: 'عمومی',
-        secs: [ { id: 'list', label: 'فهرست‌ها' }, { id: 'op', label: 'عملیات' } ],
+        secs: [ { id: 'base', label: 'اطلاعات پایه' } ],
         items: [
-            { page: 'language',            icon: '🌐', color: '#0ea5e9', label: 'زبان', sec: 'list' },
-            { page: 'account-types',       icon: '📑', color: '#6366f1', label: 'لیست نوع حساب', sec: 'list' },
-            { page: 'bank-types',          icon: '🏦', color: '#f59e0b', label: 'انواع حساب بانکی', sec: 'list' },
-            { page: 'cash-types',          icon: '💰', color: '#10b981', label: 'انواع صندوق', sec: 'list' },
-            { page: 'currency',            icon: '💱', color: '#8b5cf6', label: 'ارز و واحد پول', sec: 'list' },
-            { page: 'fiscal', tab: 'fiscal-list', icon: '📅', color: '#f97316', label: 'فهرست دوره‌های مالی', sec: 'list' },
-            { page: 'persons', tab: 'persons-list', icon: '👥', color: '#3b82f6', label: 'فهرست اشخاص', sec: 'list' },
-            { page: 'companies', tab: 'comp-list',  icon: '🏢', color: '#6366f1', label: 'فهرست شرکت‌ها', sec: 'list' },
-            { page: 'phonebook',           icon: '📞', color: '#14b8a6', label: 'دفترچه تلفن', sec: 'list' },
-            { page: 'bank-accounts', tab: 'ba-list', icon: '🏦', color: '#f59e0b', label: 'فهرست حساب‌های بانکی', sec: 'list' },
-            { page: 'cash-boxes', tab: 'cb-list', icon: '💰', color: '#10b981', label: 'فهرست صندوق‌ها', sec: 'list' },
-            { page: 'projects', tab: 'proj-list', icon: '📁', color: '#a855f7', label: 'فهرست پروژه‌ها', sec: 'list' },
-            { page: 'users', tab: 'users-list', icon: '👤', color: '#3b82f6', label: 'فهرست کاربران', sec: 'list' },
-            { page: 'sec-groups', tab: 'sg-list', icon: '👥', color: '#8b5cf6', label: 'فهرست گروه‌های کاربری', sec: 'list' },
-            { page: 'sec-perms',  icon: '🔐', color: '#d97706', label: 'حقوق دسترسی', sec: 'list' },
-            { page: 'sec-limits', icon: '🚫', color: '#dc2626', label: 'محدودیت حقوق دسترسی', sec: 'list' },
-            { page: 'fiscal', tab: 'fiscal-add',  icon: '➕', color: '#22c55e', label: 'ایجاد دوره مالی', sec: 'op' },
-            { page: 'chart-define',        icon: '✏️', color: '#ef4444', label: 'تعریف حساب‌ها', sec: 'op' },
-            { page: 'persons', tab: 'persons-add',  icon: '➕', color: '#06b6d4', label: 'ایجاد شخص', sec: 'op' },
-            { page: 'companies', tab: 'comp-add',   icon: '➕', color: '#8b5cf6', label: 'ایجاد شرکت', sec: 'op' },
-            { page: 'bank-accounts', tab: 'ba-add',  icon: '➕', color: '#f97316', label: 'ایجاد حساب بانکی', sec: 'op' },
-            { page: 'cash-boxes', tab: 'cb-add',  icon: '➕', color: '#22c55e', label: 'ایجاد صندوق', sec: 'op' },
-            { page: 'projects', tab: 'proj-add',  icon: '➕', color: '#d946ef', label: 'ایجاد پروژه', sec: 'op' },
-            { page: 'users', tab: 'users-add',  icon: '➕', color: '#2563eb', label: 'ایجاد کاربر', sec: 'op' },
-            { page: 'sec-groups', tab: 'sg-add',  icon: '➕', color: '#7c3aed', label: 'ایجاد گروه کاربری', sec: 'op' }
+            { page: 'language',            icon: '🌐', color: '#0ea5e9', label: 'زبان', sec: 'base' },
+            { page: 'account-types',       icon: '📑', color: '#6366f1', label: 'لیست نوع حساب', sec: 'base' },
+            { page: 'currency',            icon: '💱', color: '#8b5cf6', label: 'ارز و واحد پول', sec: 'base' },
+            { page: 'persons', tab: 'persons-list', icon: '👥', color: '#3b82f6', label: 'فهرست اشخاص', sec: 'base',
+              children: [
+                { page: 'persons', tab: 'persons-add', icon: '➕', color: '#06b6d4', label: 'ایجاد شخص' }
+              ] },
+            { page: 'companies', tab: 'comp-list',  icon: '🏢', color: '#6366f1', label: 'فهرست شرکت‌ها', sec: 'base',
+              children: [
+                { page: 'companies', tab: 'comp-add', icon: '➕', color: '#8b5cf6', label: 'ایجاد شرکت' }
+              ] },
+            { page: 'projects', tab: 'proj-list', icon: '📁', color: '#a855f7', label: 'فهرست پروژه‌ها', sec: 'base',
+              children: [
+                { page: 'projects', tab: 'proj-add', icon: '➕', color: '#d946ef', label: 'ایجاد پروژه' }
+              ] },
+            { page: 'users', tab: 'users-list', icon: '👤', color: '#3b82f6', label: 'فهرست کاربران', sec: 'base',
+              children: [
+                { page: 'users', tab: 'users-add', icon: '➕', color: '#2563eb', label: 'ایجاد کاربر' }
+              ] },
+            { page: 'sec-groups', tab: 'sg-list', icon: '👥', color: '#8b5cf6', label: 'فهرست گروه‌های کاربری', sec: 'base',
+              children: [
+                { page: 'sec-groups', tab: 'sg-add', icon: '➕', color: '#7c3aed', label: 'ایجاد گروه کاربری' }
+              ] },
+            { page: 'sec-perms',  icon: '🔐', color: '#d97706', label: 'حقوق دسترسی', sec: 'base' },
+            { page: 'sec-limits', icon: '🚫', color: '#dc2626', label: 'محدودیت حقوق دسترسی', sec: 'base' }
         ]
     },
     {
-        id: 'ops', icon: '📝', color: '#f59e0b', title: 'حسابداری',
-        secs: [ { id: 'list', label: 'فهرست‌ها' }, { id: 'op', label: 'عملیات' }, { id: 'tools', label: 'ابزارها' }, { id: 'rep', label: 'گزارش‌ها' } ],
+        id: 'ledger', icon: '📝', color: '#f59e0b', title: 'دفتر مالی',
+        secs: [ { id: 'docs', label: 'اسناد حسابداری' }, { id: 'base', label: 'اطلاعات پایه' }, { id: 'tools', label: 'ابزارها' }, { id: 'rep', label: 'گزارش‌ها' } ],
         items: [
-            { page: 'voucher-list', icon: '📄', color: '#d97706', label: 'فهرست اسناد حسابداری', sec: 'list' },
-            { page: 'templates', tab: 'tpl-list', icon: '🧩', color: '#f59e0b', label: 'فهرست الگوهای سند', sec: 'list' },
-            { page: 'templates', tab: 'desc-list', icon: '💬', color: '#eab308', label: 'شرح‌های استاندارد', sec: 'list' },
-            { page: 'voucher-new',  icon: '✏️', color: '#dc2626', label: 'صدور سند حسابداری', sec: 'op' },
-            { page: 'templates', tab: 'tpl-add',  icon: '➕', color: '#f97316', label: 'ایجاد الگوی سند', sec: 'op' },
+            { page: 'voucher-list', icon: '📄', color: '#d97706', label: 'فهرست اسناد حسابداری', sec: 'docs' },
+            { page: 'voucher-new',  icon: '✏️', color: '#dc2626', label: 'صدور سند حسابداری', sec: 'docs' },
+            { page: 'templates', tab: 'tpl-list', icon: '🧩', color: '#f59e0b', label: 'فهرست الگوهای سند', sec: 'base',
+              children: [
+                { page: 'templates', tab: 'tpl-add', icon: '➕', color: '#f97316', label: 'ایجاد الگوی سند' }
+              ] },
+            { page: 'templates', tab: 'desc-list', icon: '💬', color: '#eab308', label: 'شرح‌های استاندارد', sec: 'base' },
+            { page: 'chart-define',        icon: '✏️', color: '#ef4444', label: 'تعریف حساب‌ها', sec: 'base' },
+            { page: 'fiscal', tab: 'fiscal-list', icon: '📅', color: '#f97316', label: 'فهرست دوره‌های مالی', sec: 'base',
+              children: [
+                { page: 'fiscal', tab: 'fiscal-add', icon: '➕', color: '#22c55e', label: 'ایجاد دوره مالی' }
+              ] },
             { page: 'sms', icon: '📱', color: '#22c55e', label: 'پیامک بانکی', sec: 'tools',
               extraHtml: ' <span class="nav-badge hidden" id="sms-nav-badge">۰</span>' },
-            /* ✅ v2.7.2 — درخواست کاربر: گزارش‌ها (بجز تسهیلات) به بخش حسابداری منتقل شد */
             { page: 'dashboard',            icon: '🎯', color: '#0891b2', label: 'داشبورد مالی', sec: 'rep' },
             { page: 'report-cashflow',      icon: '💵', color: '#059669', label: 'پیش‌بینی روزانه نقدینگی', sec: 'rep' },
             { page: 'report-cashflow-desc', icon: '💸', color: '#dc2626', label: 'گردش وجه نقد', sec: 'rep' },
@@ -77,16 +88,25 @@ var NAV_MENU_GROUPS = [
     },
     {
         id: 'treasury', icon: '💧', color: '#14b8a6', title: 'خزانه',
-        secs: [ { id: 'list', label: 'فهرست‌ها' }, { id: 'op', label: 'عملیات' }, { id: 'plan', label: 'برآوردها' }, { id: 'rep', label: 'گزارش‌های خزانه' } ],
+        secs: [ { id: 'pay', label: 'دریافت و پرداخت' }, { id: 'fac', label: 'تسهیلات مالی' }, { id: 'base', label: 'اطلاعات پایه' }, { id: 'plan', label: 'برآوردها' }, { id: 'rep', label: 'گزارش‌های خزانه' } ],
         items: [
-            { page: 'treasury', tab: 'tr-list', icon: '📄', color: '#0d9488', label: 'فهرست دریافت و پرداخت', sec: 'list' },
-            { page: 'facilities', tab: 'fac-list', icon: '🏦', color: '#0891b2', label: 'فهرست تسهیلات', sec: 'list' },
-            { page: 'treasury', tab: 'tr-add', preset: 'in',  icon: '📥', color: '#059669', label: 'ثبت دریافت', sec: 'op' },
-            { page: 'treasury', tab: 'tr-add', preset: 'out', icon: '📤', color: '#dc2626', label: 'ثبت پرداخت', sec: 'op' },
-            { page: 'facilities', tab: 'fac-add',  icon: '➕', color: '#06b6d4', label: 'ایجاد تسهیلات', sec: 'op' },
+            { page: 'treasury', tab: 'tr-list', icon: '📄', color: '#0d9488', label: 'فهرست دریافت و پرداخت', sec: 'pay' },
+            { page: 'treasury', tab: 'tr-add', preset: 'in',  icon: '📥', color: '#059669', label: 'ثبت دریافت', sec: 'pay' },
+            { page: 'treasury', tab: 'tr-add', preset: 'out', icon: '📤', color: '#dc2626', label: 'ثبت پرداخت', sec: 'pay' },
+            { page: 'facilities', tab: 'fac-list', icon: '🏦', color: '#0891b2', label: 'فهرست تسهیلات', sec: 'fac' },
+            { page: 'facilities', tab: 'fac-add',  icon: '➕', color: '#06b6d4', label: 'ایجاد تسهیلات', sec: 'fac' },
+            { page: 'bank-types',          icon: '🏦', color: '#f59e0b', label: 'انواع حساب بانکی', sec: 'base' },
+            { page: 'cash-types',          icon: '💰', color: '#10b981', label: 'انواع صندوق', sec: 'base' },
+            { page: 'bank-accounts', tab: 'ba-list', icon: '🏦', color: '#f59e0b', label: 'فهرست حساب‌های بانکی', sec: 'base',
+              children: [
+                { page: 'bank-accounts', tab: 'ba-add', icon: '➕', color: '#f97316', label: 'ایجاد حساب بانکی' }
+              ] },
+            { page: 'cash-boxes', tab: 'cb-list', icon: '💰', color: '#10b981', label: 'فهرست صندوق‌ها', sec: 'base',
+              children: [
+                { page: 'cash-boxes', tab: 'cb-add', icon: '➕', color: '#22c55e', label: 'ایجاد صندوق' }
+              ] },
             { page: 'estimate-daily',   icon: '📝', color: '#f59e0b', label: 'برآورد هزینه‌های روزانه', sec: 'plan' },
             { page: 'cashflow-sources', icon: '📌', color: '#f97316', label: 'برآورد منابع دریافتنی', sec: 'plan' },
-            /* ✅ v2.7.2 — درخواست کاربر: دو گزارش تسهیلات به «گزارش‌های خزانه» منتقل شد */
             { page: 'report-facility',      icon: '🏦', color: '#0891b2', label: 'خلاصه تسهیلات', sec: 'rep' },
             { page: 'report-facility-full', icon: '📊', color: '#06b6d4', label: 'گزارش جامع تسهیلات', sec: 'rep' }
         ]
@@ -95,17 +115,17 @@ var NAV_MENU_GROUPS = [
         id: 'planning', icon: '🗓', color: '#8b5cf6', title: 'برنامه‌ریزی',
         items: [
             { page: 'jalali-calendar', icon: '📅', color: '#8b5cf6', label: 'مدیریت تقویم' },
+            /* ✅ v2.8.0 — دفترچه تلفن از عمومی به برنامه‌ریزی منتقل شد */
+            { page: 'phonebook', icon: '📞', color: '#14b8a6', label: 'دفترچه تلفن' },
             { page: 'notes', icon: '📔', color: '#a855f7', label: 'دفترچه یادداشت' },
-            /* ✅ v2.7.2 — ماشین‌حساب حرفه‌ای در برنامه‌ریزی */
             { page: 'calculator', icon: '🧮', color: '#0ea5e9', label: 'ماشین‌حساب حرفه‌ای' }
         ]
     },
     {
         id: 'assets', icon: '🏗', color: '#e11d48', title: 'اموال',
-        secs: [ { id: 'list', label: 'فهرست‌ها' }, { id: 'op', label: 'عملیات' } ],
         items: [
-            { page: 'assets', tab: 'as-list', icon: '📋', color: '#e11d48', label: 'فهرست اموال', sec: 'list' },
-            { page: 'assets', tab: 'as-add',  icon: '➕', color: '#f43f5e', label: 'ثبت دارایی', sec: 'op' }
+            { page: 'assets', tab: 'as-list', icon: '📋', color: '#e11d48', label: 'فهرست اموال' },
+            { page: 'assets', tab: 'as-add',  icon: '➕', color: '#f43f5e', label: 'ثبت دارایی' }
         ]
     },
     {
@@ -127,16 +147,27 @@ var NAV_MENU_GROUPS = [
     },
     {
         id: 'sales', icon: '🛍', color: '#6366f1', title: 'فروش',
-        secs: [ { id: 'list', label: 'فهرست‌ها' }, { id: 'op', label: 'عملیات' } ],
         items: [
-            { page: 'sales', tab: 'si-list', icon: '📄', color: '#4f46e5', label: 'فهرست فاکتورها', sec: 'list' },
-            { page: 'sales', tab: 'si-add',  icon: '➕', color: '#4338ca', label: 'صدور فاکتور', sec: 'op' }
+            { page: 'sales', tab: 'si-list', icon: '📄', color: '#4f46e5', label: 'فهرست فاکتورها' },
+            { page: 'sales', tab: 'si-add',  icon: '➕', color: '#4338ca', label: 'صدور فاکتور' }
         ]
     }
-    /* ✅ v2.7.2 — گروه «گزارش‌ها» حذف شد: همه گزارش‌ها به «حسابداری» و
-       دو گزارش تسهیلات به «گزارش‌های خزانه» (بخش خزانه) منتقل شدند.
-       ترتیب ذخیره‌شده قدیمی کاربران به‌صورت امن نادیده گرفته می‌شود. */
 ];
+
+/* ✅ v2.8.0 — مهاجرت چیدمان: با تغییر ساختار منو، ترتیب/وضعیت ذخیره‌شدهٔ قدیمی
+   به‌صورت امن بازنشانی می‌شود (یک‌بار — با کلید navMenuVer) */
+(function navMenu280Migrate() {
+    try {
+        var v = DB.load('navMenuVer', 0);
+        if (!v || v < 3) {
+            DB.save('navMenuOrder',    { groups: [], items: {} });
+            DB.save('navMenuCollapsed', {});
+            DB.save('navSecCollapsed',  {});
+            DB.save('navSubCollapsed',  {});
+            DB.save('navMenuVer', 3);
+        }
+    } catch (eM280) { /* DB هنوز آماده نیست — در اجرای بعدی دوباره تلاش می‌شود */ }
+})();
 
 /* ---------- ابزار ---------- */
 
@@ -167,6 +198,41 @@ function _navLoadSecCollapsed() {
 
 function _navSaveSecCollapsed(c) {
     DB.save('navSecCollapsed', c || {});
+}
+
+/* ✅ v2.8.0 — وضعیت جمع‌شدگی زیرمجموعه‌های درختی (ایجادها زیر فهرست‌ها) */
+function _navLoadSubCollapsed() {
+    var c = DB.load('navSubCollapsed', {});
+    if (!c || typeof c !== 'object') return {};
+    return c;
+}
+
+function _navSaveSubCollapsed(c) {
+    DB.save('navSubCollapsed', c || {});
+}
+
+function _navSubKey(tree) {
+    var gEl = tree ? tree.closest('.nav-group') : null;
+    return (gEl ? gEl.getAttribute('data-nav-group') : '') + ':' + (tree ? tree.getAttribute('data-nav-sub') : '');
+}
+
+function _navApplySubState(tree, collapsed) {
+    if (!tree) return;
+    var kids = tree.querySelector('.nav-sub-children');
+    if (kids) kids.classList.toggle('sub-collapsed', !!collapsed);
+    var btn = tree.querySelector('.nav-sub-btn');
+    if (btn) btn.classList.toggle('sub-open', !collapsed);
+}
+
+/* باز/بسته کردن یک زیرمجموعه + ذخیره */
+function _navToggleSubTree(tree) {
+    if (!tree) return;
+    var kids = tree.querySelector('.nav-sub-children');
+    var willCollapse = kids ? !kids.classList.contains('sub-collapsed') : true;
+    _navApplySubState(tree, willCollapse);
+    var c = _navLoadSubCollapsed();
+    c[_navSubKey(tree)] = willCollapse;
+    _navSaveSubCollapsed(c);
 }
 
 /* ✅ v2.7.2 — قفل ترتیب منو: وقتی فعال باشد جابه‌جایی با کشیدن ممکن نیست
@@ -267,6 +333,8 @@ function buildNavMenu() {
 
         /* ✅ v2.7.2 — وضعیت جمع‌شدگی زیرشاخه‌ها */
         var secCollapsed = _navLoadSecCollapsed();
+        /* ✅ v2.8.0 — وضعیت جمع‌شدگی زیرمجموعه‌های درختی */
+        var subCollapsed = _navLoadSubCollapsed();
 
         var lastSec = null;
         list.forEach(function (it) {
@@ -285,20 +353,68 @@ function buildNavMenu() {
             }
             if (sec) lastSec = sec;
 
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'nav-item-btn' + ((sec && secCollapsed[gid + ':' + sec]) ? ' nav-sec-hidden' : '');
-            b.setAttribute('data-page', it.page);
-            b.setAttribute('data-nav-key', _navItemKey(it));
-            if (it.tab) b.setAttribute('data-tab', it.tab);
-            if (it.preset) b.setAttribute('data-preset', it.preset);
-            if (sec) b.setAttribute('data-sec', sec);
-            b.innerHTML =
-                '<span class="nav-drag" data-drag="item" title="جابه‌جایی">⋮⋮</span>' +
-                '<span class="nav-ico" style="background:' + it.color + '">' + it.icon + '</span>' +
-                '<span class="nav-item-label">' + esc(it.label) + '</span>' +
-                (it.extraHtml || '');
-            itemsBox.appendChild(b);
+            /* ✅ v2.8.0 — آیتم‌های دارای children به‌صورت درخت رندر می‌شوند:
+               دکمهٔ فهرست (ناوبری) + زیرمجموعهٔ تاشو (ایجادها) */
+            var hasKids = Array.isArray(it.children) && it.children.length > 0;
+
+            if (hasKids) {
+                var tree = document.createElement('div');
+                tree.className = 'nav-sub-tree' + ((sec && secCollapsed[gid + ':' + sec]) ? ' nav-sec-hidden' : '');
+                tree.setAttribute('data-nav-sub', _navItemKey(it));
+                if (sec) tree.setAttribute('data-sec', sec);
+
+                var nb = document.createElement('button');
+                nb.type = 'button';
+                nb.className = 'nav-item-btn nav-sub-btn';
+                nb.setAttribute('data-page', it.page);
+                nb.setAttribute('data-nav-key', _navItemKey(it));
+                if (it.tab) nb.setAttribute('data-tab', it.tab);
+                if (it.preset) nb.setAttribute('data-preset', it.preset);
+                nb.innerHTML =
+                    '<span class="nav-ico" style="background:' + it.color + '">' + it.icon + '</span>' +
+                    '<span class="nav-item-label">' + esc(it.label) + '</span>' +
+                    (it.extraHtml || '') +
+                    '<span class="nav-sub-caret" title="باز/بسته کردن">▾</span>';
+                tree.appendChild(nb);
+
+                var sKey = gid + ':' + _navItemKey(it);
+                var kidsOpen = !subCollapsed[sKey];
+                if (kidsOpen) nb.classList.add('sub-open');
+
+                var kids = document.createElement('div');
+                kids.className = 'nav-sub-children' + (kidsOpen ? '' : ' sub-collapsed');
+                it.children.forEach(function (c) {
+                    var cb = document.createElement('button');
+                    cb.type = 'button';
+                    cb.className = 'nav-item-btn nav-sub-child';
+                    cb.setAttribute('data-page', c.page);
+                    cb.setAttribute('data-nav-key', _navItemKey(c));
+                    if (c.tab) cb.setAttribute('data-tab', c.tab);
+                    if (c.preset) cb.setAttribute('data-preset', c.preset);
+                    cb.innerHTML =
+                        '<span class="nav-ico" style="background:' + c.color + '">' + c.icon + '</span>' +
+                        '<span class="nav-item-label">' + esc(c.label) + '</span>' +
+                        (c.extraHtml || '');
+                    kids.appendChild(cb);
+                });
+                tree.appendChild(kids);
+                itemsBox.appendChild(tree);
+            } else {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'nav-item-btn' + ((sec && secCollapsed[gid + ':' + sec]) ? ' nav-sec-hidden' : '');
+                b.setAttribute('data-page', it.page);
+                b.setAttribute('data-nav-key', _navItemKey(it));
+                if (it.tab) b.setAttribute('data-tab', it.tab);
+                if (it.preset) b.setAttribute('data-preset', it.preset);
+                if (sec) b.setAttribute('data-sec', sec);
+                b.innerHTML =
+                    '<span class="nav-drag" data-drag="item" title="جابه‌جایی">⋮⋮</span>' +
+                    '<span class="nav-ico" style="background:' + it.color + '">' + it.icon + '</span>' +
+                    '<span class="nav-item-label">' + esc(it.label) + '</span>' +
+                    (it.extraHtml || '');
+                itemsBox.appendChild(b);
+            }
         });
 
         groupEl.appendChild(itemsBox);
@@ -332,9 +448,15 @@ function _navSaveOrderFromDOM() {
         var gid = gEl.getAttribute('data-nav-group');
         order.groups.push(gid);
         var keys = [];
-        Array.prototype.slice.call(gEl.querySelectorAll('.nav-item-btn')).forEach(function (b) {
-            keys.push(b.getAttribute('data-nav-key'));
-        });
+        var box = gEl.querySelector('.nav-group-items');
+        if (box) {
+            /* ✅ v2.8.0 — فقط ردیف‌های سطح بالا (آیتم ساده یا درختِ زیرمجموعه)؛
+               ترتیب فرزندانِ درخت ثابت است و در DOM داخل والدش می‌ماند */
+            Array.prototype.slice.call(box.children).forEach(function (ch) {
+                if (ch.classList && ch.classList.contains('nav-item-btn')) keys.push(ch.getAttribute('data-nav-key'));
+                else if (ch.classList && ch.classList.contains('nav-sub-tree')) keys.push(ch.getAttribute('data-nav-sub'));
+            });
+        }
         order.items[gid] = keys;
     });
     DB.save('navMenuOrder', order);
@@ -423,7 +545,7 @@ function _navItemCandidates() {
     var out = [];
     _navVisibleGroupEls().forEach(function (gEl) {
         if (gEl.classList.contains('collapsed')) return;
-        Array.prototype.slice.call(gEl.querySelectorAll('.nav-item-btn')).forEach(function (b) {
+        Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > .nav-item-btn')).forEach(function (b) {
             var r = b.getBoundingClientRect();
             out.push({ el: b, mid: (r.top + r.bottom) / 2 });
         });
@@ -641,10 +763,38 @@ var _navDragWasDrag = false;
         c[key] = willCollapse;
         _navSaveSecCollapsed(c);
 
-        Array.prototype.slice.call(gEl.querySelectorAll('.nav-item-btn[data-sec]')).forEach(function (b) {
+        Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > .nav-item-btn[data-sec], .nav-group-items > .nav-sub-tree[data-sec]')).forEach(function (b) {
             if (b.getAttribute('data-sec') === secId) b.classList.toggle('nav-sec-hidden', willCollapse);
         });
     });
+
+    /* ✅ v2.8.0 — کلیک روی دکمهٔ فهرستِ دارای زیرمجموعه: علاوه بر ناوبری،
+       زیرمجموعه (ایجادها) هم باز می‌شود */
+    document.addEventListener('click', function (e) {
+        var subBtn = e.target.closest ? e.target.closest('.nav-sub-btn') : null;
+        if (!subBtn) return;
+        var tree = subBtn.closest('.nav-sub-tree');
+        if (tree) {
+            var kids = tree.querySelector('.nav-sub-children');
+            if (kids && kids.classList.contains('sub-collapsed')) {
+                _navApplySubState(tree, false);
+                var c = _navLoadSubCollapsed();
+                c[_navSubKey(tree)] = false;
+                _navSaveSubCollapsed(c);
+            }
+        }
+    });
+
+    /* ✅ v2.8.0 — کلیک روی فلشِ تاشو: فقط باز/بسته می‌کند، ناوبری نمی‌کند.
+       (فاز capture + stopPropagation → هندلر ناوبری nav.js آن را نمی‌بیند) */
+    document.addEventListener('click', function (e) {
+        var caret = e.target.closest ? e.target.closest('.nav-sub-caret') : null;
+        if (!caret) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var tree = caret.closest('.nav-sub-tree');
+        if (tree) _navToggleSubTree(tree);
+    }, true);
 
     /* ✅ v2.7.2 — قفل/باز کردن ترتیب منو */
     document.addEventListener('click', function (e) {
@@ -663,6 +813,14 @@ var _navDragWasDrag = false;
         document.addEventListener('click', function (e) {
             if (e.target && e.target.id === id) setTimeout(_navSaveCollapsedFromDOM, 30);
         });
+    });
+
+    /* ✅ v2.8.0 — «باز کردن همه»: زیرشاخه‌ها و زیرمجموعه‌های درختی هم کامل باز شوند */
+    document.addEventListener('click', function (e) {
+        if (!e.target || e.target.id !== 'side-expand') return;
+        document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) { lb.classList.remove('sec-collapsed'); });
+        document.querySelectorAll('#sidebar-nav .nav-item-btn.nav-sec-hidden').forEach(function (b) { b.classList.remove('nav-sec-hidden'); });
+        document.querySelectorAll('#sidebar-nav .nav-sub-tree').forEach(function (t) { _navApplySubState(t, false); });
     });
 
     /* بازنشانی ترتیب */
@@ -701,8 +859,21 @@ window.NAV_MENU_GROUPS = NAV_MENU_GROUPS;
     + '/* قفل ترتیب: دستگیره‌های جابه‌جایی کاملاً پنهان می‌شوند */'
     + 'body.nav-order-locked .nav-drag { display:none !important; }'
     + 'body.nav-order-locked .nav-item-btn { cursor:pointer !important; }'
-    + '.mini-btn-active { background:linear-gradient(135deg,#dcfce7,#bbf7d0) !important; color:#166534 !important; border-color:#86efac !important; }';
+    + '.mini-btn-active { background:linear-gradient(135deg,#dcfce7,#bbf7d0) !important; color:#166534 !important; border-color:#86efac !important; }'
+    /* ✅ v2.8.0 — درخت زیرمجموعهٔ منو (ایجادها زیر فهرست‌ها) */
+    + '.nav-sub-tree { width:100%; }'
+    + '.nav-sub-tree.nav-sec-hidden { display:none !important; }'
+    + '.nav-sub-tree > .nav-sub-btn > .nav-sub-caret { flex:none; width:14px; font-size:.66rem; color:#94a3b8; '
+      + 'text-align:center; transition:transform .18s; transform:rotate(-90deg); cursor:pointer; }'
+    + '.nav-sub-tree > .nav-sub-btn.sub-open > .nav-sub-caret { transform:rotate(0deg); color:var(--primary-dark,#1e40af); }'
+    + '.nav-sub-children { display:flex; flex-direction:column; align-items:flex-start; }'
+    + '.nav-sub-children.sub-collapsed { display:none; }'
+    + '.nav-sub-children > .nav-sub-child { margin-right:24px !important; margin-left:14px !important; '
+      + 'padding-top:7px !important; padding-bottom:7px !important; }'
+    + '.nav-sub-children > .nav-sub-child .nav-item-label { font-size:.78rem; font-weight:500; }'
+    + '.nav-sub-children > .nav-sub-child .nav-ico { width:17px; height:17px; font-size:9.5px; border-radius:6px; }'
+    + '.nav-sub-children > .nav-sub-child { border-top:1px dashed rgba(100,116,139,0.18) !important; }';
     document.head.appendChild(s);
 })();
 
-console.log('✅ [ui/nav-menu.js] loaded — v2.7.2 (جابه‌جایی گزارش‌ها + قفل ترتیب + اکسپند زیرشاخه‌ها)');
+console.log('✅ [ui/nav-menu.js] loaded — v2.8.0 (منوی درختی الگوی راهکاران: اطلاعات پایه + حذف عملیات + دفتر مالی + خزانهٔ کامل)');

@@ -101,6 +101,9 @@ function runPageRenderer(name) {
             if (typeof renderSmsInbox === 'function') renderSmsInbox();
             if (typeof updateSmsBadge === 'function') updateSmsBadge();
             if (typeof renderPendingSmsBox === 'function') renderPendingSmsBox();
+            /* ✅ v2.8.0 — فهرست الگوها هم با ورود به صفحهٔ پیامک تازه می‌شود */
+            if (typeof renderSmsPatternsTab === 'function') renderSmsPatternsTab();
+            if (typeof renderSmsBlockedTab === 'function') renderSmsBlockedTab();
         },
         'dashboard':            function () { if (typeof renderDashboard === 'function') renderDashboard(); },
         'report-cashflow': function () {

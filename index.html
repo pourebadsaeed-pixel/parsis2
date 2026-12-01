@@ -1857,6 +1857,7 @@
         <button class="tab-btn active" data-tab="sms-pending">🔔 ثبت نشده</button>
         <button class="tab-btn" data-tab="sms-inbox">📥 ثبت شده</button>
         <button class="tab-btn" data-tab="sms-patterns">🧠 الگوها</button>
+        <button class="tab-btn" data-tab="sms-blocked">🚫 شماره‌های مسدود</button>
     </div>
     <div id="tab-sms-pending" class="tab-content active">
         <div class="card">
@@ -1907,6 +1908,12 @@
                 <button class="export-btn" id="sms-patterns-del-all" style="margin-right:auto">🗑 حذف همه</button>
             </div>
             <div id="sms-patterns-list"></div>
+        </div>
+    </div>
+    <div id="tab-sms-blocked" class="tab-content">
+        <div class="card">
+            <h3 style="margin-bottom:12px;color:#991b1b;font-size:0.95rem">🚫 مدیریت سرشماره‌های مسدود</h3>
+            <div id="sms-blocked-list"></div>
         </div>
     </div>
 </section>
@@ -2745,7 +2752,7 @@
     </div>
 </div>
 
-<script>window.__PARSIS_VER = '2.7.12';</script>
+<script>window.__PARSIS_VER = '2.8.0';</script>
 <script src="./js/core/db.js?v=2.3.5"></script>
 <script>
 (async function loadApp() {

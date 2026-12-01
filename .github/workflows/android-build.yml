@@ -329,9 +329,21 @@ jobs:
                   String json = call.getString("json");
                   if (json == null || json.length() == 0) { call.reject("empty-json"); return; }
                   try {
-                      FileOutputStream fos = ctx.openFileOutput("calendar-widget.json", Context.MODE_PRIVATE);
+                      /* ✅ v2.8.0 — نوشتن اتمی (فایل موقت + rename): اگر پردازه وسط کار
+                         کشته شود، JSON نصفه‌نیمه باقی نمی‌ماند که ویجت آن را «خالی» می‌خواند */
+                      java.io.File dir = ctx.getFilesDir();
+                      java.io.File tmp = new java.io.File(dir, "calendar-widget.json.tmp");
+                      java.io.File dst = new java.io.File(dir, "calendar-widget.json");
+                      FileOutputStream fos = new FileOutputStream(tmp);
                       fos.write(json.getBytes("UTF-8"));
+                      fos.getFD().sync();
                       fos.close();
+                      if (dst.exists() && !dst.delete()) { /* حذف ناموفق — تلاش برای جایگزینی مستقیم */ }
+                      if (!tmp.renameTo(dst)) {
+                          FileOutputStream fos2 = ctx.openFileOutput("calendar-widget.json", Context.MODE_PRIVATE);
+                          fos2.write(json.getBytes("UTF-8"));
+                          fos2.close();
+                      }
                       CalendarWidgetProvider.refreshAll(ctx);
                       /* ✅ v2.7.7 — ویجت زندهٔ صفحهٔ قفل (نوتیفیکیشن) هم تازه شود */
                       CalendarWidgetProvider.updateLockNotification(ctx);
@@ -2288,6 +2300,11 @@ jobs:
                   JSONObject data = readData(ctx);
                   for (int id : ids) {
                       mgr.updateAppWidget(id, buildViews(ctx, data, id));
+                      /* ✅ v2.8.0 — ListView رویدادها باید در هر نوسازی دوباره داده بخواند;
+                         بدون این فراخوانی، آداپتور RemoteViews با intent یکسان دوباره
+                         onDataSetChanged اجرا نمی‌کرد و لیست روی داده‌های لحظهٔ افزودن
+                         ویجت (اغلب خالی = «رویدادی در این هفته نیست») می‌ماند */
+                      try { mgr.notifyAppWidgetViewDataChanged(id, R.id.cw_events); } catch (Exception eN) {}
                   }
               }
 
@@ -2331,6 +2348,10 @@ jobs:
                   JSONObject data = readData(ctx);
                   for (int id : ids) {
                       mgr.updateAppWidget(id, buildViews(ctx, data, id));
+                      /* ✅ v2.8.0 — اصلی‌ترین رفع «رویدادی در این هفته نیست»:
+                         بعد از هر push از سمت اپ، سرویس لیست رویدادها مجبور به
+                         خواندن دوبارهٔ calendar-widget.json می‌شود */
+                      try { mgr.notifyAppWidgetViewDataChanged(id, R.id.cw_events); } catch (Exception eN2) {}
                   }
               }
 
