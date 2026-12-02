@@ -87,7 +87,7 @@ function renderBankAccountsList() {
             + '<td>' + esc(b.branchName) + '</td>'
             + '<td dir="ltr">' + toFa(esc(b.card || '—')) + '</td>'
             + '<td dir="ltr">' + toFa(esc(b.account || '—')) + '</td>'
-            + '<td dir="ltr" style="font-size:0.72rem">' + toFa(esc(b.iban || '—')) + '</td>'
+            + '<td dir="ltr" style="font-size:0.72rem">' + _baIbanCellHtml(b) + '</td>'
             + '<td dir="ltr">' + mbText + '</td>'
             + '<td dir="ltr" style="color:' + balColor + ';font-weight:bold">' + balText + '</td>'
             + '<td dir="ltr" style="color:' + diffColor + ';font-weight:' + diffWeight + '">' + diffText + '</td>'
@@ -170,6 +170,98 @@ function clearBAForm() {
     /* چک‌باکس «نمایش در ویجت» به حالت پیش‌فرض (تیک‌خورده) برمی‌گردد */
     var wEl = document.getElementById('ba-show-in-widget');
     if (wEl) wEl.checked = true;
+    _baUpdateIbanHint();
+}
+
+/* ============================================================
+   ✅ v2.8.4 — شبا برای همه (درخواست کاربر: «همشون شبا باشه»)
+   ستون شبا در فهرست، شبای حل‌شده را نشان می‌دهد؛ اگر حساب شبا
+   نداشته باشد، از شمارهٔ حساب + کد بانک تولید شده و کنارش دکمهٔ
+   کپی هست (همان چیزی که ویجت مانده هم نشان می‌دهد).
+   ============================================================ */
+function _baIbanCellHtml(b) {
+    var res = (typeof resolveAccountIban === 'function') ? resolveAccountIban(b) : null;
+    if (!res || !res.iban) {
+        return toFa(esc(b.iban || '—'));
+    }
+    var gen = res.source === 'generated';
+    var txt = esc(ibanFormat(res.iban)) + (gen ? ' <span class="iban-gen-tag">ساخته‌شده از حساب</span>' : '')
+            + (res.source === 'stored' && res.valid === false ? ' <span class="iban-bad-tag">رقم کنترل نامعتبر</span>' : '');
+    var btn = '<button type="button" class="row-btn open copy-btn cp-ico" data-copy="' + esc(res.iban)
+            + '" title="کپی شبا (متن خام)" aria-label="کپی شبا">'
+            + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/></svg>'
+            + '</button>';
+    return '<span dir="ltr" class="iban-cell' + (gen ? ' iban-cell-gen' : '') + '">' + txt + '</span> ' + btn;
+}
+
+/* ✅ v2.8.4 — راهنمای زندهٔ شبا در فرم: وضعیت اعتبار شبای واردشده یا
+   پیش‌نمایش شبای ساخته‌شده از «شمارهٔ حساب + نام بانک» */
+function _baEnsureHintBox() {
+    var ibanEl = document.getElementById('ba-iban');
+    if (!ibanEl) return null;
+    var hint = document.getElementById('ba-iban-hint');
+    if (!hint) {
+        hint = document.createElement('div');
+        hint.id = 'ba-iban-hint';
+        hint.className = 'ba-iban-hint';
+        /* داخل همان فیلد (بعد از input) قرار می‌گیرد */
+        ibanEl.parentNode.appendChild(hint);
+    }
+    return hint;
+}
+
+function _baUpdateIbanHint() {
+    var hint = _baEnsureHintBox();
+    if (!hint) return;
+    if (typeof resolveAccountIban !== 'function') { hint.innerHTML = ''; return; }
+
+    var ibanRaw = (document.getElementById('ba-iban') || {}).value || '';
+    var bank = (document.getElementById('ba-bank') || {}).value || '';
+    var acct = String((document.getElementById('ba-account') || {}).value || '').replace(/\D/g, '');
+    var ibanD = String(ibanRaw).replace(/\D/g, '');
+
+    var html = '';
+    if (ibanD.length === 24) {
+        var v = ibanValidate('IR' + ibanD);
+        html = v.ok
+            ? '<span class="ok">✅ شبای واردشده معتبر است' + (v.bankName ? ' (' + esc(v.bankName) + ')' : '') + '</span>'
+            : '<span class="bad">⚠️ رقم کنترلی این شبا درست نیست — یک رقم جا افتاده یا اشتباه است</span>';
+    } else if (ibanD.length > 0) {
+        html = '<span class="bad">⚠️ شبا باید ۲۴ رقم باشد — ' + toFa(ibanD.length) + ' رقم وارد شده</span>';
+    } else if (acct && bank) {
+        var bk = ibanBankFromName(bank);
+        if (bk) {
+            if (acct.length > 19) {
+                html = '<span class="bad">⚠️ شمارهٔ حساب بلندتر از ۱۹ رقم است؛ شبا ساخته نمی‌شود</span>';
+            } else {
+                var gen = ibanGenerate(bk.code, acct);
+                html = gen
+                    ? '<span dir="ltr">' + esc(ibanFormat(gen)) + '</span>'
+                      + '<span class="gen"> ⬅ شبای ' + esc(bk.name) + ' از شمارهٔ حساب ساخته می‌شود</span>'
+                      + '<button type="button" id="ba-iban-fill" class="row-btn open">درج در فیلد شبا</button>'
+                    : '';
+            }
+        } else {
+            html = '<span class="muted">نام بانک شناخته نمی‌شود؛ برای ساخت خودکار شبا نام بانک را کامل‌تر بنویسید (مثلاً «بانک ملی»)</span>';
+        }
+    }
+    hint.innerHTML = html;
+
+    var fillBtn = document.getElementById('ba-iban-fill');
+    if (fillBtn) {
+        fillBtn.onclick = function () {
+            var b2 = ibanBankFromName((document.getElementById('ba-bank') || {}).value || '');
+            var a2 = String((document.getElementById('ba-account') || {}).value || '').replace(/\D/g, '');
+            if (b2 && a2 && a2.length <= 19) {
+                var g2 = ibanGenerate(b2.code, a2);
+                if (g2) {
+                    document.getElementById('ba-iban').value = g2;
+                    _baUpdateIbanHint();
+                    if (typeof showToast === 'function') showToast('✅ شبا در فیلد ثبت شد.');
+                }
+            }
+        };
+    }
 }
 
 /* ============================================================
@@ -202,6 +294,27 @@ function bindBanksForm() {
                 showInBankWidget: !!(document.getElementById('ba-show-in-widget') && document.getElementById('ba-show-in-widget').checked)
             };
 
+            /* ✅ v2.8.4 — اگر شبا خالی است ولی «شمارهٔ حساب + بانک شناخته‌شده»
+               داریم، شبای استاندارد خودکار ساخته و ذخیره می‌شود تا همهٔ
+               کارت‌های ویجت شبا داشته باشند (درخواست کاربر). */
+            var _ibanWarn = '';
+            if (typeof resolveAccountIban === 'function') {
+                var ibanDigits = String(o2.iban).replace(/\D/g, '');
+                if (!o2.iban) {
+                    var res = resolveAccountIban(o2);
+                    if (res && res.iban && res.source === 'generated') {
+                        o2.iban = res.iban;
+                    }
+                } else if (ibanDigits.length === 24) {
+                    /* نرمال‌سازی: پیشوند IR + حروف بزرگ */
+                    o2.iban = 'IR' + ibanDigits;
+                    var vv = ibanValidate(o2.iban);
+                    if (!vv.ok) {
+                        _ibanWarn = '⚠️ رقم کنترلی شبای ذخیره‌شده معتبر نیست — بعداً بازبینی کنید.';
+                    }
+                }
+            }
+
             var l = DB.load('bankAccounts', []);
             if (!Array.isArray(l)) l = [];
             /* ✅ v2.4.0 — ثبت در تاریخچه تغییر وضعیت */
@@ -214,7 +327,7 @@ function bindBanksForm() {
             }
             try { if (typeof Hist !== 'undefined' && Hist.log) Hist.log('bankAccounts', o2.id, _before ? 'ویرایش' : 'ایجاد', _before, o2); } catch (eH) {}
             DB.save('bankAccounts', l);
-            showToast('✅ حساب بانکی ذخیره شد.');
+            showToast(_ibanWarn || '✅ حساب بانکی ذخیره شد.');
             clearBAForm();
             renderBankAccountsList();
             if (typeof updateHomeWidgets === 'function') updateHomeWidgets();
@@ -234,6 +347,13 @@ function bindBanksForm() {
     if (filterEl) {
         filterEl.oninput = renderBankAccountsList;
     }
+
+    /* ✅ v2.8.4 — راهنمای زندهٔ شبا: با تایپ نام بانک/شمارهٔ حساب/شبا */
+    ['ba-bank', 'ba-account', 'ba-iban'].forEach(function (fid) {
+        var el = document.getElementById(fid);
+        if (el) el.oninput = _baUpdateIbanHint;
+    });
+    _baUpdateIbanHint();
 
     /* attachMoneyInput از dataset.money استفاده می‌کند → idempotent */
     if (typeof attachMoneyInput === 'function') {

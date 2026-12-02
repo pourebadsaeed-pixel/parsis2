@@ -231,22 +231,10 @@ function _copyIcoBtn(value, title, cls) {
         + '</button>';
 }
 
-/* ✅ v2.8.3 — نمایش/کپی شبای تمیز: پیشوند IR (اگر ذخیره نشده بود اضافه
-   می‌شود) + گروه‌بندی ۴تایی برای خوانایی؛ مقدار کپی = IR + ارقام خام */
-function _ibanClean(iban) {
-    var raw = String(iban || '').trim();
-    if (!raw) return null;
-    var digits = raw.replace(/\D/g, '');
-    if (digits.length < 10) return null;
-    return 'IR' + digits;
-}
-
-function _ibanDisplay(iban) {
-    var clean = _ibanClean(iban);
-    if (!clean) return '';
-    var groups = clean.slice(2).replace(/(.{4})/g, '$1 ').trim();
-    return 'IR ' + groups;
-}
+/* ✅ v2.8.4 — منطق شبا (نرمال‌سازی IR، اعتبارسنجی MOD-97، تولید از
+   شمارهٔ حساب + کد بانک، قالب‌بندی ۴تایی) به «js/core/utils.js» منتقل
+   شد (ibanValidate / ibanGenerate / ibanFormat / resolveAccountIban)
+   تا فرم بانکی، ویجت‌ها و تطبیق پیامک همه از یک منبع استفاده کنند. */
 
 /* ============================================================
    ویجت مانده حساب‌های بانکی
@@ -296,12 +284,19 @@ function renderBankBalancesWidget() {
            ۴) «آیکون کپی برای مانده نیاز نیست» → دکمهٔ کپی مانده حذف شد
            ۵) «مبلغ کسری اضافی بذار» → ستون (کسری) اضافی همیشه نمایش داده
               می‌شود (قبلاً وقتی حداقل ثبت نشده بود «—» می‌شد) */
-        var ibanClean = _ibanClean(b.iban);
+        /* ✅ v2.8.4 — همهٔ کارت‌ها «شبا» هستند (درخواست صریح کاربر:
+           «برخی‌ها شمارهٔ حساب و برخی‌ها شبا نشون میدی — همشون شبا باشه»).
+           حسابی که شبای ذخیره‌شده ندارد، از «شمارهٔ حساب + کد بانک»
+           شبای استاندارد ۲۶ نویسه‌ای تولید می‌شود (MOD-97). */
+        var res284 = (typeof resolveAccountIban === 'function') ? resolveAccountIban(b) : null;
         var fallbackDigits = String(b.account || '').replace(/\D/g, '') || String(b.card || '').replace(/\D/g, '');
         var numLine = '';
-        if (ibanClean) {
-            numLine = '<div class="bb-num-row"><span class="bb-num" dir="ltr">' + esc(_ibanDisplay(b.iban)) + '</span>'
-                + _copyIcoBtn(ibanClean, 'کپی شبا (متن خام — قابل پیست در همراه بانک)') + '</div>';
+        if (res284 && res284.iban) {
+            var copyTitle = res284.source === 'generated'
+                ? 'کپی شبا (ساخته‌شده از شمارهٔ حساب' + (res284.bankName ? ' — ' + res284.bankName : '') + ') — متن خام'
+                : 'کپی شبا (متن خام — قابل پیست در همراه بانک)';
+            numLine = '<div class="bb-num-row"><span class="bb-num" dir="ltr">' + esc(ibanFormat(res284.iban)) + '</span>'
+                + _copyIcoBtn(res284.iban, copyTitle) + '</div>';
         } else if (fallbackDigits.length >= 4) {
             numLine = '<div class="bb-num-row"><span class="bb-num" dir="ltr">' + esc(fallbackDigits) + '</span>'
                 + _copyIcoBtn(fallbackDigits, 'کپی شماره حساب (متن خام)') + '</div>';

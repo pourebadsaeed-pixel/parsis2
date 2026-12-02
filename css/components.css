@@ -3923,3 +3923,56 @@ button.nav-sec-label {
 .nav-group-items .nav-item-btn.nav-sec-hidden { display: none !important; }
 .nav-group-items .nav-item-btn:first-child { border-top: none; }
 .nav-sec-label + .nav-item-btn { border-top: none !important; }
+
+/* ============================================================
+   ✅ v2.8.4 — شبا برای همهٔ کارت‌های بانکی
+   (درخواست کاربر: «برخی‌ها شمارهٔ حساب و برخی‌ها شبا — همشون شبا باشه»)
+   ============================================================ */
+
+/* راهنمای زندهٔ شبا در فرم حساب بانکی (زیر فیلد شبا) */
+.ba-iban-hint {
+    margin-top: 6px;
+    font-size: 0.78rem;
+    line-height: 1.9;
+    color: var(--text-muted, #6b7280);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.ba-iban-hint .ok   { color: #1e9e6a; font-weight: 600; }
+.ba-iban-hint .bad  { color: #dc2626; font-weight: 600; }
+.ba-iban-hint .gen  { color: var(--primary, #2563eb); font-weight: 600; }
+.ba-iban-hint .muted { color: var(--text-muted, #6b7280); }
+.ba-iban-hint [dir="ltr"] {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: 0.06em;
+    font-weight: 700;
+    color: var(--text, #111827);
+}
+.ba-iban-hint #ba-iban-fill { margin-inline-start: 4px; }
+
+/* برچسب‌های ستون شبا در فهرست حساب‌های بانکی */
+.iban-cell { white-space: nowrap; }
+.iban-cell-gen { color: var(--text-muted, #6b7280); font-style: italic; }
+.iban-gen-tag {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-style: normal;
+    color: var(--primary, #2563eb);
+    background: var(--primary-light, #dbeafe);
+    border-radius: 6px;
+    padding: 1px 5px;
+    margin-inline-start: 4px;
+    white-space: nowrap;
+}
+.iban-bad-tag {
+    display: inline-block;
+    font-size: 0.62rem;
+    color: #b91c1c;
+    background: #fee2e2;
+    border-radius: 6px;
+    padding: 1px 5px;
+    margin-inline-start: 4px;
+    white-space: nowrap;
+}

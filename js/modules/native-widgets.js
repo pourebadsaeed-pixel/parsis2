@@ -53,10 +53,12 @@
                 var bal = getBankBalance(b.id);
                 if (bal === 0 && !(Number(b.minBalance) || 0)) return;
                 shown++; total += bal;
+                /* ✅ v2.8.4 — چهار رقم آخر «شبا» (ذخیره‌شده یا ساخته‌شده از حساب) */
+                var _iban284 = (typeof resolveAccountIban === 'function' && resolveAccountIban(b) || {}).iban || '';
                 snap.bank.rows.push({
                     t: String(b.bank || '—'),
                     v: moneyStr(bal) + ' ' + currencyLabel(),
-                    s: String(b.iban || '').slice(-4) ? '...' + String(b.iban || '').slice(-4) : ''
+                    s: _iban284 ? ('...' + String(_iban284).slice(-4)) : ''
                 });
                 if (snap.bank.rows.length >= 8) return;
             });

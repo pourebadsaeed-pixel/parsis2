@@ -375,6 +375,200 @@ function linkTypeName(t) {
 }
 
 /* ============================================================
+   بخش ۹ — شبا (IBAN) ایران: کد بانک‌ها، اعتبارسنجی، تولید
+   ✅ v2.8.4 — درخواست کاربر: «در ویجت ماندهٔ حساب‌های بانکی همهٔ
+   کارت‌ها باید شبا باشند، نه اینکه بعضی‌ها شمارهٔ حساب باشند.»
+   اگر شبای حساب ذخیره نشده باشد ولی «شمارهٔ حساب + نام بانک»
+   موجود باشد، شبای استاندارد ایرانی ساخته می‌شود:
+   ساختار ۲۶ نویسه‌ای: IR + ۲ رقم کنترل (MOD-97 / ISO-7064)
+   + ۳ رقم کد بانک + ۱۹ رقم حساب (صفر از چپ تکمیل می‌شود).
+   الگوریتم با شبای مستند IR820540102680020817909002 (پارسیان)
+   رفت‌وبرگشت کامل راستی‌آزمایی شده است.
+   ============================================================ */
+
+/* کد سه‌رقمی بانک‌ها در شبا (منبع: ثبت رسمی شبکه بانکی) */
+var IBAN_BANKS = [
+    { code: '010', name: 'بانک مرکزی',            keys: ['مرکزی'] },
+    { code: '011', name: 'بانک صنعت و معدن',        keys: ['صنعتومعدن'] },
+    { code: '012', name: 'بانک ملت',                keys: ['ملت'] },
+    { code: '013', name: 'بانک رفاه کارگران',       keys: ['رفاه'] },
+    { code: '014', name: 'بانک مسکن',               keys: ['مسکن'] },
+    { code: '015', name: 'بانک سپه',                keys: ['سپه'] },
+    { code: '016', name: 'بانک کشاورزی',            keys: ['کشاورزی'] },
+    { code: '017', name: 'بانک ملی ایران',          keys: ['ملی'] },
+    { code: '018', name: 'بانک تجارت',              keys: ['تجارت'] },
+    { code: '019', name: 'بانک صادرات ایران',       keys: ['صادرات'] },
+    { code: '020', name: 'بانک توسعه صادرات',       keys: ['توسعهصادرات'] },
+    { code: '021', name: 'پست بانک ایران',          keys: ['پست'] },
+    { code: '022', name: 'بانک توسعه تعاون',        keys: ['توسعهتعاون'] },
+    { code: '051', name: 'موسسه اعتباری توسعه',     keys: ['اعتباریتوسعه'] },
+    { code: '053', name: 'بانک کارآفرین',           keys: ['کارآفرین'] },
+    { code: '054', name: 'بانک پارسیان',            keys: ['پارسیان'] },
+    { code: '055', name: 'بانک اقتصاد نوین',        keys: ['اقتصادنوین', 'نوین'] },
+    { code: '056', name: 'بانک سامان',              keys: ['سامان'] },
+    { code: '057', name: 'بانک پاسارگاد',           keys: ['پاسارگاد'] },
+    { code: '058', name: 'بانک سرمایه',             keys: ['سرمایه'] },
+    { code: '059', name: 'بانک سینا',               keys: ['سینا'] },
+    { code: '060', name: 'بانک قرض‌الحسنه مهر ایران', keys: ['مهرایران', 'مهر'] },
+    { code: '061', name: 'بانک شهر',                keys: ['شهر'] },
+    { code: '062', name: 'بانک آینده',              keys: ['آینده'] },
+    { code: '063', name: 'بانک انصار',              keys: ['انصار'] },
+    { code: '064', name: 'بانک گردشگری',            keys: ['گردشگری'] },
+    { code: '065', name: 'بانک حکمت ایرانیان',      keys: ['حکمت'] },
+    { code: '066', name: 'بانک دی',                 keys: ['دی'] },
+    { code: '069', name: 'بانک ایران زمین',         keys: ['ایرانزمین'] },
+    { code: '070', name: 'بانک قرض‌الحسنه رسالت',   keys: ['رسالت'] }
+];
+
+/* نرمال‌سازی نام بانک برای تطبیق: حذف «بانک»، فاصله‌ها، ی/ک عربی، آ→ا */
+function _ibanNormKey(s) {
+    s = String(s || '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+        .replace(/[آأإ]/g, 'ا')
+        .replace(/[\u200c\u200f\u200e\s\-–—_.,()/\\:;]+/g, '')
+        .replace(/بانک/g, '');
+    return s;
+}
+
+/* کد بانک را از نام/برچسب بانک پیدا می‌کند (مثل «ملی همسر» → 017).
+   برچسب می‌تواند نام بانک + توصیف باشد؛ کلیدهای بلندتر اولویت دارند
+   تا «توسعه صادرات» (020) با «صادرات» (019) اشتباه نشود. */
+function ibanBankFromName(name) {
+    var label = _ibanNormKey(name);
+    if (!label) return null;
+    var best = null, bestLen = 0;
+    for (var i = 0; i < IBAN_BANKS.length; i++) {
+        var bk = IBAN_BANKS[i];
+        for (var k = 0; k < bk.keys.length; k++) {
+            var key = bk.keys[k].replace(/[آأإ]/g, 'ا');
+            var hit = false;
+            if (key.length >= 3) {
+                hit = label.indexOf(key) !== -1;
+            } else {
+                /* کلیدهای خیلی کوتاه (مثل «دی») فقط با تطبیق دقیق/پیشوندی */
+                hit = label === key || (label.indexOf(key) === 0 && label.length <= key.length + 3);
+            }
+            if (hit && key.length > bestLen) { bestLen = key.length; best = bk; }
+        }
+    }
+    return best;
+}
+
+function ibanBankByCode(code) {
+    code = String(code || '').replace(/\D/g, '');
+    for (var i = 0; i < IBAN_BANKS.length; i++) {
+        if (IBAN_BANKS[i].code === code) return IBAN_BANKS[i];
+    }
+    return null;
+}
+
+function ibanDigitsOf(s) {
+    return String(s === undefined || s === null ? '' : s).replace(/\D/g, '');
+}
+
+/* MOD-97 (ISO 7064) روی رشتهٔ فقط-رقمی */
+function ibanMod97(numStr) {
+    var rem = 0;
+    for (var i = 0; i < numStr.length; i++) {
+        rem = (rem * 10 + Number(numStr.charAt(i))) % 97;
+    }
+    return rem;
+}
+
+/* اعتبارسنجی شبای ۲۶ نویسه‌ای ایران */
+function ibanValidate(iban) {
+    var raw = String(iban || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var m = raw.match(/^IR(\d{24})$/);
+    if (!m) return { ok: false, reason: 'فرمت', digits: '' };
+    var d = m[1];
+    var bban = d.slice(2);              /* کد بانک(3) + حساب(19) */
+    var check = d.slice(0, 2);
+    var bank = ibanBankByCode(bban.slice(0, 3));
+    return {
+        ok: ibanMod97(bban + '1827' + check) === 1,
+        reason: '',
+        digits: d,
+        bankCode: bban.slice(0, 3),
+        bankName: bank ? bank.name : '',
+        account: bban.slice(3).replace(/^0+(?=\d)/, '')
+    };
+}
+
+/* ساخت شبا از کد بانک + شمارهٔ حساب (صفرپوش تا ۱۹ رقم) */
+function ibanGenerate(bankCode, accountNo) {
+    var code = String(bankCode || '').replace(/\D/g, '');
+    var acct = String(accountNo || '').replace(/\D/g, '');
+    if (!/^\d{3}$/.test(code) || !acct) return null;
+    var bban;
+    if (acct.length === 22 && acct.slice(0, 3) === code) {
+        bban = acct;                     /* خودش BBAN کامل است */
+    } else if (acct.length <= 19) {
+        while (acct.length < 19) acct = '0' + acct;
+        bban = code + acct;
+    } else {
+        return null;                     /* بلندتر از حد — حدس نمی‌زنیم */
+    }
+    var check = 98 - ibanMod97(bban + '182700');
+    var checkStr = check < 10 ? '0' + check : String(check);
+    return 'IR' + checkStr + bban;
+}
+
+/* نمایش خوانا: IR 8201 7000 … */
+function ibanFormat(iban) {
+    var d = ibanDigitsOf(String(iban || '').replace(/IR|ir/g, ''));
+    if (!d) return '';
+    var body = d.length === 24 ? d.slice(0, 2) + ' ' + d.slice(2).replace(/(.{4})/g, '$1 ').trim() : d;
+    return 'IR ' + body;
+}
+
+/* آیا رقم‌ها شبیه شماره کارت ۱۶ رقمی ایرانی است؟ (4/5/6 شروع) */
+function _ibanLooksLikeCard(digits) {
+    return digits.length === 16 && /^[456]/.test(digits);
+}
+
+/* ✅ حل‌کنندهٔ اصلی: شبا را برای یک حساب بانکی برمی‌گرداند.
+   ۱) شبای ذخیره‌شده (۲۴ رقم، با یا بدون IR) → همان
+   ۲) نداشته ولی «شمارهٔ حساب + نام بانک شناخته‌شده» → تولید استاندارد
+   خروجی: { iban, source: 'stored'|'generated', valid, bankCode, bankName, account } */
+function resolveAccountIban(b) {
+    if (!b || typeof b !== 'object') return null;
+    var ibanD = ibanDigitsOf(b.iban);
+
+    /* ۱) شبای کامل ۲۴ رقمی ذخیره شده */
+    if (ibanD.length === 24) {
+        var v = ibanValidate('IR' + ibanD);
+        return { iban: 'IR' + ibanD, source: 'stored', valid: v.ok,
+                 bankCode: v.bankCode, bankName: v.bankName, account: v.account };
+    }
+    /* ۲) BBAN ۲۲ رقمی بدون رقم کنترل (شبای ناقص) */
+    if (ibanD.length === 22) {
+        var genB = ibanGenerate(ibanD.slice(0, 3), ibanD);
+        if (genB) {
+            var bk = ibanBankByCode(ibanD.slice(0, 3));
+            return { iban: genB, source: 'stored', valid: true,
+                     bankCode: ibanD.slice(0, 3), bankName: bk ? bk.name : '',
+                     account: ibanD.slice(3).replace(/^0+(?=\d)/, '') };
+        }
+    }
+    /* ۳) تولید از شمارهٔ حساب (فیلد حساب؛ یا رقم‌های حساب‌مانند فیلد شبا)
+       ⚠️ فقط حساب‌های واقعی (≥۶ رقم) منشأ تولید می‌شوند؛ رقم‌های کوتاه
+       (مثل قطعهٔ «48003» که در پیامک می‌آید) حساب واقعی نیستند و تولید
+       شبای غلط از آن‌ها خطرناک است. */
+    var acct = ibanDigitsOf(b.account);
+    if (!acct && ibanD.length >= 6 && ibanD.length <= 19 && !_ibanLooksLikeCard(ibanD)) {
+        acct = ibanD;   /* شمارهٔ حساب اشتباهی در فیلد شبا تایپ شده */
+    }
+    if (acct && acct.length >= 6 && acct.length <= 19 && !_ibanLooksLikeCard(acct)) {
+        var bank = ibanBankFromName(b.bank);
+        if (bank) {
+            var gen = ibanGenerate(bank.code, acct);
+            if (gen) return { iban: gen, source: 'generated', valid: true,
+                              bankCode: bank.code, bankName: bank.name, account: acct };
+        }
+    }
+    return null;
+}
+
+/* ============================================================
    صادرسازی روی window
    ============================================================ */
 window.toFa              = toFa;
@@ -409,4 +603,15 @@ window.voucherTypeName   = voucherTypeName;
 window.categoryName      = categoryName;
 window.linkTypeName      = linkTypeName;
 
-console.log('✅ [core/utils.js] loaded — jalaliAgeParts + formatJalaliAge');
+/* ✅ v2.8.4 — جعبه‌ابزار شبا (IBAN) ایران */
+window.IBAN_BANKS        = IBAN_BANKS;
+window.ibanBankFromName  = ibanBankFromName;
+window.ibanBankByCode    = ibanBankByCode;
+window.ibanDigitsOf      = ibanDigitsOf;
+window.ibanMod97         = ibanMod97;
+window.ibanValidate      = ibanValidate;
+window.ibanGenerate      = ibanGenerate;
+window.ibanFormat        = ibanFormat;
+window.resolveAccountIban = resolveAccountIban;
+
+console.log('✅ [core/utils.js] loaded — jalaliAgeParts + formatJalaliAge + IBAN (v2.8.4)');

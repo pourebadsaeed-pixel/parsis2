@@ -59,10 +59,18 @@ function findMatchingBankAccount(text) {
         var best = null, bestScore = 0;
         for (var j = 0; j < ba.length; j++) {
             var bj = ba[j];
+            /* ✅ v2.8.4 — شبای حل‌شده (ذخیره‌شده یا ساخته‌شده از شمارهٔ حساب)
+               هم کاندیدای تطبیق است تا پیامکی که شبای کامل دارد مطابقت شود */
+            var _ibanDigits284 = '';
+            if (typeof resolveAccountIban === 'function') {
+                var _res284 = resolveAccountIban(bj);
+                if (_res284 && _res284.iban) _ibanDigits284 = String(_res284.iban).replace(/\D/g, '');
+            }
             var cands = [
                 { v: (bj.account || '').replace(/\D/g, ''), w: 3 },
                 { v: (bj.card || '').replace(/\D/g, ''), w: 2 },
-                { v: (bj.iban || '').replace(/\D/g, ''), w: 2 }
+                { v: (bj.iban || '').replace(/\D/g, ''), w: 2 },
+                { v: _ibanDigits284, w: 2 }
             ];
             for (var k = 0; k < cands.length; k++) {
                 var n = cands[k].v;
