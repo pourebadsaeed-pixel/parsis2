@@ -10,7 +10,15 @@
    ============================================================ */
 'use strict';
 
+/* ✅ v2.8.3 — کلمات عمومی نام بانک‌ها: وقتی نامِ حساب کاربر چندکلمه‌ای است
+   (مثل «ایران زمین»)، این کلمات به‌تنهایی نباید حسابی را انتخاب کنند —
+   چون مثلاً «ایران» در «بانک ملی ایران» هم هست و قبلاً حساب غلط می‌آمد */
+var SMS_GENERIC_BANK_WORDS_LIST = 'ملی|پاسارگاد|صادرات|تجارت|ملت|سپه|کشاورزی|مسکن|پارسیان|سامان|رفاه|اقتصاد|نوین|آینده|شهر|سینا|گردشگری|صنعت|معدن|توسعه|قوامین|حکمت|ایران|زمین|مهر|خاورمیانه|کارآفرین|پست|رسالت|بلو|سرمایه|بانک|شعبه|حساب|کارت|شبا|انواع|صندوق'.split('|');
+
 function matchBankAccountByBankName(text) {
+    /* ✅ v2.8.3 — تطبیق نام بانک فقط «آخرین راه‌حل» است (تطبیق شمارهٔ حساب
+       اولویت دارد) و کلمات عمومی برند بانک دیگر به‌تنهایی حسابی را
+       انتخاب نمی‌کنند (رفع باگ «بانک ملی ایران» → حساب «ایران زمین») */
     if (!text) return null;
     var t = String(text).replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک');
     var ba = DB.load('bankAccounts', []);
@@ -19,12 +27,16 @@ function matchBankAccountByBankName(text) {
         var b = ba[i];
         var bankName = String(b.bank || '').trim().replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک');
         if (bankName.length < 3) continue;
+        /* ۱) نام کامل حساب به‌صورت یک عبارت در متن پیامک → تطبیق قوی */
         if (t.indexOf(bankName) !== -1) {
             var score = bankName.length * 2;
             if (score > bestScore) { bestScore = score; best = b; }
             continue;
         }
-        var parts = bankName.split(/\s+/).filter(function (w) { return w.length >= 3; });
+        /* ۲) کلمه‌به‌کلمه — فقط کلمات خاصِ این حساب (نه برندهای عمومی بانک) */
+        var parts = bankName.split(/[\s\-–—]+/).filter(function (w) {
+            return w.length >= 4 && SMS_GENERIC_BANK_WORDS_LIST.indexOf(w) === -1;
+        });
         for (var p = 0; p < parts.length; p++) {
             if (t.indexOf(parts[p]) !== -1) {
                 var sc = parts[p].length;
@@ -32,40 +44,43 @@ function matchBankAccountByBankName(text) {
             }
         }
     }
-    return bestScore >= 3 ? best : null;
+    return bestScore >= 4 ? best : null;
 }
 
 function findMatchingBankAccount(text) {
     if (!text) return null;
     var rawText = String(text);
-    var byName = matchBankAccountByBankName(rawText);
-    if (byName) return byName;
+    /* ✅ v2.8.3 — اول تطبیق عددی شمارهٔ حساب/کارت/شبا (هوشمند)،
+       بعد نام بانک (فال‌بک) — درخواست کاربر: «بر اساس شماره حسابی
+       که در پیامک وجود دارد شناسایی کن» */
     var t = normalizeDigits(rawText).replace(/\D/g, '');
-    if (t.length < 6) return null;
-    var ba = DB.load('bankAccounts', []);
-    var best = null, bestScore = 0;
-    for (var j = 0; j < ba.length; j++) {
-        var bj = ba[j];
-        var cands = [
-            { v: (bj.account || '').replace(/\D/g, ''), w: 3 },
-            { v: (bj.card || '').replace(/\D/g, ''), w: 2 },
-            { v: (bj.iban || '').replace(/\D/g, ''), w: 2 }
-        ];
-        for (var k = 0; k < cands.length; k++) {
-            var n = cands[k].v;
-            if (n.length < 6) continue;
-            var maxLen = Math.min(n.length, 16);
-            for (var len = maxLen; len >= 6; len--) {
-                var sub = n.slice(-len);
-                if (t.indexOf(sub) !== -1) {
-                    var score = len * cands[k].w;
-                    if (score > bestScore) { bestScore = score; best = bj; }
-                    break;
+    if (t.length >= 6) {
+        var ba = DB.load('bankAccounts', []);
+        var best = null, bestScore = 0;
+        for (var j = 0; j < ba.length; j++) {
+            var bj = ba[j];
+            var cands = [
+                { v: (bj.account || '').replace(/\D/g, ''), w: 3 },
+                { v: (bj.card || '').replace(/\D/g, ''), w: 2 },
+                { v: (bj.iban || '').replace(/\D/g, ''), w: 2 }
+            ];
+            for (var k = 0; k < cands.length; k++) {
+                var n = cands[k].v;
+                if (n.length < 5) continue;
+                var maxLen = Math.min(n.length, 16);
+                for (var len = maxLen; len >= 5; len--) {
+                    var sub = n.slice(-len);
+                    if (t.indexOf(sub) !== -1) {
+                        var score = len * cands[k].w;
+                        if (score > bestScore) { bestScore = score; best = bj; }
+                        break;
+                    }
                 }
             }
         }
+        if (best) return best;
     }
-    return best;
+    return matchBankAccountByBankName(rawText);
 }
 
 function parseBankSms(text) {
@@ -144,13 +159,10 @@ function parseBankSms(text) {
     }
     result.accountCandidates = candidates;
 
-    var byName = matchBankAccountByBankName(text);
-    if (byName) {
-        result.matchedAccount = byName;
-        result.matchedField = 'نام بانک';
-        return result;
-    }
-
+    /* ✅ v2.8.3 — تطبیق هوشمند بر اساس شمارهٔ حسابِ موجود در پیامک
+       (درخواست کاربر): اول تطبیق عددی حساب/کارت/شبا؛ نام بانک فقط
+       فال‌بک است. قبلاً نام بانک اول بود و «بانک ملی ایران» به‌اشتباه
+       حساب «ایران زمین» را انتخاب می‌کرد (کلمهٔ «ایران»!). */
     var ba = DB.load('bankAccounts', []);
     var bestAcc = null, bestMS = 0;
     for (var bi = 0; bi < ba.length; bi++) {
@@ -183,6 +195,14 @@ function parseBankSms(text) {
     if (bestAcc && bestMS >= 200) {
         result.matchedAccount = bestAcc.account;
         result.matchedField = bestAcc.matchedField;
+        return result;
+    }
+
+    /* فال‌بک: تطبیق نام بانک (فقط با کلمات خاص، نه برند عمومی) */
+    var byName = matchBankAccountByBankName(text);
+    if (byName) {
+        result.matchedAccount = byName;
+        result.matchedField = 'نام بانک';
     }
     return result;
 }
@@ -508,21 +528,9 @@ function findMatchingSmsPattern(raw) {
 }
 
 /* ============================================================
-   ✅ v2.8.1 — تشخیص سخت‌گیرانهٔ پیامک تراکنش بانکی
-   مشکل قبلی: پیامک‌هایی که «مانده» نداشتند به‌اشتباه بانکی تشخیص
-   داده می‌شدند، چون:
-     • تطبیق آزادِ نام بانک ذخیره‌شده (مثلاً «شهر» داخل «شهریه»)
-     • قواعد ضعیف «مبلغ + هر عدد» / «کارت یا حساب + هر عدد ۶ رقمی»
-     • چسباندن همهٔ ارقام متن و جستجوی پسوند شمارهٔ حساب در آن
-   قواعد جدید (به ترتیب اطمینان):
-     ۱) استثناها: کد OTP/دعوت‌نامه/قرعه‌کشی/تخفیف/تبلیغ → غیربانکی
-     ۲) سیگنال‌های قطعی: الگوی ثبت‌شدهٔ کاربر، سرشمارهٔ ثبت‌شده،
-        شمارهٔ کامل حساب/کارت/شبای ذخیره‌شده (تطبیق سخت‌گیرانه با مرز رقم)
-     ۳) «مانده/موجودی» + رقم → بانکی (سیگنال اصلی پیامک تراکنش)
-     ۴) شبأ کامل (IR + ۲۲ رقم)
-     ۵) کارت ماسک‌شده + مبلغ با واحد پول
-     ۶) ساختار بانکی صریح (بانک/شبا/خودپرداز/حساب‌معدد/کارت‌معدد/
-        برداشت‌وجه/واریز‌وجه) + مبلغ با واحد پول
+   ✅ v2.8.1/v2.8.3 — تطبیق سخت‌گیرانهٔ شمارهٔ حساب/کارت/شبا
+   (کمکیِ isBankSms — فقط بعد از عبور از دو شرط «مانده» و
+   «سیگنال تراکنش» به عنوان تأیید نهایی صدا زده می‌شود)
    ============================================================ */
 function _digitsRunPresent(t, probe) {
     /* آیا probe به‌صورت یک رشتهٔ رقمِ کامل با مرزِ غیررقمی داخل t هست؟ */
@@ -560,6 +568,16 @@ function bankAccountDigitsPresent(text) {
     return false;
 }
 
+/* ============================================================
+   ✅ v2.8.3 — مدل تشخیص بر اساس قواعد صریح کاربر (سفت‌وسخت):
+     «یک پیامک بانکی دو ویژگی دارد:
+        ۱) کلمهٔ «مانده» حتماً در متن هست — بقیهٔ پیام‌ها اصلاً
+           نباید شناسایی شوند، چه برسد به مسدود شدن!
+        ۲) یا واژهٔ واریز/برداشت/انتقال/انتقالی دارد یا نشانهٔ + و −
+           (یا ترکیبی از هر دو)»
+   پس هر پیامکی که «مانده/موجودی» ندارد، فارغ از فرستنده/الگو/ساختار،
+   غیربانکی است و هیچ‌جای اپ (نه ثبت‌نشده، نه ردشده، نه مسدود) نمی‌رود.
+   ============================================================ */
 function isBankSms(text, sender) {
     if (!text) return false;
     var t = String(text).replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim();
@@ -576,34 +594,25 @@ function isBankSms(text, sender) {
     if (/نصب\s*اپلیکیشن|دانلود\s*اپلیکیشن|اپلیکیشن\s*را\s*دریافت|لینک\s*زیر|دانلود\s*از/.test(num)) return false;
     if (/^\s*\D*\d{4,6}\D*\s*$/.test(num) && !/ریال|تومان|مبلغ|برداشت|واریز/.test(num)) return false;
 
-    /* ---------- ۲) سیگنال‌های قطعی ---------- */
-    /* الف) متن با یکی از الگوهای ثبت‌شدهٔ کاربر جور می‌شود */
+    /* ---------- ۲) شرط لازم شمارهٔ ۱: کلمهٔ «مانده/موجودی» ----------
+       بدون آن، پیامک بانکی نیست — حتی اگر الگو/سرشماره/شمارهٔ حساب بخورد */
+    if (!/مانده|موجودی/.test(num)) return false;
+
+    /* ---------- ۳) شرط لازم شمارهٔ ۲: سیگنال تراکنش ----------
+       واژه‌های تراکنش یا نشانهٔ +/− چسبیده به عدد (یا ترکیب هر دو) */
+    var numSign = num.replace(/[−–—ـ]/g, '-');
+    var hasDirWord = /واریز|برداشت|انتقالی|انتقال|پرداخت|دریافت|خرید|کسر|بستانکار|بدهکار|قسط/.test(numSign);
+    var hasSign = /[+]\s*[\d]|[\d]\s*[+]|[–-]\s*[\d]|[\d]\s*[–-]/.test(numSign);
+    if (!hasDirWord && !hasSign) return false;
+
+    /* ---------- ۴) تأیید نهایی: مبلغ (رقم سه‌رقمی به بالا) ---------- */
+    if (/\d{3,}/.test(num)) return true;
+
+    /* الگو/سرشمارهٔ ثبت‌شده/شمارهٔ حساب ذخیره‌شده (همگی بعد از عبور از
+       دو شرط «مانده» و «سیگنال تراکنش») */
     try { if (typeof findMatchingSmsPattern === 'function' && findMatchingSmsPattern(t)) return true; } catch (e) {}
-    /* ب) سرشمارهٔ فرستنده در الگوها ثبت شده است */
     try { if (sender && typeof smsSenderRegistered === 'function' && smsSenderRegistered(loadSmsPatterns(), sender)) return true; } catch (e2) {}
-    /* ج) شمارهٔ کامل حساب/کارت/شبای ذخیره‌شدهٔ کاربر در متن هست */
     try { if (bankAccountDigitsPresent(num)) return true; } catch (e3) {}
-
-    /* ---------- ۳) ساختار پیامک تراکنش بانکی ---------- */
-    var hasBalanceWord = /مانده|موجودی/.test(num);
-    var hasAnyAmount = /\d{3,}/.test(num);
-    if (hasBalanceWord && hasAnyAmount) return true;
-
-    /* شبای کامل */
-    if (/IR\s*\d{22,26}/.test(num)) return true;
-
-    /* مبلغ با واحد پول (جداکنندهٔ هزارگان یا ≥۴ رقم) */
-    var amtCur = /(\d{1,3}(?:[,،٬]\d{3})+|\d{4,})\s*(?:ریال|تومان)/.test(num);
-    /* کارت ماسک‌شده مثل 1234-****-****-5678 یا ****1234 */
-    var maskedCard = /\d{2,4}[\s\-]?\*{4}[\s\-*]?\d{0,6}[\s\-]?\d{2,4}|\*{4,6}\s*\d{4}/.test(num);
-    /* ساختار بانکی صریح */
-    var bankStruct = /بانک|شبا|خودپرداز|ATM|حساب\s*[:：]?\s*\d{3,}|کارت\s*[:：]?\s*[\d\*]{4,}|برداشت\s*وجه|واریز\s*وجه|کارت\s*به\s*کارت/.test(num);
-    var hasDirWord = /برداشت|واریز|پرداخت|دریافت|انتقال|خرید|کسر|بستانکار|بدهکار|قسط|اجاره|حقوق/.test(num);
-    var hasDate = /\d{4}\/\d{1,2}\/\d{1,2}|\d{2}\/\d{1,2}\/\d{1,2}/.test(num);
-
-    if (maskedCard && amtCur) return true;
-    if (bankStruct && amtCur) return true;
-    if (hasDirWord && amtCur && hasDate && bankStruct) return true;
 
     return false;
 }
@@ -2899,7 +2908,9 @@ function openEditSmsPattern(patternId) {
             +       _smsBuildDescField({ id: 'se-counterDesc', value: counterLineDescValue, label: '📝 شرح قلم (طرف مقابل)', placeholder: '(اختیاری)' })
             +       _smsBuildDescField({ id: 'se-bankDesc', value: bankLineDescValue, label: '📝 شرح قلم (بانک)', placeholder: '(اختیاری)' })
             +     '</div>'
-            +     '<div class="field"><label>نمونه الگو</label><div style="background:var(--card-alt);border:1px solid var(--border);border-radius:10px;padding:10px;font-family:monospace;font-size:.78rem;line-height:1.8;max-height:150px;overflow-y:auto">' + esc(preview) + '<br><b>شناسه حساب:</b> ' + esc(cardShow) + '<br><b>کلمات کلیدی:</b> ' + esc(kwShow) + '</div></div>'
+            +     '<div class="field"><label>📱 نمونهٔ الگو (متن پیامک — قابل ویرایش)</label>'
+            +       '<textarea id="se-raw" rows="4" dir="rtl" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid var(--border);border-radius:10px;font-family:monospace;font-size:.78rem;line-height:1.8;resize:vertical">' + esc(p.raw || '') + '</textarea>'
+            +       '<div style="font-size:.68rem;color:var(--text-muted);margin-top:4px;line-height:1.7">با ویرایش نمونه، ساختار الگو (توکن‌ها، شناسهٔ حساب و کلمات کلیدی) دوباره ساخته می‌شود.<br><b>شناسهٔ حساب فعلی:</b> <span dir="ltr">' + esc(cardShow) + '</span> — <b>کلمات کلیدی:</b> ' + esc(kwShow) + '</div></div>'
             +     '<div class="field"><label style="padding:10px;background:var(--card-alt);border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:8px"><input type="checkbox" id="se-blocked" ' + (p.blocked ? 'checked' : '') + '> <span>مسدود</span></label></div>'
             +   '</div>'
             +   '<div style="padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end">'
@@ -2964,6 +2975,24 @@ function openEditSmsPattern(patternId) {
             all[idx].voucherDesc = document.getElementById('se-voucherDesc').value.trim();
             all[idx].counterLineDesc = document.getElementById('se-counterDesc').value.trim();
             all[idx].bankLineDesc = document.getElementById('se-bankDesc').value.trim();
+
+            /* ✅ v2.8.3 — ویرایش «نمونهٔ الگو» (درخواست کاربر): با تغییر متن
+               نمونه، ساختار الگو (توکن‌ها/کلید/شناسهٔ حساب/کلمات کلیدی)
+               دوباره از روی متن جدید ساخته می‌شود */
+            try {
+                var rawEl = document.getElementById('se-raw');
+                var newRaw = rawEl ? String(rawEl.value || '').trim() : '';
+                if (newRaw && newRaw !== String(all[idx].raw || '')) {
+                    var rebuilt = buildSmsPattern(newRaw);
+                    all[idx].raw = rebuilt.raw;
+                    all[idx].tokens = rebuilt.tokens;
+                    all[idx].mapping = rebuilt.mapping;
+                    all[idx].key = rebuilt.key;
+                    all[idx].cardKey = extractCardKey(newRaw);
+                    all[idx].keywords = extractKeywords(newRaw);
+                    all[idx].numberGroups = countNumberGroups(rebuilt.tokens);
+                }
+            } catch (eRb) { console.warn('[sms] rebuild pattern from edited raw failed', eRb); }
 
             var counterAccEl = document.getElementById('se-counter-acc');
             all[idx].counterAccount = counterAccEl ? (counterAccEl.value || '') : '';

@@ -1287,6 +1287,65 @@ body.resizing-cols .report-table th { user-select:none !important; }
   border-top: 1px dashed var(--border);
 }
 
+/* ================ ✅ v2.8.3 — آیکون کپی استاندارد + کارت شمارهٔ حساب ================ */
+/* دکمهٔ کپی با آیکون واقعی «کپی» (دو مربع روی‌هم‌افتاده) به‌جای ایموجی 📋 */
+.copy-btn.cp-ico {
+  background: #eef2ff;
+  color: #3730a3;
+  border: 1px solid #c7d2fe;
+  border-radius: 8px;
+  padding: 4px 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  line-height: 1;
+  font-family: inherit;
+  flex-shrink: 0;
+}
+.copy-btn.cp-ico:hover { background: #e0e7ff; transform: scale(1.06); }
+.copy-btn.cp-ico svg { display: block; }
+.copy-btn.cp-ico.cp-mini { padding: 2px 5px; vertical-align: middle; }
+.copy-btn.cp-ico.cp-mini svg { width: 11px; height: 11px; }
+
+/* مبلغ + آیکون کپی‌اش در ردیف «آخرین قسط/ماندهٔ بانک» با هم می‌مانند */
+.cp-pair { white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+
+/* در نوار جمع ویجت‌ها (پس‌زمینهٔ سبز روشن) */
+.home-widget-total .copy-btn.cp-ico {
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--primary-dark);
+  border: 1px solid var(--primary-light);
+}
+
+/* ردیف شمارهٔ حساب/شبا — خط اولِ کارت بانک (درخواست کاربر: «شماره اول، بعد اسم») */
+.bb-num-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  flex-wrap: nowrap;
+  direction: rtl;
+  min-width: 0;
+}
+.bb-num {
+  font-family: monospace;
+  font-weight: 900;
+  font-size: 0.76rem;
+  color: var(--primary-dark);
+  letter-spacing: 0;
+  word-break: keep-all;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--card-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px 8px;
+}
+.bb-row283 .amounts-grid { width: 100%; grid-template-columns: repeat(3, 1fr); margin-top: 4px; }
+.bb-row283 .info { flex-basis: 100%; min-width: 0; }
+
 .birthday-row {
   display:grid;
   grid-template-columns:1fr auto auto auto;

@@ -221,6 +221,33 @@ function getBirthdayInfo(birthStr) {
     };
 }
 
+/* ✅ v2.8.3 — دکمهٔ کپی با آیکون استاندارد «کپی» (دو مربع روی‌هم‌افتاده).
+   قبلاً از ایموجی 📋 (کلیپ‌بورد/یادداشت) استفاده می‌شد که کاربر آن را
+   «آیکون کپی» نمی‌شناخت؛ حالا روی همهٔ مبالغ ویجت‌ها همین آیکون واضح است
+   و مقدار کپی همیشه «متن خام» با ارقام انگلیسی است. */
+function _copyIcoBtn(value, title, cls) {
+    return '<button type="button" class="row-btn open copy-btn cp-ico' + (cls ? ' ' + cls : '') + '" data-copy="' + esc(String(value === undefined || value === null ? '' : value)) + '" title="' + esc(title || 'کپی (متن خام)') + '" aria-label="کپی">'
+        + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/></svg>'
+        + '</button>';
+}
+
+/* ✅ v2.8.3 — نمایش/کپی شبای تمیز: پیشوند IR (اگر ذخیره نشده بود اضافه
+   می‌شود) + گروه‌بندی ۴تایی برای خوانایی؛ مقدار کپی = IR + ارقام خام */
+function _ibanClean(iban) {
+    var raw = String(iban || '').trim();
+    if (!raw) return null;
+    var digits = raw.replace(/\D/g, '');
+    if (digits.length < 10) return null;
+    return 'IR' + digits;
+}
+
+function _ibanDisplay(iban) {
+    var clean = _ibanClean(iban);
+    if (!clean) return '';
+    var groups = clean.slice(2).replace(/(.{4})/g, '$1 ').trim();
+    return 'IR ' + groups;
+}
+
 /* ============================================================
    ویجت مانده حساب‌های بانکی
    ============================================================ */
@@ -262,15 +289,29 @@ function renderBankBalancesWidget() {
         var cls = bal > 0 ? 'positive' : 'negative';
         var defCls = deficit < 0 ? 'negative' : 'positive';
 
-        html += '<div class="balance-row">'
-             +  '<div class="info">'
+        /* ✅ v2.8.3 — چیدمان جدید کارت (درخواست کاربر):
+           ۱) «شماره شما کجاست؟» → شماره/شبا از این پس خط اولِ درشتِ کارت است
+           ۲) «شماره اول، بعد اسم» → بعد از عدد، نام حساب می‌آید
+           ۳) «کنار بانک آیکون کپی بذار» → آیکون کپی کنار شماره (کپی شبا)
+           ۴) «آیکون کپی برای مانده نیاز نیست» → دکمهٔ کپی مانده حذف شد
+           ۵) «مبلغ کسری اضافی بذار» → ستون (کسری) اضافی همیشه نمایش داده
+              می‌شود (قبلاً وقتی حداقل ثبت نشده بود «—» می‌شد) */
+        var ibanClean = _ibanClean(b.iban);
+        var fallbackDigits = String(b.account || '').replace(/\D/g, '') || String(b.card || '').replace(/\D/g, '');
+        var numLine = '';
+        if (ibanClean) {
+            numLine = '<div class="bb-num-row"><span class="bb-num" dir="ltr">' + esc(_ibanDisplay(b.iban)) + '</span>'
+                + _copyIcoBtn(ibanClean, 'کپی شبا (متن خام — قابل پیست در همراه بانک)') + '</div>';
+        } else if (fallbackDigits.length >= 4) {
+            numLine = '<div class="bb-num-row"><span class="bb-num" dir="ltr">' + esc(fallbackDigits) + '</span>'
+                + _copyIcoBtn(fallbackDigits, 'کپی شماره حساب (متن خام)') + '</div>';
+        }
+
+        html += '<div class="balance-row bb-row283">'
+             +  '<div class="info" style="flex-basis:100%">'
+             +    numLine
              +    '<div class="name">' + esc(b.bank || '—') + '</div>'
-             +    '<div class="meta">'
-             +      (b.branchName ? esc(b.branchName) + ' — ' : '')
-             +      toFa(esc(b.iban || '—'))
-             +      (b.iban ? ' <button type="button" class="row-btn open copy-btn" data-copy="' + esc(normalizeDigits(String(b.iban)).replace(/\s/g, '')) + '" title="کپی شبا (متن خام)" style="font-size:.75rem;padding:1px 6px">📋 شبا</button>' : '')
-             +      ' <button type="button" class="row-btn open copy-btn" data-copy="' + (bal ? bal : '') + '" title="کپی مانده (متن خام)" style="font-size:.75rem;padding:1px 6px">📋 مانده</button>'
-             +    '</div>'
+             +    (b.branchName ? '<div class="meta">' + esc(b.branchName) + '</div>' : '')
              +  '</div>'
              +  '<div class="amounts-grid">'
              +    '<div class="amt-cell"><span class="amt-lbl">مانده</span>'
@@ -278,7 +319,7 @@ function renderBankBalancesWidget() {
              +    '<div class="amt-cell"><span class="amt-lbl">حداقل</span>'
              +      '<span class="amount">' + (minBal ? moneyHtml(minBal) : '—') + '</span></div>'
              +    '<div class="amt-cell"><span class="amt-lbl">(کسری) اضافی</span>'
-             +      '<span class="amount ' + defCls + '">' + (minBal ? moneyHtml(deficit) : '—') + '</span></div>'
+             +      '<span class="amount ' + defCls + '">' + moneyHtml(deficit) + '</span></div>'
              +  '</div>'
              +  '</div>';
     }
@@ -781,15 +822,15 @@ function updateHomeUpcomingInstallments() {
              +    '<div class="meta">' + dl + ' — ' + toFa(esc(u.date)) + '</div>'
              +    '<div class="meta extra">'
              +      (u.lastDate
-                    ? '🔚 آخرین قسط: ' + toFa(u.lastDate) + ' (' + moneyHtml(u.lastAmt) + ')'
+                    ? '🔚 آخرین قسط: ' + toFa(u.lastDate) + ' <span class="cp-pair">(' + moneyHtml(u.lastAmt) + ') ' + _copyIcoBtn(u.lastAmt, 'کپی مبلغ آخرین قسط (متن خام)', 'cp-mini') + '</span>'
                     : '')
              +      (u.bankName
-                    ? ' | 🏦 ' + esc(u.bankName) + ': ' + moneyHtml(u.bankBal)
+                    ? ' <span class="cp-pair">| 🏦 ' + esc(u.bankName) + ': ' + moneyHtml(u.bankBal) + ' ' + _copyIcoBtn(u.bankBal, 'کپی ماندهٔ حساب بانکی (متن خام)', 'cp-mini') + '</span>'
                     : '')
              +    '</div>'
              +  '</div>'
              +  '<div class="amount" style="display:flex;align-items:center;gap:4px">' + moneyHtml(u.amount || 0)
-             +    ' <button type="button" class="row-btn open copy-btn" data-copy="' + (Number(u.amount) || 0) + '" title="کپی مبلغ (متن خام — قابل پیست در همراه بانک)" style="font-size:.75rem;padding:1px 6px">📋</button>'
+             +    ' ' + _copyIcoBtn(u.amount, 'کپی مبلغ قسط (متن خام — قابل پیست در همراه بانک)')
              +  '</div>'
              +  '</div>';
     });
@@ -798,7 +839,9 @@ function updateHomeUpcomingInstallments() {
 
     if (totalEl && totalAmountEl) {
         totalEl.classList.remove('hidden');
-        totalAmountEl.innerHTML = moneyHtml(totalAmount) + ' ' + currencyLabel();
+        /* ✅ v2.8.3 — «حتی مبلغ جمع» هم آیکون کپی دارد (درخواست کاربر) */
+        totalAmountEl.innerHTML = moneyHtml(totalAmount) + ' ' + currencyLabel()
+            + ' ' + _copyIcoBtn(totalAmount, 'کپی جمع اقساط (متن خام — قابل پیست در همراه بانک)');
     }
 }
 

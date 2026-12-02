@@ -197,20 +197,11 @@ function initSidebarSearch() {
         _navReapplySecCollapse();
     }
 
-    inp.addEventListener('input', function () {
-        var q = _normFaSearch(this.value);
-
-        if (!q) {
-            if (inp._navTreeSnap) { restoreState(inp._navTreeSnap); inp._navTreeSnap = null; }
-            return;
-        }
-        if (!inp._navTreeSnap) inp._navTreeSnap = snapshotState();
-
-        /* ✅ v2.8.2 — در حین جستجو گروه «پرکاربردها» کاملاً مخفی می‌شود
-           تا فقط نتایج جستجو دیده شوند («فقط اون رو بیاره») */
-        var freqNow = document.getElementById('nav-frequent-group');
-        if (freqNow) freqNow.style.display = 'none';
-
+    /* ✅ v2.8.3 — منطق فیلتر جدا شد تا بعد از «بازسازی منو» (buildNavMenu —
+       مثلاً با هر بار باز شدن سایدبار) دوباره اعمال شود: قبلاً متن جستجو
+       در باکس می‌مانست ولی فیلتر از بین می‌رفت و «همهٔ همسایه‌ها» نمایش
+       داده می‌شدند (گزارش کاربر روی v2.8.2) */
+    function _filterNavByQuery(q) {
         document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (group) {
             /* ✅ v2.8.2 — جستجوی سخت‌گیرانه: فقط خودِ آیتم‌ها (فرم/گزارش)
                فیلتر می‌شوند. عنوان گروه فقط در حالت «دقیقاً برابر» کل گروه
@@ -292,6 +283,35 @@ function initSidebarSearch() {
             group.style.display = anyMatch ? '' : 'none';
             if (anyMatch) group.classList.remove('collapsed');
         });
+    }
+
+    /* ✅ v2.8.3 — اعمال دوبارهٔ جستجوی فعلی (مثلاً بعد از buildNavMenu):
+       اگر در باکس جستجو متنی مانده باشد، فیلتر همان لحظه دوباره اجرا
+       می‌شود تا منوی تازه‌ساخته‌شده فقط موارد مطابق را نشان دهد */
+    function applySidebarSearch() {
+        var q = _normFaSearch(inp.value);
+
+        if (!q) {
+            if (inp._navTreeSnap) { restoreState(inp._navTreeSnap); inp._navTreeSnap = null; }
+            return;
+        }
+        if (!inp._navTreeSnap) inp._navTreeSnap = snapshotState();
+
+        /* ✅ v2.8.2 — در حین جستجو گروه «پرکاربردها» کاملاً مخفی می‌شود
+           تا فقط نتایج جستجو دیده شوند («فقط اون رو بیاره») */
+        var freqNow = document.getElementById('nav-frequent-group');
+        if (freqNow) freqNow.style.display = 'none';
+
+        _filterNavByQuery(q);
+    }
+
+    /* ✅ v2.8.3 — جهانی شود تا buildNavMenu بعد از بازسازی منو صدا بزند */
+    window.applySidebarSearch = function () {
+        try { applySidebarSearch(); } catch (e) { console.warn('[nav] reapply search failed', e); }
+    };
+
+    inp.addEventListener('input', function () {
+        applySidebarSearch();
     });
 }
 

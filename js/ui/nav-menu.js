@@ -424,6 +424,13 @@ function buildNavMenu() {
     nav.appendChild(frag);
     navSetSidebarTitle();
 
+    /* ✅ v2.8.3 — بعد از بازسازی منو، جستجوی فعالِ باکسِ جستجو دوباره
+       اعمال می‌شود: قبلاً متن جستجو می‌مانست ولی فیلتر می‌پرید و همهٔ
+       آیتم‌ها (حتی نامطابق‌ها) دیده می‌شدند (گزارش کاربر روی v2.8.2) */
+    try {
+        if (window.applySidebarSearch) window.applySidebarSearch();
+    } catch (eNavSearch) { /* بی‌خطر — جستجو اختیاری است */ }
+
     /* ✅ v2.7.2 — همگام‌سازی وضعیت قفل با دکمه و بدنه */
     navSetLocked(navIsLocked());
 
