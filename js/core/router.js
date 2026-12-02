@@ -75,7 +75,7 @@ function runPageRenderer(name) {
         },
         'estimate-daily':       function () { if (typeof refreshEstPeriodSelect === 'function') refreshEstPeriodSelect(); if (typeof renderEstimateList === 'function') renderEstimateList(); },
         'cashflow-sources':     function () { if (typeof refreshCfsMoeinSelect === 'function') refreshCfsMoeinSelect(); if (typeof renderCfsList === 'function') renderCfsList(); },
-        'facilities':           function () { if (typeof renderFacilitiesList === 'function') renderFacilitiesList(); if (typeof refreshFacBankSelect === 'function') refreshFacBankSelect(); if (typeof Hist !== 'undefined' && Hist.renderTab) Hist.renderTab('facilities', '#fc-id', '#hist-fac'); },
+        'facilities':           function () { if (typeof renderFacilitiesList === 'function') renderFacilitiesList(); if (typeof refreshFacBankSelect === 'function') refreshFacBankSelect(); if (typeof refreshFacMoeinSelect === 'function') refreshFacMoeinSelect(); if (typeof Hist !== 'undefined' && Hist.renderTab) Hist.renderTab('facilities', '#fc-id', '#hist-fac'); },
         'voucher-list':         function () {
             if (typeof updateTopbarPeriod === 'function') updateTopbarPeriod();
             if (typeof renderVoucherList === 'function') renderVoucherList();

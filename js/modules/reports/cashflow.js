@@ -175,9 +175,86 @@ function initCfFilterCollapse() {
     }
 }
 
+/* ============================================================
+   ✅ v2.8.2 — فیلتر دسته‌بندی‌های گزارش پیش‌بینی روزانه نقدینگی
+   (مالتی‌سلکت؛ پیش‌فرض همه انتخاب‌شده — مانده بانک / برآورد منابع /
+   برآورد هزینه / قسط). انتخاب‌ها در DOM می‌مانند و هر تغییر،
+   گزارش را فوری بازسازی می‌کند.
+   ============================================================ */
+var CF_CATS = [
+    { key: 'bank',     label: '💰 مانده بانک' },
+    { key: 'source',   label: '📥 برآورد منابع' },
+    { key: 'estimate', label: '📝 برآورد هزینه' },
+    { key: 'facility', label: '💸 قسط' }
+];
+
+function cfSelectedCats() {
+    var boxes = document.querySelectorAll('.cf-ms-cb');
+    if (!boxes || boxes.length === 0) {
+        /* بدون UI (مثلاً چاپ) → همه فعال */
+        var all = {}; CF_CATS.forEach(function (c) { all[c.key] = true; });
+        return all;
+    }
+    var sel = {};
+    boxes.forEach(function (cb) { sel[cb.value] = cb.checked; });
+    return sel;
+}
+
+function cfUpdateMsBtnText() {
+    var boxes = document.querySelectorAll('.cf-ms-cb');
+    var txt = document.getElementById('cf-ms-btn-text');
+    if (!boxes.length || !txt) return;
+    var n = 0; boxes.forEach(function (cb) { if (cb.checked) n++; });
+    txt.textContent = n === boxes.length
+        ? '🏷 همهٔ دسته‌بندی‌ها (' + toFa(n) + ' از ' + toFa(boxes.length) + ')'
+        : '🏷 دسته‌بندی‌ها (' + toFa(n) + ' از ' + toFa(boxes.length) + ')';
+}
+
+function initCfCategoryMultiSelect() {
+    var btn = document.getElementById('cf-ms-btn');
+    var dd = document.getElementById('cf-ms-dropdown');
+    if (!btn || !dd || btn.dataset.boundCfMs) return;
+    btn.dataset.boundCfMs = '1';
+
+    btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        dd.classList.toggle('show');
+    });
+
+    document.addEventListener('click', function (e) {
+        if (!e.target.closest || !e.target.closest('#cf-ms-wrap')) dd.classList.remove('show');
+    });
+
+    document.querySelectorAll('.cf-ms-cb').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+            cfUpdateMsBtnText();
+            runCashFlowReport();
+        });
+    });
+
+    var all = document.getElementById('cf-ms-all');
+    if (all) all.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        document.querySelectorAll('.cf-ms-cb').forEach(function (cb) { cb.checked = true; });
+        cfUpdateMsBtnText();
+        runCashFlowReport();
+    });
+
+    var none = document.getElementById('cf-ms-none');
+    if (none) none.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        document.querySelectorAll('.cf-ms-cb').forEach(function (cb) { cb.checked = false; });
+        cfUpdateMsBtnText();
+        runCashFlowReport();
+    });
+
+    cfUpdateMsBtnText();
+}
+
 function runCashFlowReport() {
     injectCfCollapseStyle();
     initCfFilterCollapse();
+    initCfCategoryMultiSelect();
 
     var activePeriod = DB.load('fiscalPeriods', []).find(function(p) { return p.id === state.activePeriodId; });
     var cfFromEl = document.getElementById('cf-from');
@@ -273,6 +350,16 @@ function runCashFlowReport() {
 
     items.sort(function (a, b) { return compareVals(a.sortDate, b.sortDate); });
 
+    /* ✅ v2.8.2 — فیلتر دسته‌بندی‌ها (پیش‌فرض: همه) */
+    var cats = cfSelectedCats();
+    var useBank = cats.bank !== false;
+    items = items.filter(function (it) {
+        if (it.type === 'source')   return cats.source   !== false;
+        if (it.type === 'facility') return cats.facility !== false;
+        if (it.type === 'estimate') return cats.estimate !== false;
+        return true;
+    });
+
     var html = '<div class="cf-report"><div class="table-wrap">';
     html += '<table class="cf-table data-table" id="cf-table" data-table-id="cf-table"><thead><tr>'
          +  '<th>عنوان دسته</th>'
@@ -281,17 +368,20 @@ function runCashFlowReport() {
          +  '<th>مانده در خط</th>'
          +  '</tr></thead><tbody>';
 
-    var running = bankBalance;
-    var bbCls = bankBalance < 0 ? 'cf-neg' : '';
-    var bbText = hide ? '—'
-        : (bankBalance < 0 ? '(' + formatMoney(Math.abs(bankBalance)) + ')' : formatMoney(bankBalance));
+    var running = useBank ? bankBalance : 0;
 
-    html += '<tr class="cf-bank-row">'
-         +  '<td class="cf-cat">💰 مانده بانک ها (آخرین مانده لحظه‌ای)</td>'
-         +  '<td dir="ltr">' + toFa(fromDate) + '</td>'
-         +  '<td class="num ' + bbCls + '">' + bbText + '</td>'
-         +  '<td class="num ' + bbCls + '">' + bbText + '</td>'
-         +  '</tr>';
+    if (useBank) {
+        var bbCls = bankBalance < 0 ? 'cf-neg' : '';
+        var bbText = hide ? '—'
+            : (bankBalance < 0 ? '(' + formatMoney(Math.abs(bankBalance)) + ')' : formatMoney(bankBalance));
+
+        html += '<tr class="cf-bank-row">'
+             +  '<td class="cf-cat">💰 مانده بانک ها (آخرین مانده لحظه‌ای)</td>'
+             +  '<td dir="ltr">' + toFa(fromDate) + '</td>'
+             +  '<td class="num ' + bbCls + '">' + bbText + '</td>'
+             +  '<td class="num ' + bbCls + '">' + bbText + '</td>'
+             +  '</tr>';
+    }
 
     items.forEach(function (it) {
         running += it.amount;
@@ -330,7 +420,7 @@ function runCashFlowReport() {
     html += '</table></div></div>';
 
     document.getElementById('cf-result').innerHTML = html;
-    document.getElementById('cf-count').textContent = toFa(items.length + 1) + ' ردیف';
+    document.getElementById('cf-count').textContent = toFa(items.length + (useBank ? 1 : 0)) + ' ردیف';
 
     var unitEl = document.getElementById('cf-unit');
     if (unitEl) unitEl.textContent = 'واحد: ' + currencyLabel();

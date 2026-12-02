@@ -88,6 +88,13 @@ function getBankMoeinId() {
     return m ? m.id : '';
 }
 
+/* ✅ v2.8.2 — معین پیش‌فرض تسهیلات: اولین حساب برگ مرتبط با «تسهیلات» */
+function getFacilityMoeinId() {
+    var accounts = DB.load('accounts', []);
+    var m = accounts.find(function (a) { return a.links && a.links.indexOf('facility') !== -1; });
+    return m ? m.id : '';
+}
+
 function getLeafAccounts() {
     var accounts = DB.load('accounts', []);
     return accounts.filter(function (a) {
@@ -891,6 +898,7 @@ window.getDetailLabel = getDetailLabel;
 window.getLinkedItems = getLinkedItems;
 window.getLinkedItemLabel = getLinkedItemLabel;
 window.getBankMoeinId = getBankMoeinId;
+window.getFacilityMoeinId = getFacilityMoeinId;
 window.getLeafAccounts = getLeafAccounts;
 window.sortAccountsByCode = sortAccountsByCode;
 window.getLeafAccountsSortedByCode = getLeafAccountsSortedByCode;

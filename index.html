@@ -215,18 +215,6 @@
             <h3>📅 تقویم هفتگی</h3>
             <div id="home-cal-widget"></div>
         </div>
-        <div class="card widget-card widget-wide" data-widget="calendarNext3">
-            <h3>📅 ۳ روز آتی</h3>
-            <div id="home-calendar-next3"></div>
-        </div>
-        <div class="card widget-card" data-widget="calendarDay">
-            <h3>📆 روز جاری</h3>
-            <div id="home-calendar-day"></div>
-        </div>
-        <div class="card widget-card" data-widget="calendarAgenda">
-            <h3>📋 دستورکار</h3>
-            <div id="home-calendar-agenda"></div>
-        </div>
         <div class="card widget-card" data-widget="todayChecklistPersonal">
             <h3>⭐ چک‌لیست شخصی</h3>
             <div id="home-today-checklist-personal"></div>
@@ -238,10 +226,6 @@
         <div class="card widget-card" data-widget="todayChecklistWork">
             <h3>💼 چک‌لیست شغلی</h3>
             <div id="home-today-checklist-work"></div>
-        </div>
-        <div class="card widget-card" data-widget="bankTotal">
-            <h3>🏦 مانده کل بانک</h3>
-            <div id="home-bank-total" style="font-size:1.5rem;font-weight:900;text-align:center;padding:16px;background:var(--gradient-accent);border-radius:14px;color:#fff;box-shadow:var(--shadow-glow)">۰</div>
         </div>
         <div class="card widget-card" data-widget="cashBalances">
             <h3>💰 صندوق‌ها</h3>
@@ -267,13 +251,6 @@
             </div>
             <div id="home-live-rates"><div class="widget-empty">در حال دریافت...</div></div>
             <div id="live-rates-meta" style="margin-top:10px;font-size:0.72rem;color:var(--text-muted);text-align:center"></div>
-        </div>
-        <div class="card widget-card widget-wide" data-widget="tgjuRates">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                <h3 style="color:var(--primary-dark);font-size:0.95rem;margin:0">💱 نرخ لحظه‌ای ارز و طلا (TGJU)</h3>
-                <button id="tgju-rates-refresh" class="row-btn open" title="بروزرسانی" style="font-size:1.2rem">🔄</button>
-            </div>
-            <div id="home-tgju-rates"><div class="widget-empty">در حال دریافت...</div></div>
         </div>
     </div>
     <div class="home-page-dots" id="home-page-dots"></div>
@@ -1497,6 +1474,9 @@
             <select id="fc-category"><option value="facility">تسهیلات</option><option value="scheduled">زمان‌بندی شده</option></select>
         </div>
         <div class="field"><label>بانک</label><select id="fc-bank"></select></div>
+        <!-- ✅ v2.8.2 — معین پیش‌فرض تسهیلات (مرتبط با «تسهیلات» در چارت) + تفصیلی خودکار -->
+        <div class="field"><label>معین تسهیلات (بدهکار قسط)</label><select id="fc-moein"></select></div>
+        <div class="field"><label>تفصیلی</label><input type="text" id="fc-detail-hint" readonly dir="rtl" value="—" style="background:var(--card-alt);color:var(--text-muted)"></div>
         <div class="grid-2">
             <div class="field"><label>تاریخ</label><input type="text" id="fc-date" class="date-picker" dir="ltr"></div>
             <div class="field"><label>مبلغ اولیه</label><input type="text" id="fc-initial" class="money-input" inputmode="numeric" dir="ltr"></div>
@@ -1946,6 +1926,28 @@
             <div class="grid-2">
                 <div class="field"><label>از تاریخ</label><input type="text" id="cf-from" class="date-picker" dir="ltr"></div>
                 <div class="field"><label>تا تاریخ</label><input type="text" id="cf-to" class="date-picker" dir="ltr"></div>
+            </div>
+            <!-- ✅ v2.8.2 — فیلتر دسته‌بندی‌ها (مالتی‌سلکت، پیش‌فرض: همه) -->
+            <div class="field" style="margin-top:12px">
+                <label>دسته‌بندی‌های نمایش در گزارش</label>
+                <div class="cfd-multi-wrap" id="cf-ms-wrap" style="margin:0">
+                    <button type="button" class="cfd-multi-btn" id="cf-ms-btn" title="انتخاب دسته‌بندی‌ها">
+                        <span id="cf-ms-btn-text">🏷 همهٔ دسته‌بندی‌ها (۴ از ۴)</span>
+                        <span style="font-size:0.8rem;color:var(--text-muted)">▼</span>
+                    </button>
+                    <div class="cfd-multi-dropdown" id="cf-ms-dropdown">
+                        <div class="cfd-multi-actions">
+                            <button type="button" id="cf-ms-all">انتخاب همه</button>
+                            <button type="button" id="cf-ms-none">لغو انتخاب همه</button>
+                        </div>
+                        <div class="cfd-multi-list" id="cf-ms-list">
+                            <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="bank" checked><span>💰 مانده بانک</span></label>
+                            <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="source" checked><span>📥 برآورد منابع</span></label>
+                            <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="estimate" checked><span>📝 برآورد هزینه</span></label>
+                            <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="facility" checked><span>💸 قسط</span></label>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -2752,7 +2754,7 @@
     </div>
 </div>
 
-<script>window.__PARSIS_VER = '2.8.1';</script>
+<script>window.__PARSIS_VER = '2.8.2';</script>
 <script src="./js/core/db.js?v=2.3.5"></script>
 <script>
 (async function loadApp() {

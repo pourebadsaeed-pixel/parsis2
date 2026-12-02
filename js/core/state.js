@@ -48,43 +48,36 @@ var state = {
     /* ویجت‌های صفحه اصلی */
     widgets: DB.load(LS_KEYS.WIDGETS, {
         calendar: true,
-        calendarNext3: false,
-        calendarDay: false,
-        calendarAgenda: false,
         todayChecklistPersonal: true,
         todayChecklistFamily:   true,
         todayChecklistWork:     true,
-        bankTotal: true,
         bankBalances: true,
         cashBalances: true,
         upcomingInstallments: true,
         birthdays: true,
-        liveRates: true,
-        tgjuRates: true // ✅ ویجت جدید TGJU
+        liveRates: true
+        /* ✅ v2.8.2 — ویجت‌های tgjuRates (TGJU)، bankTotal (مانده کل بانک)،
+           calendarNext3 (۳ روز آتی)، calendarDay (روز جاری) و
+           calendarAgenda (دستورکار) به درخواست کاربر حذف شدند */
     }),
 
     widgetOrder: DB.load(LS_KEYS.WIDGET_ORDER, [
-        'calendar', 'calendarNext3', 'calendarDay', 'calendarAgenda',
+        'calendar',
         'todayChecklistPersonal', 'todayChecklistFamily', 'todayChecklistWork',
-        'bankTotal', 'cashBalances', 'bankBalances',
-        'upcomingInstallments', 'birthdays', 'liveRates', 'tgjuRates' // ✅ اضافه شد
+        'cashBalances', 'bankBalances',
+        'upcomingInstallments', 'birthdays', 'liveRates'
     ]),
 
     widgetPages: DB.load(LS_KEYS.WIDGET_PAGES, {
         calendar:               1,
-        calendarNext3:          4,
-        calendarDay:            4,
-        calendarAgenda:         4,
         todayChecklistPersonal: 1,
         todayChecklistFamily:   1,
         todayChecklistWork:     1,
-        bankTotal:              1,
         cashBalances:           2,
         bankBalances:           2,
         upcomingInstallments:   1,
         birthdays:              3,
-        liveRates:              3,
-        tgjuRates:              1 // ✅ در صفحه ۱
+        liveRates:              3
     }),
 
     homePage:        DB.load(LS_KEYS.HOME_PAGE, 1),
@@ -109,11 +102,19 @@ function saveState(k) {
    ============================================================ */
 (function normalizeWidgetState() {
     var allKeys = [
-        'calendar', 'calendarNext3', 'calendarDay', 'calendarAgenda',
+        'calendar',
         'todayChecklistPersonal', 'todayChecklistFamily', 'todayChecklistWork',
-        'bankTotal', 'bankBalances', 'cashBalances',
-        'upcomingInstallments', 'birthdays', 'liveRates', 'tgjuRates'
+        'bankBalances', 'cashBalances',
+        'upcomingInstallments', 'birthdays', 'liveRates'
     ];
+
+    /* ✅ v2.8.2 — ویجت‌های حذف‌شده از state ذخیره‌شده هم پاک می‌شوند */
+    var removedKeys = ['tgjuRates', 'bankTotal', 'calendarNext3', 'calendarDay', 'calendarAgenda'];
+    var dirty = false;
+    removedKeys.forEach(function (k) {
+        if (state.widgets && k in state.widgets)   { delete state.widgets[k];   dirty = true; }
+        if (state.widgetPages && k in state.widgetPages) { delete state.widgetPages[k]; dirty = true; }
+    });
 
     var order = (state.widgetOrder || []).slice();
     allKeys.forEach(function (k) {
@@ -138,6 +139,7 @@ function saveState(k) {
     DB.save(LS_KEYS.WIDGET_ORDER, state.widgetOrder);
     DB.save(LS_KEYS.WIDGETS, state.widgets);
     DB.save(LS_KEYS.WIDGET_PAGES, state.widgetPages);
+    if (dirty) console.log('✅ v2.8.2 — ویجت‌های حذف‌شده از state پاک شدند');
 })();
 
 /* ============================================================

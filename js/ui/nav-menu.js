@@ -815,12 +815,24 @@ var _navDragWasDrag = false;
         });
     });
 
-    /* ✅ v2.8.0 — «باز کردن همه»: زیرشاخه‌ها و زیرمجموعه‌های درختی هم کامل باز شوند */
+    /* ✅ v2.8.2 — «باز/بستن همه» کامل: گروه‌ها + برچسب بخش‌ها + زیرشاخه‌های
+       درختی، همه با هم باز/بسته می‌شوند (قبلاً «باز کردن همه» فقط بخش‌ها و
+       درخت‌ها را باز می‌کرد و گروه‌های جمع‌شده بسته می‌ماندند — و برعکس).
+       درخت‌های داخل nav-sec-hidden هم از حالت مخفی درمی‌آیند. */
     document.addEventListener('click', function (e) {
         if (!e.target || e.target.id !== 'side-expand') return;
+        document.querySelectorAll('#sidebar-nav .nav-group').forEach(function (g) { g.classList.remove('collapsed'); });
         document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) { lb.classList.remove('sec-collapsed'); });
-        document.querySelectorAll('#sidebar-nav .nav-item-btn.nav-sec-hidden').forEach(function (b) { b.classList.remove('nav-sec-hidden'); });
+        document.querySelectorAll('#sidebar-nav .nav-sec-hidden').forEach(function (el) { el.classList.remove('nav-sec-hidden'); });
         document.querySelectorAll('#sidebar-nav .nav-sub-tree').forEach(function (t) { _navApplySubState(t, false); });
+    });
+
+    /* ✅ v2.8.2 — «بستن همه» کامل: گروه‌ها + برچسب بخش‌ها + زیرشاخه‌های درختی */
+    document.addEventListener('click', function (e) {
+        if (!e.target || e.target.id !== 'side-collapse') return;
+        document.querySelectorAll('#sidebar-nav .nav-group').forEach(function (g) { g.classList.add('collapsed'); });
+        document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) { lb.classList.add('sec-collapsed'); });
+        document.querySelectorAll('#sidebar-nav .nav-sub-tree').forEach(function (t) { _navApplySubState(t, true); });
     });
 
     /* بازنشانی ترتیب */

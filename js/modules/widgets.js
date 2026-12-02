@@ -66,19 +66,14 @@ function renderWidgetOrderUI() {
 
     var names = {
         calendar: '📅 تقویم هفتگی',
-        calendarNext3: '📅 ۳ روز آتی',
-        calendarDay: '📆 روز جاری',
-        calendarAgenda: '📋 دستورکار',
         todayChecklistPersonal: '⭐ چک‌لیست شخصی',
         todayChecklistFamily: '🏠 چک‌لیست خانواده',
         todayChecklistWork: '💼 چک‌لیست شغلی',
-        bankTotal: '🏦 مانده کل بانک',
         bankBalances: '🏦 مانده حساب های بانکی',
         cashBalances: '💰 صندوق‌ها',
         upcomingInstallments: '⏰ اقساط ۳ روز آینده',
         birthdays: '🎂 تولدها',
-        liveRates: '💱 نرخ لحظه‌ای ارز و طلا (ریال)',
-        tgjuRates: '💱 نرخ لحظه‌ای ارز و طلا (TGJU)'
+        liveRates: '💱 نرخ لحظه‌ای ارز و طلا (ریال)'
     };
 
     var order = state.widgetOrder || [];
@@ -226,21 +221,6 @@ function getBirthdayInfo(birthStr) {
     };
 }
 
-function updateHomeBankTotal() {
-    var el = document.getElementById('home-bank-total');
-    if (!el) return;
-
-    var banks = DB.load('bankAccounts', []);
-    var total = 0;
-    for (var i = 0; i < banks.length; i++) {
-        var b = banks[i];
-        if (b.status === 'inactive' || b.active === false) continue;
-        if (!isVisibleInDash(b)) continue;
-        total += getBankBalance(b.id);
-    }
-    el.innerHTML = moneyHtml(total) + ' ' + currencyLabel();
-}
-
 /* ============================================================
    ویجت مانده حساب‌های بانکی
    ============================================================ */
@@ -288,6 +268,8 @@ function renderBankBalancesWidget() {
              +    '<div class="meta">'
              +      (b.branchName ? esc(b.branchName) + ' — ' : '')
              +      toFa(esc(b.iban || '—'))
+             +      (b.iban ? ' <button type="button" class="row-btn open copy-btn" data-copy="' + esc(normalizeDigits(String(b.iban)).replace(/\s/g, '')) + '" title="کپی شبا (متن خام)" style="font-size:.75rem;padding:1px 6px">📋 شبا</button>' : '')
+             +      ' <button type="button" class="row-btn open copy-btn" data-copy="' + (bal ? bal : '') + '" title="کپی مانده (متن خام)" style="font-size:.75rem;padding:1px 6px">📋 مانده</button>'
              +    '</div>'
              +  '</div>'
              +  '<div class="amounts-grid">'
@@ -806,7 +788,9 @@ function updateHomeUpcomingInstallments() {
                     : '')
              +    '</div>'
              +  '</div>'
-             +  '<div class="amount">' + moneyHtml(u.amount || 0) + '</div>'
+             +  '<div class="amount" style="display:flex;align-items:center;gap:4px">' + moneyHtml(u.amount || 0)
+             +    ' <button type="button" class="row-btn open copy-btn" data-copy="' + (Number(u.amount) || 0) + '" title="کپی مبلغ (متن خام — قابل پیست در همراه بانک)" style="font-size:.75rem;padding:1px 6px">📋</button>'
+             +  '</div>'
              +  '</div>';
     });
 
@@ -1127,10 +1111,19 @@ function updateHomeWidgets() {
     applyWidgetOrder();
     applyWidgetVisibility();
 
+    /* ✅ v2.8.2 — دکمه‌های 📋 کپی متن خام (مبلغ قسط/شبا) — یک‌بار روی سند */
+    if (!window._copyBtnDelegated) {
+        window._copyBtnDelegated = true;
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest ? e.target.closest('.copy-btn[data-copy]') : null;
+            if (!btn) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof copyPlainText === 'function') copyPlainText(btn.getAttribute('data-copy'));
+        });
+    }
+
     if (state.widgets.calendar)          renderCalendarWidget();
-    if (state.widgets.calendarNext3)     { }
-    if (state.widgets.calendarDay)       { }
-    if (state.widgets.calendarAgenda)    { }
 
     if (state.widgets.todayChecklistPersonal && typeof renderTodayChecklistWidget === 'function') {
         renderTodayChecklistWidget('personal');
@@ -1142,7 +1135,6 @@ function updateHomeWidgets() {
         renderTodayChecklistWidget('work');
     }
 
-    if (state.widgets.bankTotal)             updateHomeBankTotal();
     if (state.widgets.bankBalances)          renderBankBalancesWidget();
     if (state.widgets.cashBalances)          renderCashBalancesWidget();
     if (state.widgets.upcomingInstallments)  updateHomeUpcomingInstallments();
@@ -1174,7 +1166,6 @@ window.getBankBalance                  = getBankBalance;
 window.getCashBoxBalance               = getCashBoxBalance;
 window.isVisibleInDash                 = isVisibleInDash;
 window.getBirthdayInfo                 = getBirthdayInfo;
-window.updateHomeBankTotal             = updateHomeBankTotal;
 window.renderBankBalancesWidget        = renderBankBalancesWidget;
 window.renderCashBalancesWidget        = renderCashBalancesWidget;
 window.renderBirthdaysWidget           = renderBirthdaysWidget;

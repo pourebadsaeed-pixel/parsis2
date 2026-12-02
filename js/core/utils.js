@@ -80,6 +80,37 @@ function uid() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+/* ============================================================
+   ✅ v2.8.2 — کپی متن خام در کلیپ‌بورد
+   مقدار ارقام فارسی/عربی به انگلیسی، جداکننده‌ها/فاصله‌ها/نویسه‌های
+   کنترلی حذف می‌شوند تا خروجی همیشه «متن تمیز» باشد و در هر جای
+   دیگر (مثل باکس مبلغ یا شبا در اپ همراه بانک) قابل پیست شود.
+   ============================================================ */
+function copyPlainText(text, okMsg) {
+    var clean = normalizeDigits(String(text === undefined || text === null ? '' : text))
+        .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
+        .replace(/[٬,\u066C\s]/g, '');
+    var promise;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        promise = navigator.clipboard.writeText(clean);
+    } else {
+        var ta = document.createElement('textarea');
+        ta.value = clean;
+        ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        promise = Promise.resolve();
+    }
+    promise.then(function () {
+        if (typeof showToast === 'function') showToast(okMsg || ('📋 کپی شد: ' + clean));
+    }).catch(function () {
+        if (typeof showToast === 'function') showToast('⚠️ کپی نشد — دستی انتخاب و کپی کنید');
+    });
+    return clean;
+}
+
 function esc(s) {
     if (s === undefined || s === null) return '';
     return String(s)
@@ -354,6 +385,7 @@ window.normFaStrict      = normFaStrict;
 window.faMatch           = faMatch;
 window.pad2              = pad2;
 window.uid               = uid;
+window.copyPlainText     = copyPlainText;
 window.esc               = esc;
 window.formatRaw         = formatRaw;
 window.formatMoney       = formatMoney;

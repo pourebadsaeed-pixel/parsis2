@@ -219,11 +219,15 @@ function renderFacilityFullSummary(rows) {
         + '<th class="print-hide">عملیات</th></tr></thead><tbody>';
 
     var sumInit = 0, sumPaid = 0, sumUnpaid = 0, sumInsCount = 0, sumPaidCount = 0, sumUnpaidCount = 0, sumOverdue = 0;
+    /* ✅ v2.8.2 — جمع «اولین اقساط پرداخت‌نشده» (مثل جمع پرداخت/باقی‌مانده) */
+    var sumFirstUnpaid = 0, minFirstUnpaidDate = '';
 
     for (var i = 0; i < rows.length; i++) {
         var r = rows[i]; var f = r.f;
         sumInit += Number(f.initial || 0); sumPaid += r.paidAmt; sumUnpaid += r.unpaidAmt;
         sumInsCount += r.insCount; sumPaidCount += r.paidCount; sumUnpaidCount += r.unpaidCount; sumOverdue += r.overdueCount;
+        sumFirstUnpaid += r.firstUnpaidAmount;
+        if (r.firstUnpaidDate && (!minFirstUnpaidDate || r.firstUnpaidDate < minFirstUnpaidDate)) minFirstUnpaidDate = r.firstUnpaidDate;
 
         var catB = (f.category === 'scheduled') ? '<span class="badge badge-cat-sch">زمان‌بندی</span>' : '<span class="badge badge-cat-fac">تسهیلات</span>';
         var stB = r.settled ? '<span class="badge badge-settled">تسویه</span>' : '<span class="badge badge-active">جاری</span>';
@@ -257,7 +261,7 @@ function renderFacilityFullSummary(rows) {
             + '<td class="num" style="color:#1e9e6a">' + toFa(sumPaidCount) + '</td>' // 8 PaidCount
             + '<td class="num" style="color:#c47c00">' + toFa(sumUnpaidCount) + '</td>' // 9 UnpaidCount
             + '<td class="num">' + toFa(sumOverdue) + '</td>' // 10 Overdue
-            + '<td></td>' // 11 FirstUnpaid
+            + '<td dir="ltr" style="font-weight:bold">' + (sumFirstUnpaid ? ((hide ? '—' : fmtRep(sumFirstUnpaid, 'rff')) + ' <span class="muted" style="font-size:0.7rem">(' + toFa(minFirstUnpaidDate) + ')</span>') : '—') + '</td>' // 11 FirstUnpaid — ✅ v2.8.2 جمع
             + '<td></td>' // 12 LastPaid
             + '<td></td>' // 13 LastInsDate
             + '<td></td>' // 14 Status

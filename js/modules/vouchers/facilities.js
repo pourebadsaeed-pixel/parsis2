@@ -20,6 +20,51 @@ function refreshFacBankSelect() {
     }
 }
 
+/* ============================================================
+   ✅ v2.8.2 — معین تسهیلات در فرم (رفع «مخفی/خراب شدن پیش‌فرض»)
+   قبلاً فیلد معین اصلاً در فرم نبود؛ هنگام پرداخت قسط با prompt()
+   خام پرسیده می‌شد و ویرایش تسهیلات moeinId ذخیره‌شده را هم پاک می‌کرد.
+   حالا: فیلد معین با پیش‌فرضِ حساب مرتبط با «تسهیلات» + راهنمای تفصیلی.
+   ============================================================ */
+function facMoeinAccounts() {
+    var leaves = (typeof getLeafAccounts === 'function') ? getLeafAccounts() : [];
+    if (typeof sortAccountsByCode === 'function') leaves = sortAccountsByCode(leaves);
+    return leaves;
+}
+
+function updateFacDetailHint(moeinId) {
+    var hint = document.getElementById('fc-detail-hint');
+    if (!hint) return;
+    var acc = moeinId ? DB.load('accounts', []).find(function (a) { return a.id === moeinId; }) : null;
+    var linked = !!(acc && acc.links && acc.links.indexOf('facility') !== -1);
+    hint.value = linked ? 'خودِ این تسهیلات (خودکار در سند قسط)' : '—';
+}
+
+function refreshFacMoeinSelect(currentVal) {
+    var sel = document.getElementById('fc-moein');
+    if (!sel) return;
+    var leaves = facMoeinAccounts();
+    var defId = (typeof getFacilityMoeinId === 'function') ? getFacilityMoeinId() : '';
+
+    var prev = (currentVal !== undefined && currentVal !== null) ? currentVal : sel.value;
+    sel.innerHTML = '<option value="">— معین —</option>';
+    for (var i = 0; i < leaves.length; i++) {
+        var o = document.createElement('option');
+        o.value = leaves[i].id;
+        var mark = (leaves[i].links && leaves[i].links.indexOf && leaves[i].links.indexOf('facility') !== -1) ? ' ⭐' : '';
+        o.textContent = (leaves[i].code || '') + ' — ' + (leaves[i].name || '') + mark;
+        sel.appendChild(o);
+    }
+    var chosen = (prev && leaves.some(function (a) { return a.id === prev; })) ? prev : (defId || '');
+    sel.value = chosen;
+    updateFacDetailHint(chosen);
+
+    if (!sel.dataset.boundMoein) {
+        sel.dataset.boundMoein = '1';
+        sel.addEventListener('change', function () { updateFacDetailHint(sel.value); });
+    }
+}
+
 function refreshRffBankSelect() {
     var sel = document.getElementById('rff-bank');
     if (!sel) return;
@@ -175,6 +220,8 @@ function loadFacilityIntoForm(f) {
         setVal('fc-name', f.name || '');
         setVal('fc-category', f.category || 'facility');
         setVal('fc-bank', f.bankId || '');
+        /* ✅ v2.8.2 — معین: مقدار ذخیره‌شده یا پیش‌فرض مرتبط با تسهیلات */
+        refreshFacMoeinSelect(f.moeinId || ((typeof getFacilityMoeinId === 'function') ? getFacilityMoeinId() : ''));
         setVal('fc-date', f.date || '');
         setVal('fc-initial', f.initial ? formatRaw(f.initial) : '');
         setVal('fc-paid', f.paid ? formatRaw(f.paid) : '');
@@ -221,6 +268,8 @@ function loadFacilityForInstallments(f) {
         setVal('fc-name', f.name || '');
         setVal('fc-category', f.category || 'facility');
         setVal('fc-bank', f.bankId || '');
+        /* ✅ v2.8.2 — معین: مقدار ذخیره‌شده یا پیش‌فرض مرتبط با تسهیلات */
+        refreshFacMoeinSelect(f.moeinId || ((typeof getFacilityMoeinId === 'function') ? getFacilityMoeinId() : ''));
         setVal('fc-date', f.date || '');
         setVal('fc-initial', f.initial ? formatRaw(f.initial) : '');
         setVal('fc-paid', f.paid ? formatRaw(f.paid) : '');
@@ -446,6 +495,8 @@ function clearFacForm() {
     });
     document.getElementById('fc-category').value = 'facility';
     document.getElementById('fc-bank').value = '';
+    /* ✅ v2.8.2 — معین به پیش‌فرض (حساب مرتبط با تسهیلات) برمی‌گردد */
+    refreshFacMoeinSelect();
     var insCard = document.getElementById('fac-installments-card');
     if (insCard) insCard.style.display = 'none';
 
@@ -472,6 +523,8 @@ function saveFacility() {
         name: name,
         category: document.getElementById('fc-category').value,
         bankId: document.getElementById('fc-bank').value,
+        /* ✅ v2.8.2 — معین تسهیلات از فرم ذخیره می‌شود (قبلاً موقع ویرایش پاک می‌شد) */
+        moeinId: (document.getElementById('fc-moein') || {}).value || '',
         date: normalizeDigits(document.getElementById('fc-date').value),
         initial: init,
         paid: tp,
@@ -550,12 +603,25 @@ function payInstallment(facilityId, installmentIdx) {
     var facDetailId = '';
 
     if (!facMoeinId) {
-        var leaves = accounts.filter(function (a) {
+        /* ✅ v2.8.2 — بدون prompt خام: اول معین فرم (اگر باز است)، بعد
+           حساب مرتبط با «تسهیلات» در چارت به‌صورت خودکار انتخاب می‌شود */
+        var formMoein = (document.getElementById('fc-moein') || {}).value || '';
+        var linkedMoein = (typeof getFacilityMoeinId === 'function') ? getFacilityMoeinId() : '';
+        facMoeinId = formMoein || linkedMoein || '';
+    }
+
+    if (facMoeinId) {
+        facilities.forEach(function (ff) {
+            if (ff.id === facilityId) ff.moeinId = facMoeinId;
+        });
+        DB.save('facilities', facilities);
+    } else {
+        var leaves2 = accounts.filter(function (a) {
             return !accounts.some(function (x) { return x.parent === a.id; });
         });
-        if (leaves.length === 0) { alert('چارت حساب خالی است.'); return; }
+        if (leaves2.length === 0) { alert('چارت حساب خالی است.'); return; }
 
-        var opts = leaves.map(function (a, i) {
+        var opts = leaves2.map(function (a, i) {
             return (i + 1) + '. ' + a.code + ' — ' + a.name;
         }).join('\n');
         var ans = prompt(
@@ -564,24 +630,20 @@ function payInstallment(facilityId, installmentIdx) {
             opts + '\n\nشماره:', '1'
         );
         if (!ans) return;
-        var idx = Number(normalizeDigits(ans)) - 1;   /* ← این خط اینجا کامل شد */
-        if (isNaN(idx) || idx < 0 || idx >= leaves.length) { alert('نامعتبر.'); return; }
-        facMoeinId = leaves[idx].id;
+        var idx = Number(normalizeDigits(ans)) - 1;
+        if (isNaN(idx) || idx < 0 || idx >= leaves2.length) { alert('نامعتبر.'); return; }
+        facMoeinId = leaves2[idx].id;
 
         facilities.forEach(function (ff) {
             if (ff.id === facilityId) ff.moeinId = facMoeinId;
         });
         DB.save('facilities', facilities);
+    }
 
-        var facAcc = accounts.find(function (a) { return a.id === facMoeinId; });
-        if (facAcc && facAcc.links && facAcc.links.indexOf('facility') !== -1) {
-            facDetailId = facilityId;
-        }
-    } else {
-        var facAcc2 = accounts.find(function (a) { return a.id === facMoeinId; });
-        if (facAcc2 && facAcc2.links && facAcc2.links.indexOf('facility') !== -1) {
-            facDetailId = facilityId;
-        }
+    /* ✅ v2.8.2 — اگر معین به «تسهیلات» مرتبط باشد، تفصیلی خودکار = خود تسهیلات */
+    var facAccL = accounts.find(function (a) { return a.id === facMoeinId; });
+    if (facAccL && facAccL.links && facAccL.links.indexOf('facility') !== -1) {
+        facDetailId = facilityId;
     }
 
     var bank = DB.load('bankAccounts', []).find(function (b) { return b.id === f.bankId; });

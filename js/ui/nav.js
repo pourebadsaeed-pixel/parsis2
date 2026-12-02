@@ -143,6 +143,10 @@ function initSidebarSearch() {
 
     function snapshotState() {
         var snap = { groups: {}, secs: {}, subs: {} };
+        /* ✅ v2.8.2 — وضعیت گروه پرکاربردها هم ذخیره می‌شود تا بعد از
+           پاک‌کردن جستجو دقیقاً برگردد */
+        var freq = document.getElementById('nav-frequent-group');
+        snap.freqDisplay = freq ? freq.style.display : null;
         document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (g) {
             var gid = g.getAttribute('data-nav-group') || g.id || '';
             snap.groups[gid] = g.classList.contains('collapsed');
@@ -184,7 +188,12 @@ function initSidebarSearch() {
             });
             g.querySelectorAll('.nav-item-btn').forEach(function (b) { b.style.display = ''; b.classList.remove('nav-sec-hidden'); });
         });
-        /* ✅ v2.8.1 — وضعیت بخش‌های جمع‌شده دوباره روی آیتم‌ها اعمال می‌شود */
+        /* ✅ v2.8.2 — وضعیت گروه پرکاربردها بازگردانی می‌شود */
+        var freq = document.getElementById('nav-frequent-group');
+        if (freq && inp._navTreeSnap && inp._navTreeSnap.freqDisplay !== null) {
+            freq.style.display = inp._navTreeSnap.freqDisplay;
+        }
+        /* ✅ v2.8.2 — وضعیت بخش‌های جمع‌شده دوباره روی آیتم‌ها اعمال می‌شود */
         _navReapplySecCollapse();
     }
 
@@ -197,19 +206,25 @@ function initSidebarSearch() {
         }
         if (!inp._navTreeSnap) inp._navTreeSnap = snapshotState();
 
-        document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (group) {
-            /* ✅ عنوان گروه و برچسب بخش‌ها و زیرمجموعه‌ها همه جستجو می‌شوند */
-            var gTitle = _normFaSearch((group.querySelector('.nav-group-title .nav-item-label') || {}).textContent);
-            var gMatch = !!(gTitle && gTitle.indexOf(q) !== -1);
-            var anyMatch = gMatch;
+        /* ✅ v2.8.2 — در حین جستجو گروه «پرکاربردها» کاملاً مخفی می‌شود
+           تا فقط نتایج جستجو دیده شوند («فقط اون رو بیاره») */
+        var freqNow = document.getElementById('nav-frequent-group');
+        if (freqNow) freqNow.style.display = 'none';
 
-            var secMatch = {};
+        document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (group) {
+            /* ✅ v2.8.2 — جستجوی سخت‌گیرانه: فقط خودِ آیتم‌ها (فرم/گزارش)
+               فیلتر می‌شوند. عنوان گروه فقط در حالت «دقیقاً برابر» کل گروه
+               را باز می‌کند؛ خوردن جزئیِ عنوان گروه دیگر همهٔ آیتم‌های
+               نامربوط را نشان نمی‌دهد (درخواست کاربر: «فقط اون رو بیاره»). */
+            var gTitle = _normFaSearch((group.querySelector('.nav-group-title .nav-item-label') || {}).textContent);
+            var gExact = !!(gTitle && gTitle === q);
+            var anyMatch = gExact;
+
             var secExact = {};
             var secHasVisible = {};
             group.querySelectorAll('.nav-group-items .nav-sec-label').forEach(function (lb) {
                 var key = lb.getAttribute('data-nav-sec') || '';
                 var t = _normFaSearch((lb.querySelector('.nav-sec-txt') || {}).textContent);
-                secMatch[key] = !!(t && t.indexOf(q) !== -1);
                 /* ✅ v2.8.1 — «مرور کل بخش» فقط وقتی عبارت جستجو دقیقاً
                    برابر عنوان بخش باشد (مثلاً «گزارش‌ها»)؛ وقتی فقط کلمه‌ای
                    از عنوان بخش بخورد (مثلاً «گزارش»)، فقط آیتم‌هایی که
@@ -225,7 +240,8 @@ function initSidebarSearch() {
                 var labelEl = row.querySelector('.nav-item-label');
                 var rowLabel = _normFaSearch(labelEl ? labelEl.textContent : '');
                 var secId = row.getAttribute('data-sec') || '';
-                var rowMatch = gMatch || secExact[secId] || !!(rowLabel && rowLabel.indexOf(q) !== -1);
+                /* ✅ v2.8.2 — فقط برچسب خودِ آیتم (یا اسم دقیق بخش/گروه) */
+                var rowMatch = gExact || secExact[secId] || !!(rowLabel && rowLabel.indexOf(q) !== -1);
 
                 if (row.classList.contains('nav-sub-tree')) {
                     /* ✅ v2.8.1 — فرزندان درخت «فردبه‌فرد» فیلتر می‌شوند؛
@@ -264,10 +280,11 @@ function initSidebarSearch() {
                 }
             });
 
-            /* برچسب بخش‌ها فقط وقتی دیده می‌شوند که خودشان یا محتوایشان بخورد */
+            /* برچسب بخش‌ها فقط وقتی دیده می‌شوند که آیتمی از آن بخش پیدا شده
+               باشد یا عبارت دقیقاً برابر اسم بخش باشد (مرور کل بخش) */
             group.querySelectorAll('.nav-sec-label').forEach(function (lb) {
                 var sid = lb.getAttribute('data-nav-sec') || '';
-                var vis = gMatch || secMatch[sid] || secHasVisible[sid];
+                var vis = gExact || secExact[sid] || secHasVisible[sid];
                 lb.style.display = vis ? '' : 'none';
                 if (vis) lb.classList.remove('sec-collapsed');
             });
@@ -383,10 +400,8 @@ function bindSidebarNav() {
         if (hTab) { setHomePage(Number(hTab.getAttribute('data-home-page'))); return; }
     });
 
-    var sideExpand = document.getElementById('side-expand');
-    if (sideExpand) sideExpand.onclick = function () { document.querySelectorAll('.nav-group').forEach(function (g) { g.classList.remove('collapsed'); }); };
-    var sideCollapse = document.getElementById('side-collapse');
-    if (sideCollapse) sideCollapse.onclick = function () { document.querySelectorAll('.nav-group').forEach(function (g) { g.classList.add('collapsed'); }); };
+    /* ✅ v2.8.2 — هندلرهای قدیمی «باز/بستن همه» (فقط گروه‌ها) حذف شدند؛
+       نسخهٔ کامل در nav-menu.js است: گروه + برچسب بخش + زیرشاخهٔ درختی */
 }
 
 window.openSidebar = openSidebar;
