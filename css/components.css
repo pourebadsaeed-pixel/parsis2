@@ -17,6 +17,11 @@
   -webkit-backdrop-filter: blur(20px);
 }
 .card:hover { box-shadow:var(--shadow-md); }
+/* ✅ v2.8.5 — کارت فیلتر گزارش‌ها باید بالاتر از کارت گزارش باشد:
+   backdrop-filter روی هر .card یک زمینهٔ انباشت (stacking context) می‌سازد و
+   کارتِ گزارش که بعد از کارت فیلتر در DOM می‌آید، روی دراپ‌داونِ
+   دسته‌بندی‌های باز‌شده می‌افتاد («دسته‌بندی‌ها پشت گزارش پنهان شده»). */
+.cf-filter-card { z-index: 30; }
 .card.collapsed > *:not(.card-collapse-btn):not(.card-collapse-header) { display:none !important; }
 .card-collapse-btn {
   position:absolute;
