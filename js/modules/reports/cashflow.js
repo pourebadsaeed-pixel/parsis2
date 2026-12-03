@@ -929,6 +929,114 @@ function buildCashFlowDescSummaryForDash() {
 }
 
 /* ============================================================
+   ✅ v2.8.7 — چاپ اختصاصی با پشتیبانی از افقی/عمودی و Fit to Page
+   (همان الگوی گزارش دفاتر — printLedgerReport)
+   ============================================================ */
+function cfDateRangeText(fromId, toId) {
+    var f = normalizeDigits((document.getElementById(fromId) || {}).value || '').trim();
+    var t = normalizeDigits((document.getElementById(toId) || {}).value || '').trim();
+    if (!f && !t) return '';
+    return 'از تاریخ: ' + toFa(f) + (t ? ' | تا تاریخ: ' + toFa(t) : '');
+}
+
+function printCashflowReport(selector, title, orientation, dateRange) {
+    var activePage = document.querySelector('.page.active');
+    var targetEl = activePage ? activePage.querySelector(selector) : null;
+    if (!targetEl) targetEl = document.querySelector(selector);
+    if (!targetEl) { alert('محتوایی برای چاپ یافت نشد.'); return; }
+
+    var clone = targetEl.cloneNode(true);
+
+    // ✅ ۱. برای هر جدول: حذف ستون‌های مخفی + عرض ثابت و مساوی (مانند گزارش دفاتر)
+    var srcTables = targetEl.querySelectorAll('table');
+    var cloneTables = clone.querySelectorAll('table');
+    for (var t = 0; t < cloneTables.length; t++) {
+        var tbl = cloneTables[t];
+        var hiddenIndices = [];
+        var visibleCount = tbl.querySelectorAll('thead th').length;
+        if (srcTables[t]) {
+            var srcThs = srcTables[t].querySelectorAll('thead th');
+            for (var i = 0; i < srcThs.length; i++) {
+                if (srcThs[i].style.display === 'none') hiddenIndices.push(i);
+            }
+            visibleCount = srcThs.length - hiddenIndices.length;
+        }
+        if (visibleCount < 1) visibleCount = 1;
+
+        var cloneRows = tbl.querySelectorAll('tr');
+        for (var ri = 0; ri < cloneRows.length; ri++) {
+            var tr = cloneRows[ri];
+            for (var k = hiddenIndices.length - 1; k >= 0; k--) {
+                var idx = hiddenIndices[k];
+                if (tr.children[idx]) tr.children[idx].remove();
+            }
+        }
+
+        // ✅ ۲. رفع فضای خالی در چاپ: کلاس table-wrap روی کانتینر همان جدول
+        var wrap = tbl.closest('.table-wrap');
+        if (wrap) {
+            wrap.style.overflow = 'visible';
+            wrap.style.display = 'block';
+            wrap.style.width = '100%';
+        }
+
+        // ✅ ۳. عرض داینامیک و مساوی ستون‌های نمایان
+        tbl.style.tableLayout = 'fixed';
+        tbl.style.width = '100%';
+        var oldColgroup = tbl.querySelector('colgroup');
+        if (oldColgroup) oldColgroup.remove();
+        var newColgroup = document.createElement('colgroup');
+        for (var c = 0; c < visibleCount; c++) {
+            var col = document.createElement('col');
+            col.style.width = (100 / visibleCount).toFixed(2) + '%';
+            newColgroup.appendChild(col);
+        }
+        tbl.insertBefore(newColgroup, tbl.firstChild);
+    }
+
+    // ✅ ۴. حذف دکمه‌ها و عناصر غیرچاپی
+    var toRemove = clone.querySelectorAll('button, .row-actions, .no-print, .print-hide, .col-resizer, .col-filter-btn');
+    for (var r = 0; r < toRemove.length; r++) toRemove[r].remove();
+
+    var pageSize = (orientation === 'landscape') ? 'A4 landscape' : 'A4 portrait';
+
+    var htmlContent =
+        '<!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="UTF-8"><title>' + esc(title) + '</title>' +
+        '<style>' +
+        '@page { ' +
+            'size: ' + pageSize + '; ' +
+            'margin: 4mm 4mm 8mm 4mm; ' +
+            '@bottom-center { content: "صفحه " counter(page) " از " counter(pages); font-family: Tahoma; font-size: 7pt; color: #475569; font-weight: bold; } ' +
+            '@top-center { content: "' + esc(title) + '"; font-family: Tahoma; font-size: 7pt; color: #94a3b8; } ' +
+        '}' +
+        'body { font-family: Tahoma, Arial, sans-serif; direction: rtl; color: #000; margin: 0; padding: 0; }' +
+        '.header { text-align: center; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 2px solid #1e40af; }' +
+        '.header h1 { font-size: 12pt; margin: 0 0 3px 0; color: #1e40af; font-weight: 900; }' +
+        '.date-range { font-size: 8pt; color: #475569; font-weight: bold; }' +
+        '.table-wrap { overflow: visible !important; width: 100% !important; }' +
+        'table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse; margin-bottom: 0 !important; page-break-inside: auto !important; }' +
+        'th, td { border: 1px solid #64748b; padding: 2px 1px !important; text-align: center; vertical-align: middle; font-size: 6.5pt !important; white-space: normal !important; word-wrap: break-word !important; line-height: 1.2; }' +
+        'th { background-color: #e2e8f0 !important; font-weight: bold !important; color: #1e40af; font-size: 7pt !important; }' +
+        '.num { direction: ltr; font-family: Arial, Tahoma, sans-serif; font-variant-numeric: tabular-nums; }' +
+        'td.cf-neg, .neg-money { color: #dc2626 !important; font-weight: 800; }' +
+        'td.cf-pos { color: #059669 !important; }' +
+        'tr.cf-bank-row td, tr.cf-cash-row td { background-color: #f1f5f9 !important; font-weight: 800 !important; }' +
+        'tr { page-break-inside: avoid !important; page-break-after: auto !important; }' +
+        'thead { display: table-header-group; }' +
+        '.row-actions, button, .print-hide { display: none !important; }' +
+        '</style></head><body>' +
+        '<div class="header">' +
+            '<h1>' + esc(title) + '</h1>' +
+            (dateRange ? '<div class="date-range">' + esc(dateRange) + '</div>' : '') +
+        '</div>' +
+        '<div>' + clone.innerHTML + '</div>' +
+        '</body></html>';
+
+    // ✅ چاپ نیتیو (اندروید) یا iframe مخفی (مرورگر) — همان زیرساخت گزارش دفاتر
+    printHtmlContent(htmlContent, { title: title });
+}
+
+/* ============================================================
    ✅ bind دکمه‌ها
    ============================================================ */
 function bindCashFlowReportButtons() {
@@ -953,15 +1061,29 @@ function bindCashFlowReportButtons() {
     }
 
     var printCf = document.getElementById('cf-print');
-    if (printCf && !printCf.dataset.bound) {
-        printCf.dataset.bound = '1';
-        printCf.addEventListener('click', function () {
-            if (typeof printHtmlReport === 'function') {
-                printHtmlReport('#cf-result', 'پیش‌بینی روزانه نقدینگی');
-            } else {
-                alert('تابع چاپ در دسترس نیست.');
-            }
-        });
+    if (printCf) {
+        // ✅ v2.8.7 — سلکت جهت چاپ افقی/عمودی (مانند گزارش دفاتر)
+        if (!document.getElementById('cf-print-orientation')) {
+            var cfSel = document.createElement('select');
+            cfSel.id = 'cf-print-orientation';
+            cfSel.style.cssText = 'padding: 0 16px; border-radius: 12px; border: 1.5px solid var(--primary); background: var(--primary-light); color: var(--primary-dark); font-family: inherit; font-size: 0.9rem; font-weight: 800; cursor: pointer; height: 42px; display: inline-flex; align-items: center; outline: none;';
+            cfSel.innerHTML = '<option value="landscape">🖨 افقی (Fit to Page)</option><option value="portrait">🖨 عمودی (Portrait)</option>';
+            printCf.parentNode.insertBefore(cfSel, printCf);
+        }
+        if (!printCf.dataset.bound) {
+            printCf.dataset.bound = '1';
+            printCf.addEventListener('click', function () {
+                var orientEl = document.getElementById('cf-print-orientation');
+                var orient = orientEl ? orientEl.value : 'landscape';
+                if (typeof printCashflowReport === 'function') {
+                    printCashflowReport('#cf-result', 'پیش‌بینی روزانه نقدینگی', orient, cfDateRangeText('cf-from', 'cf-to'));
+                } else if (typeof printHtmlReport === 'function') {
+                    printHtmlReport('#cf-result', 'پیش‌بینی روزانه نقدینگی');
+                } else {
+                    alert('تابع چاپ در دسترس نیست.');
+                }
+            });
+        }
     }
 
     var exportCf = document.getElementById('cf-export');
@@ -994,13 +1116,27 @@ function bindCashFlowReportButtons() {
     }
 
     var printCfd = document.getElementById('cfd-print');
-    if (printCfd && !printCfd.dataset.bound) {
-        printCfd.dataset.bound = '1';
-        printCfd.addEventListener('click', function () {
-            if (typeof printHtmlReport === 'function') {
-                printHtmlReport('#cfd-result', 'گردش وجه نقد');
-            }
-        });
+    if (printCfd) {
+        // ✅ v2.8.7 — سلکت جهت چاپ افقی/عمودی (مانند گزارش دفاتر)
+        if (!document.getElementById('cfd-print-orientation')) {
+            var cfdSel = document.createElement('select');
+            cfdSel.id = 'cfd-print-orientation';
+            cfdSel.style.cssText = 'padding: 0 16px; border-radius: 12px; border: 1.5px solid var(--primary); background: var(--primary-light); color: var(--primary-dark); font-family: inherit; font-size: 0.9rem; font-weight: 800; cursor: pointer; height: 42px; display: inline-flex; align-items: center; outline: none;';
+            cfdSel.innerHTML = '<option value="landscape">🖨 افقی (Fit to Page)</option><option value="portrait">🖨 عمودی (Portrait)</option>';
+            printCfd.parentNode.insertBefore(cfdSel, printCfd);
+        }
+        if (!printCfd.dataset.bound) {
+            printCfd.dataset.bound = '1';
+            printCfd.addEventListener('click', function () {
+                var orientEl = document.getElementById('cfd-print-orientation');
+                var orient = orientEl ? orientEl.value : 'landscape';
+                if (typeof printCashflowReport === 'function') {
+                    printCashflowReport('#cfd-result', 'گردش وجه نقد', orient, cfDateRangeText('cfd-from', 'cfd-to'));
+                } else if (typeof printHtmlReport === 'function') {
+                    printHtmlReport('#cfd-result', 'گردش وجه نقد');
+                }
+            });
+        }
     }
 
     var exportCfd = document.getElementById('cfd-export');
@@ -1036,5 +1172,6 @@ window.runCashFlowReport               = runCashFlowReport;
 window.runCashFlowByDescReport         = runCashFlowByDescReport;
 window.buildCashFlowDescSummaryForDash = buildCashFlowDescSummaryForDash;
 window.bindCashFlowReportButtons       = bindCashFlowReportButtons;
+window.printCashflowReport             = printCashflowReport;
 
 console.log('✅ [modules/reports/cashflow.js] loaded');
