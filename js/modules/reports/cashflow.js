@@ -57,6 +57,25 @@ function computeBankBalanceAtDate() {
     return computeBankBalanceLatest();
 }
 
+/* ✅ v2.8.6 — مانده لحظه‌ای صندوق‌ها (جمع همهٔ صندوق‌ها)؛ دقیقاً با همان منطقِ
+   computeBankBalanceLatest (فقط اسناد تأییدشده + رعایت مجوزها) تا با کارت خزانه هم‌خوان باشد. */
+function computeCashBoxBalanceLatest() {
+    var vouchers = (typeof permsFilterVouchers === 'function' ? permsFilterVouchers(DB.load('vouchers', [])) : DB.load('vouchers', []));
+    var cashBoxes = DB.load('cashBoxes', []);
+    var cbIds = cashBoxes.map(function (c) { return c.id; });
+    var total = 0;
+
+    vouchers.forEach(function (v) {
+        if (v.status !== 'approved') return;
+        (v.lines || []).forEach(function (line) {
+            if (line.details && line.details.cashbox && cbIds.indexOf(line.details.cashbox) !== -1) {
+                total += (Number(line.debit) || 0) - (Number(line.credit) || 0);
+            }
+        });
+    });
+    return total;
+}
+
 function getActiveFiscalYearStart() {
     var periods = DB.load('fiscalPeriods', []);
     var p = periods.find(function (x) { return x.id === state.activePeriodId; });
@@ -118,29 +137,6 @@ function injectCfCollapseStyle() {
     +   'visibility:visible !important;'
     +   'opacity:1 !important;'
     + '}'
-    /* ✅ v2.8.5 — نوار «مانده فعلی بانک‌ها» بالای جدول (خارج از ستون مانده در خط) */
-    + '.cf-bank-strip {'
-    +   'display:flex;'
-    +   'align-items:center;'
-    +   'flex-wrap:wrap;'
-    +   'gap:6px 10px;'
-    +   'padding:10px 14px;'
-    +   'margin:0 0 12px 0;'
-    +   'border-radius:12px;'
-    +   'background:var(--primary-soft, rgba(74,144,226,0.10));'
-    +   'border:1.5px dashed var(--primary, #4a90e2);'
-    +   'font-size:0.85rem;'
-    +   'font-weight:700;'
-    +   'color:var(--text, #1e293b);'
-    + '}'
-    + '.cf-bank-strip b { font-weight:900; color:var(--primary-dark, #1d4ed8); }'
-    + '.cf-bank-strip.neg b, .cf-bank-strip.neg .cf-bank-strip-label { color:#dc2626; }'
-    + '.cf-bank-strip .cf-bank-strip-hint {'
-    +   'font-size:0.72rem;'
-    +   'font-weight:600;'
-    +   'color:var(--text-muted, #64748b);'
-    +   'flex-basis:100%;'
-    + '}'
     /* ✅ استایل اختصاصی پرینت برای حذف لیست و فیلترها */
     + '@media print {'
     +   '.cfd-multi-wrap, .cfd-multi-btn, .cfd-multi-dropdown,'
@@ -199,13 +195,14 @@ function initCfFilterCollapse() {
 }
 
 /* ============================================================
-   ✅ v2.8.2 — فیلتر دسته‌بندی‌های گزارش پیش‌بینی روزانه نقدینگی
-   (مالتی‌سلکت؛ پیش‌فرض همه انتخاب‌شده — مانده بانک / برآورد منابع /
-   برآورد هزینه / قسط). انتخاب‌ها در DOM می‌مانند و هر تغییر،
+   ✅ v2.8.6 — فیلتر دسته‌بندی‌های گزارش پیش‌بینی روزانه نقدینگی
+   (مالتی‌سلکت؛ پیش‌فرض همه انتخاب‌شده — مانده بانک / مانده صندوق /
+   برآورد منابع / برآورد هزینه / قسط). انتخاب‌ها در DOM می‌مانند و هر تغییر،
    گزارش را فوری بازسازی می‌کند.
    ============================================================ */
 var CF_CATS = [
     { key: 'bank',     label: '💰 مانده بانک' },
+    { key: 'cash',     label: '💰 مانده صندوق' },
     { key: 'source',   label: '📥 برآورد منابع' },
     { key: 'estimate', label: '📝 برآورد هزینه' },
     { key: 'facility', label: '💸 قسط' }
@@ -373,9 +370,10 @@ function runCashFlowReport() {
 
     items.sort(function (a, b) { return compareVals(a.sortDate, b.sortDate); });
 
-    /* ✅ v2.8.5 — فیلتر دسته‌بندی‌ها (پیش‌فرض: همه) */
+    /* ✅ v2.8.6 — فیلتر دسته‌بندی‌ها (پیش‌فرض: همه) */
     var cats = cfSelectedCats();
     var useBank = cats.bank !== false;
+    var useCash = cats.cash !== false;
     items = items.filter(function (it) {
         if (it.type === 'source')   return cats.source   !== false;
         if (it.type === 'facility') return cats.facility !== false;
@@ -383,29 +381,56 @@ function runCashFlowReport() {
         return true;
     });
 
-    /* ✅ v2.8.5 — «مانده در خط» از اولین ردیف جدول شروع می‌شود، نه از مانده حساب بانکی.
-       مانده بانک‌ها به‌صورت نوار شفاف بالای جدول نمایش داده می‌شود (درخواست کاربر). */
+    /* ✅ v2.8.6 — بازگشت به منطق قبلی (طبق درخواست کاربر):
+       ردیف اولِ جدول = «مانده بانک ها»، ردیف دوم = «مانده صندوق ها»، بقیه طبق قبل.
+       ستون «مانده در خط» از همین دو مانده بذرگذاری می‌شود و فقط با ردیف‌های
+       نمایانِ همین فیلتر (دسته‌بندی + بازهٔ تاریخ) جلو می‌رود؛ یعنی ماندهٔ
+       هر خط متعلق به همان فیلتر اجراشده است، نه ماندهٔ پنهانِ خارج از فیلتر. */
+    var cashBalance = computeCashBoxBalanceLatest();
     var running = 0;
 
-    var html = '<div class="cf-report">';
-
-    if (useBank) {
-        var bbText = hide ? '—'
-            : (bankBalance < 0 ? '(' + formatMoney(Math.abs(bankBalance)) + ')' : formatMoney(bankBalance));
-        html += '<div class="cf-bank-strip' + (bankBalance < 0 ? ' neg' : '') + '">'
-             +  '<span class="cf-bank-strip-label">💰 مانده فعلی بانک‌ها:</span>'
-             +  '<b>' + bbText + '</b>'
-             +  '<span class="cf-bank-strip-hint">ℹ ستون «مانده در خط» جدول، از اولین ردیف جدول محاسبه می‌شود و به مانده بانک‌ها کاری ندارد.</span>'
-             +  '</div>';
-    }
-
-    html += '<div class="table-wrap">';
+    var html = '<div class="cf-report"><div class="table-wrap">';
     html += '<table class="cf-table data-table" id="cf-table" data-table-id="cf-table"><thead><tr>'
          +  '<th>عنوان دسته</th>'
          +  '<th>تاریخ</th>'
          +  '<th>مبلغ</th>'
          +  '<th>مانده در خط</th>'
          +  '</tr></thead><tbody>';
+
+    /* ردیف ۱ — مانده فعلی بانک‌ها (طبق قبل) */
+    if (useBank) {
+        var bbCls = bankBalance < 0 ? 'cf-neg' : '';
+        var bbText = hide ? '—'
+            : (bankBalance < 0 ? '(' + formatMoney(Math.abs(bankBalance)) + ')' : formatMoney(bankBalance));
+
+        running += bankBalance;
+
+        html += '<tr class="cf-bank-row">'
+             +  '<td class="cf-cat">💰 مانده بانک ها (آخرین مانده لحظه‌ای)</td>'
+             +  '<td dir="ltr">' + toFa(fromDate) + '</td>'
+             +  '<td class="num ' + bbCls + '">' + bbText + '</td>'
+             +  '<td class="num ' + bbCls + '">' + bbText + '</td>'
+             +  '</tr>';
+    }
+
+    /* ردیف ۲ — مانده فعلی صندوق‌ها (جدید؛ «مانده در خط» = بانک + صندوق) */
+    if (useCash) {
+        var cbCls = cashBalance < 0 ? 'cf-neg' : '';
+        var cbText = hide ? '—'
+            : (cashBalance < 0 ? '(' + formatMoney(Math.abs(cashBalance)) + ')' : formatMoney(cashBalance));
+
+        running += cashBalance;
+        var cbBalCls = running < 0 ? 'cf-neg' : '';
+        var cbBalText = hide ? '—'
+            : (running < 0 ? '(' + formatMoney(Math.abs(running)) + ')' : formatMoney(running));
+
+        html += '<tr class="cf-cash-row">'
+             +  '<td class="cf-cat">💰 مانده صندوق ها (آخرین مانده لحظه‌ای)</td>'
+             +  '<td dir="ltr">' + toFa(fromDate) + '</td>'
+             +  '<td class="num ' + cbCls + '">' + cbText + '</td>'
+             +  '<td class="num ' + cbBalCls + '">' + cbBalText + '</td>'
+             +  '</tr>';
+    }
 
     items.forEach(function (it) {
         running += it.amount;
@@ -444,7 +469,7 @@ function runCashFlowReport() {
     html += '</table></div></div>';
 
     document.getElementById('cf-result').innerHTML = html;
-    document.getElementById('cf-count').textContent = toFa(items.length) + ' ردیف';
+    document.getElementById('cf-count').textContent = toFa(items.length + (useBank ? 1 : 0) + (useCash ? 1 : 0)) + ' ردیف';
 
     var unitEl = document.getElementById('cf-unit');
     if (unitEl) unitEl.textContent = 'واحد: ' + currencyLabel();
@@ -1004,6 +1029,7 @@ window.fmtFor                          = function (n, key) {
 window.fmtRep                          = function (n, key) { return window.fmtFor(n, key); };
 window.formatMoneyHTML                 = function (n) { return moneyHtml(n); };
 window.computeBankBalanceLatest        = computeBankBalanceLatest;
+window.computeCashBoxBalanceLatest     = computeCashBoxBalanceLatest;
 window.computeBankBalanceAtDate        = computeBankBalanceAtDate;
 window.getActiveFiscalYearStart        = getActiveFiscalYearStart;
 window.runCashFlowReport               = runCashFlowReport;
