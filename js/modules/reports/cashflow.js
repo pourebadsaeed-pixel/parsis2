@@ -931,12 +931,45 @@ function buildCashFlowDescSummaryForDash() {
 /* ============================================================
    ✅ v2.8.7 — چاپ اختصاصی با پشتیبانی از افقی/عمودی و Fit to Page
    (همان الگوی گزارش دفاتر — printLedgerReport)
+   ✅ v2.8.8 — فونت ۱۲ + فیت کامل ستون‌های تاریخ/مبالغ/مانده در خط
+   (بدون شکستن خط) + همهٔ فضای آزادشده به ستون «عنوان دسته»
    ============================================================ */
 function cfDateRangeText(fromId, toId) {
     var f = normalizeDigits((document.getElementById(fromId) || {}).value || '').trim();
     var t = normalizeDigits((document.getElementById(toId) || {}).value || '').trim();
     if (!f && !t) return '';
     return 'از تاریخ: ' + toFa(f) + (t ? ' | تا تاریخ: ' + toFa(t) : '');
+}
+
+/* نوع ستون بر اساس متن سرستون (پس از حذف آیکون‌های مرتب‌سازی) */
+function cfColType(headerText) {
+    var h = (headerText || '').replace(/[▲▼⇅↕]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (h.indexOf('عملیات') > -1) return 'drop';   /* ستون دکمه‌ها — در چاپ حذف می‌شود */
+    if (h.indexOf('تاریخ') > -1) return 'date';
+    if (h === '#' || h.indexOf('تعداد') > -1 || h.indexOf('درصد') > -1 || h.indexOf('شماره') > -1) return 'small';
+    if (h.indexOf('مبلغ') > -1 || h.indexOf('واریز') > -1 || h.indexOf('برداشت') > -1 ||
+        h.indexOf('ورود') > -1 || h.indexOf('خروج') > -1 || h.indexOf('مانده') > -1 ||
+        h.indexOf('بدهکار') > -1 || h.indexOf('بستانکار') > -1 || h.indexOf('جمع') > -1) return 'amount';
+    return 'text';
+}
+
+/* تخمین پهنای متن با فونت ۱۲pt (تقریباً ۹.۵px برای رقم/حرف فارسی) */
+function cfTextWidth(s) {
+    var w = 0;
+    s = (s || '').replace(/\s+/g, ' ').trim();
+    for (var i = 0; i < s.length; i++) {
+        var ch = s.charAt(i);
+        if (', . ( ) /'.indexOf(ch) > -1) w += 4.5;
+        else if (ch === '—' || ch === 'ـ') w += 12;
+        else w += 9.5;
+    }
+    return w;
+}
+
+var CFP_NUMERIC_RE = /^[+()\u200c،,.\s۰-۹0-9٪%\-]+$/;
+function cfIsNumericText(s) {
+    s = (s || '').trim();
+    return !!s && CFP_NUMERIC_RE.test(s) && /[۰-۹0-9]/.test(s);
 }
 
 function printCashflowReport(selector, title, orientation, dateRange) {
@@ -947,32 +980,50 @@ function printCashflowReport(selector, title, orientation, dateRange) {
 
     var clone = targetEl.cloneNode(true);
 
-    // ✅ ۱. برای هر جدول: حذف ستون‌های مخفی + عرض ثابت و مساوی (مانند گزارش دفاتر)
+    /* پهنای ناحیهٔ چاپ (بدون حاشیه‌ها) بر اساس جهت — برای گارد فیت */
+    var pageW = (orientation === 'landscape') ? 1092 : 763;
+
+    // ✅ ۱. برای هر جدول: حذف ستون‌های مخفی + حذف ستون «عملیات» + عرض هوشمند
     var srcTables = targetEl.querySelectorAll('table');
     var cloneTables = clone.querySelectorAll('table');
     for (var t = 0; t < cloneTables.length; t++) {
         var tbl = cloneTables[t];
+
+        /* ۱-الف) حذف ستون‌های مخفی (طبق DOM اصلی) */
         var hiddenIndices = [];
-        var visibleCount = tbl.querySelectorAll('thead th').length;
         if (srcTables[t]) {
             var srcThs = srcTables[t].querySelectorAll('thead th');
             for (var i = 0; i < srcThs.length; i++) {
                 if (srcThs[i].style.display === 'none') hiddenIndices.push(i);
             }
-            visibleCount = srcThs.length - hiddenIndices.length;
         }
-        if (visibleCount < 1) visibleCount = 1;
-
-        var cloneRows = tbl.querySelectorAll('tr');
-        for (var ri = 0; ri < cloneRows.length; ri++) {
-            var tr = cloneRows[ri];
-            for (var k = hiddenIndices.length - 1; k >= 0; k--) {
-                var idx = hiddenIndices[k];
-                if (tr.children[idx]) tr.children[idx].remove();
+        if (hiddenIndices.length) {
+            var allRows0 = tbl.querySelectorAll('tr');
+            for (var r0 = 0; r0 < allRows0.length; r0++) {
+                for (var k = hiddenIndices.length - 1; k >= 0; k--) {
+                    var idx0 = hiddenIndices[k];
+                    if (allRows0[r0].children[idx0]) allRows0[r0].children[idx0].remove();
+                }
             }
         }
 
-        // ✅ ۲. رفع فضای خالی در چاپ: کلاس table-wrap روی کانتینر همان جدول
+        /* ۱-ب) حذف ستون «عملیات» (ستون دکمه‌ها — روی کاغذ بی‌معناست) */
+        var dropIndices = [];
+        var thsNow = tbl.querySelectorAll('thead th');
+        for (var d = 0; d < thsNow.length; d++) {
+            if (cfColType(thsNow[d].textContent) === 'drop') dropIndices.push(d);
+        }
+        if (dropIndices.length) {
+            var allRowsD = tbl.querySelectorAll('tr');
+            for (var rd = 0; rd < allRowsD.length; rd++) {
+                for (var kd = dropIndices.length - 1; kd >= 0; kd--) {
+                    var idxD = dropIndices[kd];
+                    if (allRowsD[rd].children[idxD]) allRowsD[rd].children[idxD].remove();
+                }
+            }
+        }
+
+        /* ۱-ج) رفع فضای خالی در چاپ: کلاس table-wrap روی کانتینر همان جدول */
         var wrap = tbl.closest('.table-wrap');
         if (wrap) {
             wrap.style.overflow = 'visible';
@@ -980,21 +1031,118 @@ function printCashflowReport(selector, title, orientation, dateRange) {
             wrap.style.width = '100%';
         }
 
-        // ✅ ۳. عرض داینامیک و مساوی ستون‌های نمایان
+        /* ✅ ۱-د) عرض هوشمند (v2.8.8):
+           - ستون‌های تاریخ/مبالغ/مانده/تعداد/درصد: پهنای «اندازه‌گیری‌شده» + nowrap ⇒ همیشه فیت، در افقی و عمودی
+           - ستون‌های متنی (عنوان دسته / بابت / شرح): عرض auto ⇒ تمام فضای آزادشده به آن‌ها می‌رسد */
         tbl.style.tableLayout = 'fixed';
         tbl.style.width = '100%';
         var oldColgroup = tbl.querySelector('colgroup');
         if (oldColgroup) oldColgroup.remove();
+
+        var ths = tbl.querySelectorAll('thead th');
+        var nCols = ths.length;
         var newColgroup = document.createElement('colgroup');
-        for (var c = 0; c < visibleCount; c++) {
-            var col = document.createElement('col');
-            col.style.width = (100 / visibleCount).toFixed(2) + '%';
-            newColgroup.appendChild(col);
+
+        if (nCols > 0) {
+            var types = [];
+            var colW = [];
+            var gi, ci;
+            for (gi = 0; gi < nCols; gi++) {
+                types.push(cfColType(ths[gi].textContent));
+                colW.push(0);
+                ths[gi].style.width = '';   /* پاک‌کردن عرض این‌لاین سرستون (#) */
+            }
+
+            /* اندازه‌گیری: پهنای هر ستون عددی/تاریخی = ماکسیمم پهنای سرستون و سلول‌های همان ستون */
+            var allRows = tbl.querySelectorAll('tr');
+            var globalNumFloor = 0;   /* بزرگ‌ترین عدد کل جدول (مثلاً جمع کل tfoot) برای فیت تضمینی مبالغ */
+            for (var ri = 0; ri < allRows.length; ri++) {
+                var tr = allRows[ri];
+                var aligned = tr.children.length === nCols;
+                for (ci = 0; ci < tr.children.length; ci++) {
+                    var cell = tr.children[ci];
+                    if (!cell || (cell.tagName !== 'TD' && cell.tagName !== 'TH')) continue;
+                    var txt = (cell.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (!txt) continue;
+                    var wHere = cfTextWidth(txt) + (cell.tagName === 'TH' ? 8 : 0);
+                    if (cfIsNumericText(txt)) {
+                        if (wHere > globalNumFloor) globalNumFloor = wHere;
+                        if (aligned && (types[ci] === 'date' || types[ci] === 'amount' || types[ci] === 'small')) {
+                            if (wHere > colW[ci]) colW[ci] = wHere;
+                        }
+                    } else if (aligned && (types[ci] === 'date' || types[ci] === 'amount' || types[ci] === 'small')) {
+                        /* سرستون‌های متنی مثل «مانده در خط» یا «ورود (بدهکار)» هم نباید بشکنند */
+                        if (wHere > colW[ci]) colW[ci] = wHere;
+                    }
+                }
+            }
+
+            /* پهنای نهایی ستون‌های فیت: اندازه‌گیری + پدینگ/حاشیه + حداقل نوع */
+            var fixedSum = 0, textCount = 0;
+            var PAD = 16;
+            for (gi = 0; gi < nCols; gi++) {
+                if (types[gi] === 'text') { textCount++; continue; }
+                var minW = types[gi] === 'date' ? 78 : (types[gi] === 'small' ? 46 : 84);
+                var w = colW[gi] + PAD;
+                if (types[gi] === 'amount' && globalNumFloor + PAD > w) w = globalNumFloor + PAD;
+                if (w < minW) w = minW;
+                if (w > 300) w = 300;
+                colW[gi] = w;
+                fixedSum += w;
+            }
+
+            /* گارد فیت: مجموع ستون‌های فیت حداکثر ۷۸٪ عرض کاغذ — باقی برای ستون‌های متنی */
+            var maxFixed = Math.round(pageW * 0.78);
+            if (fixedSum > maxFixed && fixedSum > 0) {
+                var scale = maxFixed / fixedSum;
+                for (gi = 0; gi < nCols; gi++) {
+                    if (types[gi] !== 'text') {
+                        colW[gi] = Math.round(colW[gi] * scale);
+                    }
+                }
+            }
+            /* اگر هیچ ستون متنی نبود، ستون‌های فیت کل عرض را به نسبت بگیرند */
+            if (textCount === 0 && fixedSum > 0) {
+                var scale2 = pageW / fixedSum;
+                for (gi = 0; gi < nCols; gi++) colW[gi] = Math.round(colW[gi] * scale2);
+            }
+
+            /* colgroup: ستون‌های فیت px؛ ستون‌های متنی auto (سهم مساوی از فضای آزادشده) */
+            for (gi = 0; gi < nCols; gi++) {
+                var col = document.createElement('col');
+                col.style.width = (types[gi] === 'text') ? 'auto' : Math.round(colW[gi]) + 'px';
+                newColgroup.appendChild(col);
+            }
+
+            /* کلاس‌گذاری سلول‌ها: cfp-fit (بدون شکستن خط) / cfp-txt (راست‌چین، جذب فضای آزاد) */
+            for (ri = 0; ri < allRows.length; ri++) {
+                var tr2 = allRows[ri];
+                var aligned2 = tr2.children.length === nCols;
+                for (ci = 0; ci < tr2.children.length; ci++) {
+                    var cell2 = tr2.children[ci];
+                    if (!cell2 || (cell2.tagName !== 'TD' && cell2.tagName !== 'TH')) continue;
+                    if (aligned2) {
+                        if (types[ci] === 'text') {
+                            if (cell2.tagName === 'TD') cell2.classList.add('cfp-txt');
+                        } else {
+                            cell2.classList.add('cfp-fit');
+                        }
+                    } else {
+                        /* ردیف‌های ناهم‌تراز (مثل tfoot با colspan): تشخیص از محتوا */
+                        if (cfIsNumericText((cell2.textContent || '').trim())) cell2.classList.add('cfp-fit');
+                        else if (cell2.tagName === 'TD') cell2.classList.add('cfp-txt');
+                    }
+                }
+            }
+        } else {
+            var col1 = document.createElement('col');
+            col1.style.width = 'auto';
+            newColgroup.appendChild(col1);
         }
         tbl.insertBefore(newColgroup, tbl.firstChild);
     }
 
-    // ✅ ۴. حذف دکمه‌ها و عناصر غیرچاپی
+    // ✅ ۲. حذف دکمه‌ها و عناصر غیرچاپی
     var toRemove = clone.querySelectorAll('button, .row-actions, .no-print, .print-hide, .col-resizer, .col-filter-btn');
     for (var r = 0; r < toRemove.length; r++) toRemove[r].remove();
 
@@ -1011,12 +1159,18 @@ function printCashflowReport(selector, title, orientation, dateRange) {
         '}' +
         'body { font-family: Tahoma, Arial, sans-serif; direction: rtl; color: #000; margin: 0; padding: 0; }' +
         '.header { text-align: center; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 2px solid #1e40af; }' +
-        '.header h1 { font-size: 12pt; margin: 0 0 3px 0; color: #1e40af; font-weight: 900; }' +
-        '.date-range { font-size: 8pt; color: #475569; font-weight: bold; }' +
+        '.header h1 { font-size: 14pt; margin: 0 0 3px 0; color: #1e40af; font-weight: 900; }' +
+        '.date-range { font-size: 10pt; color: #475569; font-weight: bold; }' +
         '.table-wrap { overflow: visible !important; width: 100% !important; }' +
         'table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse; margin-bottom: 0 !important; page-break-inside: auto !important; }' +
-        'th, td { border: 1px solid #64748b; padding: 2px 1px !important; text-align: center; vertical-align: middle; font-size: 6.5pt !important; white-space: normal !important; word-wrap: break-word !important; line-height: 1.2; }' +
-        'th { background-color: #e2e8f0 !important; font-weight: bold !important; color: #1e40af; font-size: 7pt !important; }' +
+        'th, td { border: 1px solid #64748b; padding: 3px 4px !important; text-align: center; vertical-align: middle; font-size: 12pt !important; overflow-wrap: break-word; line-height: 1.3; }' +
+        'th { background-color: #e2e8f0 !important; font-weight: bold !important; color: #1e40af; font-size: 12pt !important; }' +
+        '/* ✅ v2.8.8: ستون‌های تاریخ/مبالغ/مانده هرگز نمی‌شکنند — همیشه فیت */' +
+        '.cfp-fit { white-space: nowrap !important; overflow-wrap: normal !important; word-wrap: normal !important; word-break: normal !important; hyphens: none !important; }' +
+        '/* ✅ v2.8.8: ستون متنی (عنوان دسته / بابت / شرح) — راست‌چین و جاذب فضای آزادشده */' +
+        'td.cfp-txt { text-align: right !important; }' +
+        'th.cfp-txt { text-align: right !important; }' +
+        '.cf-cat .muted { font-size: 9pt !important; }' +
         '.num { direction: ltr; font-family: Arial, Tahoma, sans-serif; font-variant-numeric: tabular-nums; }' +
         'td.cf-neg, .neg-money { color: #dc2626 !important; font-weight: 800; }' +
         'td.cf-pos { color: #059669 !important; }' +
