@@ -313,8 +313,14 @@ function renderBankBalancesWidget() {
              +      '<span class="amount ' + cls + '">' + moneyHtml(bal) + ' ' + currencyLabel() + '</span></div>'
              +    '<div class="amt-cell"><span class="amt-lbl">حداقل</span>'
              +      '<span class="amount">' + (minBal ? moneyHtml(minBal) : '—') + '</span></div>'
+             /* ✅ v2.8.9 — درخواست کاربر: «کنار مبلغ کسری اضافی مانند شبا یک آیکن کپی
+                بذار که بشه در محل مورد نظر مانند باکس مبلغ همراه بانک پیست کرد» —
+                دکمهٔ کپی با همان آیکون استاندارد شبا؛ مقدار = قدر مطلقِ کسری/اضافی
+                (متن خام با ارقام انگلیسی، بدون جداکننده — قابل پیست در باکس مبلغ) */
              +    '<div class="amt-cell"><span class="amt-lbl">(کسری) اضافی</span>'
-             +      '<span class="amount ' + defCls + '">' + moneyHtml(deficit) + '</span></div>'
+             +      '<span class="amount ' + defCls + '">' + moneyHtml(deficit) + '</span> '
+             +      _copyIcoBtn(Math.abs(deficit), 'کپی مبلغ (کسری) اضافی (متن خام — قابل پیست در باکس مبلغ همراه بانک)', 'cp-mini')
+             +    '</div>'
              +  '</div>'
              +  '</div>';
     }

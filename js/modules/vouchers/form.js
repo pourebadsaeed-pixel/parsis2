@@ -252,6 +252,8 @@ function renderVoucherLines() {
         var numSpan = document.createElement('span');
         numSpan.className = 'ln-num' + (line.locked ? ' locked-tag' : '');
         numSpan.textContent = '#' + toFa(idx + 1) + (line.locked ? ' 🔒' : '');
+        /* ✅ v2.8.9 — قفل ردیف پیامکی فقط یعنی «معین» (حساب بانکی) ثابت است */
+        if (line.locked) numSpan.title = 'ردیف بانکیِ سندِ خوانده‌شده از پیامک — معین قفل است، تفصیلی قابل تغییر';
         wrap.appendChild(numSpan);
 
         var accSelect = createSearchableSelect(accItems, line.account, '— انتخاب معین —', function(val) {
@@ -287,7 +289,13 @@ function renderVoucherLines() {
             var detSelect = createSearchableSelect(combined, currentDetVal, '— انتخاب تفصیلی —', function(val) {
                 line.details = {};
                 if (val) { var parts = val.split('::'); line.details[parts[0]] = parts[1]; }
-            }, line.locked);
+            }, false);
+            /* ✅ v2.8.9 — درخواست کاربر: «اگر سند حسابداری از پیامک بانکی خوانده
+               می‌شود تفصیلش قفل نباشه و بشه تغییرش داد» — ردیف بانکیِ اسنادِ
+               پیامکی فقط از نظر «معین» قفل است (account بالا)؛ تفصیلی (مثلاً
+               اینکه پول به کدام حساب/شبا واریز شده) قابل تغییر است تا اگر
+               تطبیق پیامک با حساب اشتباه بود، کاربر بتواند اصلاحش کند. */
+            if (line.locked) detSelect.title = 'تفصیلی قابل تغییر است (قفل فقط روی معین است)';
             detSelect.style.marginTop = '8px';
             wrap.appendChild(detSelect);
         }

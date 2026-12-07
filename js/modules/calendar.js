@@ -307,7 +307,13 @@ function expandRec41(u) {
     var ex = {};
     (rec.exdates || []).forEach(function (d) { ex[d] = true; });
     Object.keys(ov).forEach(function (d) {
-        if (ov[d] && ov[d].deleted) ex[d] = true;
+        /* ✅ v2.8.9 — رخدادهای «ویرایش‌شده-only-this» هم مثل حذف‌شده‌ها از
+           گسترشِ رکورد اصلی حذف می‌شوند تا با رخداد جایگزینِ خودشان تکرار
+           ساخته نشوند (باگ کاربر: «وقتی رویدادی را ویرایش می‌کنم و ساعتش
+           را جابجا می‌کنم و ذخیره می‌کنم یک رویداد دیگه در اون روز ایجاد
+           میشه» — قبلاً هم رخداد اصلی با ساعت قدیم می‌ماند و هم رخداد
+           ویرایش‌شده با ساعت جدید اضافه می‌شد). */
+        if (ov[d] && (ov[d].deleted || ov[d].modified)) ex[d] = true;
     });
 
     var dates = [];
@@ -2778,6 +2784,21 @@ function openEventModal41(ev, defaultDate, defaultHour, scope) {
         if (!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(sd)) { alert('تاریخ شروع نامعتبر'); return; }
         if (!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(ed)) { alert('تاریخ پایان نامعتبر'); return; }
 
+        /* ✅ v2.8.9 — درخواست کاربر: «در یک روز ساعت پایان رویداد نباید قبل
+           از ساعت شروع رویداد باشه» — وقتی شروع و پایان در یک روز است،
+           ساعت پایان باید >= ساعت شروع باشد. */
+        function _calT2Min(t) {
+            var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+            return m ? (Number(m[1]) * 60 + Number(m[2])) : null;
+        }
+        if (sd === ed) {
+            var _sM = _calT2Min(st), _eM = _calT2Min(et);
+            if (_sM !== null && _eM !== null && _eM < _sM) {
+                alert('⚠️ ساعت پایان نمی‌تواند قبل از ساعت شروع باشد.\n(شروع: ' + st + ' — پایان: ' + et + ')');
+                return;
+            }
+        }
+
         var list = calLoadUserEvents();
 
         if (scope === 'this' && ev && ev.rawId) {
@@ -2816,6 +2837,36 @@ function openEventModal41(ev, defaultDate, defaultHour, scope) {
                 createdAt: Date.now()
             };
             list.push(newEv);
+
+        } else if (ev && ev._isOverride && ev.rawId && ev.overrideDate) {
+            /* ✅ v2.8.9 — ویرایش مستقیمِ یک رخدادِ جایگزین‌شده (override) بدون
+               انتخاب scope: قبلاً رکوردِ «اصلی» به‌روزرسانی می‌شد و در نتیجه
+               همهٔ رخدادهای زنجیره ساعت جدید می‌گرفتند، در حالی که رخدادِ
+               همین روز به جایگزینِ قبلیِ خودش گره خورده بود و ساعت قدیم را
+               نشان می‌داد (کنار رخداد اصلیِ دوباره‌نمایش‌داده‌شده = تکرار).
+               حالا خودِ همان جایگزین به‌روزرسانی می‌شود. */
+            var _ovDb = DB.load('calendarRecOverrides', {});
+            var _ovRec = (_ovDb[ev.rawId] || {})[ev.overrideDate];
+            if (_ovRec && _ovRec.modified) {
+                _ovRec.modified = {
+                    title: title, cat: selectedCat,
+                    time: st, endTime: et,
+                    desc: desc, location: loc,
+                    persons: persons.slice(), reminder: rem
+                };
+                DB.save('calendarRecOverrides', _ovDb);
+            } else {
+                list.push({
+                    id: 'u_' + uid(),
+                    cat: selectedCat,
+                    startDate: sd, startTime: st, endDate: ed, endTime: et,
+                    date: sd, time: st,
+                    title: title, desc: desc, location: loc,
+                    persons: persons.slice(), reminder: rem,
+                    recurrence: newRec,
+                    createdAt: Date.now()
+                });
+            }
 
         } else {
             var existing = null;

@@ -312,7 +312,58 @@ function initSidebarSearch() {
 
     inp.addEventListener('input', function () {
         applySidebarSearch();
+        _syncSearchClearBtn();
     });
+
+    /* ============================================================
+       ✅ v2.8.9 — دکمهٔ «🧹 جارو» داخل باکس جستجو (درخواست کاربر:
+       «داخل باکس جستجوی بالای نوار یک آیکن جارو بذار برای خالی کردن
+       نوار جستجو») — فقط وقتی متنی تایپ شده دیده می‌شود؛ کلیک = خالی
+       کردن + بازگرداندن وضعیت قبلی منو (restoreState) + فوکوس مجدد.
+       ============================================================ */
+    if (!document.getElementById('sidebar-search-clear')) {
+        if (!document.getElementById('nav-search-clear-style')) {
+            var _sClearCss = document.createElement('style');
+            _sClearCss.id = 'nav-search-clear-style';
+            _sClearCss.textContent = ''
+            + '.sidebar-search { position: relative; }'
+            + '#sidebar-search-clear { position:absolute; left:22px; top:50%; transform:translateY(-50%); '
+              + 'width:26px; height:26px; border:none; border-radius:9px; background:transparent; color:#94a3b8; '
+              + 'font-size:.9rem; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; '
+              + 'padding:0; opacity:0; pointer-events:none; transition:opacity .15s, background .15s, color .15s; }'
+            + '#sidebar-search-clear.visible { opacity:1; pointer-events:auto; }'
+            + '#sidebar-search-clear.visible:hover { background:#fee2e2; color:#dc2626; }'
+            + '#sidebar-search-input.search-pad-clear { padding-left:36px; }';
+            document.head.appendChild(_sClearCss);
+        }
+        var _clearBtn = document.createElement('button');
+        _clearBtn.type = 'button';
+        _clearBtn.id = 'sidebar-search-clear';
+        _clearBtn.title = 'خالی کردن جستجو';
+        _clearBtn.setAttribute('aria-label', 'خالی کردن جستجو');
+        _clearBtn.innerHTML = '🧹';
+        if (inp.parentElement) inp.parentElement.appendChild(_clearBtn);
+        _clearBtn.addEventListener('click', function (eCl) {
+            eCl.preventDefault();
+            eCl.stopPropagation();
+            inp.value = '';
+            try { applySidebarSearch(); } catch (eAs) {}
+            _syncSearchClearBtn();
+            try { inp.focus(); } catch (eF) {}
+            if (typeof showToast === 'function') showToast('🧹 جستجو خالی شد');
+        });
+        _syncSearchClearBtn();
+    }
+}
+
+/* ✅ v2.8.9 — نمایش/پنهان‌سازی دکمهٔ جارو بر اساس وجود متن در کادر جستجو */
+function _syncSearchClearBtn() {
+    var inp = document.getElementById('sidebar-search-input');
+    var btn = document.getElementById('sidebar-search-clear');
+    if (!inp || !btn) return;
+    var hasVal = !!String(inp.value || '').trim();
+    btn.classList.toggle('visible', hasVal);
+    inp.classList.toggle('search-pad-clear', hasVal);
 }
 
 function initHomeSwipe() {
@@ -390,9 +441,20 @@ function bindSidebarNav() {
         var btn = e.target.closest('.nav-group-items button[data-page]');
         if (btn) { 
             var pageName = btn.getAttribute('data-page');
-            /* ✅ v2.8.1 — forceNew حذف شد: هر صفحه فقط یک تب دارد؛ کلیک
-               دوباره روی آیتم منو به همان تب برمی‌گردد (جلوگیری از انباشت تب) */
-            if (typeof goToPage === 'function') goToPage(pageName);
+            /* ✅ v2.8.9 — بازگشت «امکان باز کردن همزمان چند نسخه از یک فرم»
+               (درخواست کاربر: «قبلاً امکان باز کردن همزمان یک فرم وجود داشت،
+               مثلاً فهرست سند را سه بار باز کنم») با حفظ رفع باگ‌های v2.8.1:
+               کلیک روی آیتم منو وقتی همان صفحه همین حالا فعال است →
+               «نسخهٔ جدید» از همان فرم باز می‌شود (مثل قبل)؛ در غیر این
+               صورت به تبِ موجود برمی‌گردد تا تب‌ها تصادفی انباشته نشوند.
+               دکمهٔ «＋» روی خود تب هم همین کار را می‌کند. */
+            var _actTab = null;
+            try {
+                _actTab = (window.TAB_STATE && window.TAB_STATE.tabs || [])
+                    .find(function (t) { return t.id === window.TAB_STATE.active; }) || null;
+            } catch (eTs) { _actTab = null; }
+            var forceNew = !!(_actTab && _actTab.page === pageName && pageName !== 'home');
+            if (typeof goToPage === 'function') goToPage(pageName, forceNew);
             /* ✅ v2.4.0 — الگوی «فهرست/ایجاد»: اگر دکمه منو تب مقصد داشت،
                بعد از باز شدن صفحه همان تب فعال می‌شود */
             var tabName = btn.getAttribute('data-tab');

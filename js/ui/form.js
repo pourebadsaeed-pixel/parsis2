@@ -49,6 +49,13 @@
     + 'width:18px;height:18px;border-radius:4px;font-size:.9rem;line-height:1;'
     + 'cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;'
     + 'margin-right:-4px;transition:background .15s}'
+    + '/* ✅ v2.8.9 — دکمهٔ «＋»: باز کردن نسخهٔ جدیدی از همین فرم */'
+    + '.form-tab .ft-new{background:rgba(0,0,0,.08);color:inherit;border:none;'
+    + 'width:18px;height:18px;border-radius:4px;font-size:.95rem;line-height:1;'
+    + 'cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;'
+    + 'margin-right:-4px;transition:background .15s,transform .15s;font-weight:900}'
+    + '.form-tab .ft-new:hover{background:#dcfce7;color:#15803d;transform:scale(1.12)}'
+    + '.form-tab.active .ft-new{background:rgba(255,255,255,.25)}'
     + '.form-tab.active .ft-close{background:rgba(255,255,255,.25)}'
     + '.form-tab .ft-close:hover{background:rgba(220,38,38,.85);color:#fff}'
     + '@media (max-width:480px){.form-tab .ft-title{max-width:80px}'
@@ -57,10 +64,89 @@
 })();
 
 var TAB_STATE = {
-    tabs: [{ id: 'home', page: 'home', domId: 'page-home', title: 'صفحه اصلی', icon: '🏠' }],
+    tabs: [{ id: 'home', page: 'home', domId: 'page-home', title: 'صفحه اصلی', icon: '🏠', pageEl: null }],
     active: 'home',
     max: 15
 };
+
+/* ============================================================
+   ✅ v2.8.9 — زیرساخت «چند-نسخه‌ایِ امن» فرم‌ها
+   (درخواست کاربر: «قبلاً امکان باز کردن همزمان یک فرم وجود داشت، مثلاً
+   فهرست سند را سه بار باز کنم — الآن وجود نداره»)
+   -----------------------------------------------------------
+   چرا نسخه‌های قبلی خراب می‌شدند؟ v2.8.0 صفحات را با cloneNode(true)
+   کلون می‌کرد و «idهای تکراری» هم‌زمان در DOM می‌ماندند؛ نتیجه:
+   getElementById/querySelector عنصر نسخهٔ پنهان را برمی‌گرداند و
+   جستجو/فرم/لیست‌ها به نسخهٔ اشتباه وصل می‌شدند (رفع v2.8.1 = حذف کلون).
+   راه‌حل جدید: هر تب «نمونهٔ (pageEl) خودش» را دارد اما:
+   • در هر لحظه حداکثر «یک» نمونهٔ هر صفحه در document چسبیده است؛
+     بقیه (از جمله صفحهٔ ایستای اصلی = الگوی تمیز) detach می‌شوند —
+     عنصرِ detach شده در document.querySelector دیده نمی‌شود پس
+     id تکراریِ فعال هرگز پیش نمی‌آید؛
+   • کلون‌ها شناسهٔ صفحهٔ یکتای «page-<name>-<uid>» می‌گیرند که پچ
+     getElementById (اول فایل) از قبل می‌شناسد؛
+   • تب اول همان عنصر ایستای اصلی است ⇒ رفتار تک‌نسخه‌ای‌ها دقیقاً
+     مثل v2.8.1 می‌ماند؛ فقط forceNew (کلیک دوباره روی آیتم منو وقتی
+     همان صفحه فعال است، یا دکمهٔ «＋» روی تب) کلون می‌سازد.
+   ============================================================ */
+var _PAGE_TPL = {}; /* نام صفحه → عنصر ایستای اصلی (منبع کلونِ تمیز) */
+
+function _pageTemplate(name) {
+    if (_PAGE_TPL[name]) return _PAGE_TPL[name];
+    /* ⚠️ با querySelectorAll (نه getElementByIdِ پچ‌شده که ممکن است
+       صفحهٔ فعالِ کلون‌شده را برگرداند) — عنصر ایستای اصلی همیشه
+       اولین نتیجه در ترتیب document است. */
+    var all = document.querySelectorAll('#page-' + name);
+    if (all.length) _PAGE_TPL[name] = all[0];
+    return _PAGE_TPL[name] || null;
+}
+
+function _pagesParent() {
+    var probe = document.getElementById('page-home');
+    var p = (probe && probe.parentNode) || document.querySelector('main.content') || document.body;
+    return p;
+}
+
+/* چسباندن نمونهٔ صفحهٔ تب فعال + جدا کردن هر نمونهٔ دیگری از همان صفحه */
+function _attachTabDom(tab) {
+    if (!tab || !tab.pageEl || tab.page === 'home') return;
+    var el = tab.pageEl;
+    try {
+        TAB_STATE.tabs.forEach(function (t) {
+            if (t.page === tab.page && t.id !== tab.id && t.pageEl && t.pageEl.parentNode) {
+                t.pageEl.classList.remove('active');
+                t.pageEl.parentNode.removeChild(t.pageEl);
+            }
+        });
+        var tpl = _PAGE_TPL[tab.page];
+        if (tpl && tpl !== el && tpl.parentNode) {
+            tpl.classList.remove('active');
+            tpl.parentNode.removeChild(tpl);
+        }
+        if (!el.parentNode) _pagesParent().appendChild(el);
+    } catch (eAt) { console.warn('[attachTabDom]', eAt); }
+}
+
+/* پس از بسته شدن تب: حذف کلون از DOM / بازگرداندن صفحهٔ اصلی مخفی */
+function _disposeTabDom(tab) {
+    if (!tab || !tab.pageEl || tab.page === 'home') return;
+    var name = tab.page;
+    var isTpl = (_PAGE_TPL[name] === tab.pageEl);
+    var anyLeft = TAB_STATE.tabs.some(function (t) { return t.page === name; });
+    try {
+        if (isTpl) {
+            /* آخرین تبِ صفحه نبود → الگو detach بماند؛ آخرین تب بود →
+               دوباره چسبیده و مخفی (رفتار v2.8.1 برای صفحه‌های بسته) */
+            if (!anyLeft && !tab.pageEl.parentNode) _pagesParent().appendChild(tab.pageEl);
+        } else {
+            if (tab.pageEl.parentNode) tab.pageEl.parentNode.removeChild(tab.pageEl);
+            if (!anyLeft) {
+                var tpl = _PAGE_TPL[name];
+                if (tpl && !tpl.parentNode) { tpl.classList.remove('active'); _pagesParent().appendChild(tpl); }
+            }
+        }
+    } catch (eDs) { console.warn('[disposeTabDom]', eDs); }
+}
 
 var PAGE_BINDERS = {
     'persons':          'bindPersonsForm',
@@ -194,6 +280,19 @@ function renderTabs() {
         tab.appendChild(icon); tab.appendChild(title);
 
         if (t.id !== 'home') {
+            /* ✅ v2.8.9 — دکمهٔ «＋»: باز کردن نسخهٔ جدیدی از همین فرم
+               (بازگرداندن قابلیت چند-نسخه‌ای — درخواست کاربر) */
+            var newBtn = document.createElement('button');
+            newBtn.type = 'button'; newBtn.className = 'ft-new'; newBtn.textContent = '＋';
+            newBtn.title = 'باز کردن نسخهٔ جدیدی از «' + (t.title || t.page) + '»';
+            newBtn.setAttribute('aria-label', 'نسخهٔ جدید');
+            newBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof window.goToPage === 'function') window.goToPage(t.page, true);
+            });
+            tab.appendChild(newBtn);
+
             var closeBtn = document.createElement('button');
             closeBtn.type = 'button'; closeBtn.className = 'ft-close'; closeBtn.textContent = '×'; closeBtn.title = 'بستن این تب';
             closeBtn.addEventListener('click', function (e) { e.stopPropagation(); closeTab(t.id); });
@@ -257,6 +356,9 @@ function closeOtherTabs(keepTabId) {
         return t.id === keepTabId || t.id === 'home';
     });
 
+    /* ✅ v2.8.9 — کلون‌های بسته‌شده از DOM حذف/برگردانده شوند */
+    others.forEach(_disposeTabDom);
+
     /* اگر تب فعال جزو بسته‌شده‌ها بود، به تب نگه‌داشته برو */
     if (!TAB_STATE.tabs.some(function (t) { return t.id === TAB_STATE.active; })) {
         switchToTab(keepTabId);
@@ -282,14 +384,26 @@ function switchToTab(tabId) {
     var tab = TAB_STATE.tabs.find(function(t) { return t.id === tabId; });
     if (!tab) return;
 
+    /* ✅ v2.8.9 — نمونهٔ DOM تب‌ها با مرجع مستقیم نگه داشته می‌شود (pageEl)
+       — تب‌های قدیمی/خانه یک‌بار resolve می‌شوند. با querySelectorAll
+       (رفتار native) تا صفحهٔ فعالِ کلون‌شده، عنصر اصلی را نپوشاند. */
+    if (!tab.pageEl && tab.domId) {
+        var _pe = document.querySelectorAll('#' + tab.domId);
+        if (_pe.length) tab.pageEl = _pe[0];
+    }
+
     var currentTab = TAB_STATE.tabs.find(function(t) { return t.id === TAB_STATE.active; });
     if (currentTab && currentTab.id !== 'home') currentTab.context = getGlobalContext();
 
     document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
     applyGlobalContext(tab.context);
 
-    var targetPage = document.getElementById(tab.domId);
+    var targetPage = tab.pageEl || document.getElementById(tab.domId);
     if (targetPage) {
+        /* ✅ v2.8.9 — چند-نسخه‌ای: نمونهٔ همین تب چسبانده می‌شود و هر نمونهٔ
+           دیگری از همان صفحه (کلون‌ها یا صفحهٔ اصلی) detach می‌شود تا
+           id تکراری فعال در document هرگز پیش نیاید. */
+        _attachTabDom(tab);
         targetPage.classList.add('active');
         targetPage.classList.remove('page-template');
     } else {
@@ -348,6 +462,9 @@ function closeTab(tabId) {
     try { _clearStaleSearchInputs(document.getElementById(tab.domId)); } catch (eC) {}
     clearFormData(tab.page);
     TAB_STATE.tabs.splice(idx, 1);
+    /* ✅ v2.8.9 — اگر تب یک «کلون» بود از DOM حذف می‌شود؛ اگر آخرین تبِ
+       صفحه بود، صفحهٔ ایستای اصلی مخفی به document برمی‌گردد (رفتار v2.8.1) */
+    _disposeTabDom(tab);
     if (wasActive) {
         var prevIdx = Math.max(0, idx - 1);
         var prev = TAB_STATE.tabs[prevIdx];
@@ -365,8 +482,10 @@ function closeAllTabs() {
         try { _clearStaleSearchInputs(document.getElementById(t.domId)); } catch (eC) {}
         clearFormData(t.page);
     });
-    TAB_STATE.tabs = [{ id: 'home', page: 'home', domId: 'page-home', title: 'صفحه اصلی', icon: '🏠' }];
+    TAB_STATE.tabs = [{ id: 'home', page: 'home', domId: 'page-home', title: 'صفحه اصلی', icon: '🏠', pageEl: (document.querySelectorAll('#page-home')[0] || null) }];
     TAB_STATE.active = 'home';
+    /* ✅ v2.8.9 — همهٔ کلون‌ها حذف و صفحه‌های اصلی مخفی برمی‌گردند */
+    nonHome.forEach(_disposeTabDom);
     switchToTab('home');
     if (typeof showToast === 'function') showToast('🧹 همه فرم‌ها بسته شد');
 }
@@ -472,27 +591,65 @@ function installGoToPageOverride() {
             return;
         }
 
-        var origPage = document.getElementById('page-' + name);
+        /* ✅ v2.8.9 — قالب = عنصر ایستای اصلی (با querySelectorAll تا پچ
+           getElementById صفحهٔ فعال را ندهد) */
+        var origPage = _pageTemplate(name);
         if (!origPage) return;
 
         /* ✅ v2.8.1 — صفحهٔ اصلی را به حالت عادی برگردان (خودترمیمی
            نسخه‌های قبلی که صفحه به page-template تبدیل شده بود) */
         origPage.classList.remove('page-template');
 
-        /* ✅ v2.8.1 — یک صفحه = یک تب: اگر تبش باز است همان فعال می‌شود */
-        var domId = 'page-' + name;
-        var existingTab = TAB_STATE.tabs.find(function(t) { return t.domId === domId; });
-        if (!existingTab) {
-            var meta = getPageMeta(name);
-            /* ✅ v2.8.1 — شناسهٔ تب یکتا (Date.now() به‌تنهایی در باز شدن
-               سریعِ چند صفحه یکسان می‌شد و تب‌ها روی هم می‌افتادند) */
-            var newTabId = 'tab_' + uid();
-            if (name === 'voucher-new') { voucherLines = [{ id: uid(), account: '', details: {}, debit: 0, credit: 0, description: '' }]; currentVoucherStatus = 'draft'; }
-            TAB_STATE.tabs.push({ id: newTabId, page: name, domId: domId, title: meta.title, icon: meta.icon, context: null });
-            existingTab = TAB_STATE.tabs[TAB_STATE.tabs.length - 1];
+        /* ✅ v2.8.9 — «هر صفحه = یک تب» هنوز برای ناوبری معمولی برقرار است؛
+           اما forceNew (کلیک دوباره روی آیتم منو وقتی همان صفحه فعال است،
+           یا دکمهٔ «＋» روی تب) یک «نسخهٔ جدید» باز می‌کند — بازگشت قابلیتِ
+           چند-نسخه‌ای به شکل امن (جزئیات در بالای فایل). جستجو بر اساس
+           t.page است تا وقتی فقط کلونی از صفحه باز است هم پیدایش شود. */
+        var existingTab = TAB_STATE.tabs.find(function(t) { return t.page === name; });
+        if (existingTab && !forceNew) {
+            if (typeof trackFormUsage === 'function') trackFormUsage(name);
+            switchToTab(existingTab.id);
+            return;
         }
+
+        /* سقف تب‌ها (جلوگیری از انباشت بی‌رویه) */
+        if (TAB_STATE.tabs.length >= TAB_STATE.max) {
+            if (typeof showToast === 'function') showToast('⚠️ حداکثر ' + toFa(TAB_STATE.max) + ' تب باز است — اول چند تب را ببندید');
+            if (existingTab) switchToTab(existingTab.id);
+            return;
+        }
+
+        var meta = getPageMeta(name);
+        /* ✅ v2.8.1 — شناسهٔ تب یکتا (Date.now() به‌تنهایی در باز شدن
+           سریعِ چند صفحه یکسان می‌شد و تب‌ها روی هم می‌افتادند) */
+        var newTabId = 'tab_' + uid();
+        var domId, pageEl;
+
+        if (!existingTab) {
+            /* اولین نسخهٔ صفحه = خودِ عنصر ایستای اصلی (رفتار v2.8.1 دست‌نخورده) */
+            pageEl = origPage;
+            domId = 'page-' + name;
+        } else {
+            /* ✅ v2.8.9 — نسخهٔ جدید: کلونِ تمیز از الگوی اصلی + شناسهٔ یکتای
+               «page-<name>-<uid>» که پچ getElementById از قبل می‌شناسد؛
+               شناسه‌های داخلی کلون با جداسازی DOM هرگز با نسخهٔ دیگری از
+               همان صفحه هم‌زمان در document نیستند. */
+            pageEl = origPage.cloneNode(true);
+            domId = 'page-' + name + '-' + newTabId;
+            pageEl.id = domId;
+            pageEl.classList.remove('active', 'page-template');
+            cleanClonedPage(pageEl);
+            try { _clearStaleSearchInputs(pageEl); } catch (eCs) {}
+            try {
+                pageEl.querySelectorAll('#ra-result, #rt-result, #rc-result, #cf-result, #cfd-result, #ri-result, #rf-result, #rff-result, #dash-grid-container').forEach(function (b) { b.innerHTML = ''; });
+            } catch (eRr) {}
+        }
+
+        if (name === 'voucher-new') { voucherLines = [{ id: uid(), account: '', details: {}, debit: 0, credit: 0, description: '' }]; currentVoucherStatus = 'draft'; }
+        var newTab = { id: newTabId, page: name, domId: domId, title: meta.title, icon: meta.icon, context: null, pageEl: pageEl };
+        TAB_STATE.tabs.push(newTab);
         if (typeof trackFormUsage === 'function') trackFormUsage(name);
-        switchToTab(existingTab.id);
+        switchToTab(newTabId);
     };
     return true;
 }

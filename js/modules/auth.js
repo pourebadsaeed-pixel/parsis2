@@ -407,16 +407,10 @@ async function updateBiometricUI() {
     if (bioBtn) {
         if (mode.ok && isEnabled) {
             bioBtn.classList.remove('hidden');
-            /* ✅ v2.7.8 — نام کاربری که با اثر انگشت وارد می‌شود روی دکمه نشان داده
-               می‌شود تا کاربر بداند دقیقاً چه کسی لاگین می‌شود (LAST_USER_ID آخرین
-               کاربر ورود‌کرده است؛ اگر سرپرست2 می‌آید یعنی آخرین بار سرپرست2 لاگین کرده). */
-            var _bioName = '';
-            try {
-                var _lastId = DB.load(LS_KEYS.LAST_USER_ID, '');
-                var _lu = (DB.load('users', []) || []).find(function (u) { return u.id === _lastId; });
-                if (_lu && _lu.username) _bioName = ' — ' + esc(_lu.username);
-            } catch (eN) {}
-            bioBtn.innerHTML = '👤 ورود با اثر انگشت / چهره' + _bioName;
+            /* ✅ v2.8.9 — درخواست کاربر: «عبارت ورود با اثر انگشت / چهره کافی است —
+               خط تیره و عبارت سرپرست رو پاک کن». نام کاربریِ آخرین ورود دیگر روی
+               دکمه نشان داده نمی‌شود (v2.7.8 آن را به شکل «— سرپرست» می‌چسباند). */
+            bioBtn.innerHTML = '👤 ورود با اثر انگشت / چهره';
             bioBtn.onclick = loginWithBiometric;
         } else {
             bioBtn.classList.add('hidden');

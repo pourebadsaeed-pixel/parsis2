@@ -218,16 +218,17 @@ function _navSubKey(tree) {
 
 function _navApplySubState(tree, collapsed) {
     if (!tree) return;
-    var kids = tree.querySelector('.nav-sub-children');
+    /* ✅ v2.8.9 — فرزند مستقیم (نه عمقی) تا درخت‌های تو در تو هم درست جمع شوند */
+    var kids = _navDirectChildren(tree, 'nav-sub-children')[0];
     if (kids) kids.classList.toggle('sub-collapsed', !!collapsed);
-    var btn = tree.querySelector('.nav-sub-btn');
+    var btn = _navDirectChildren(tree, 'nav-sub-btn')[0];
     if (btn) btn.classList.toggle('sub-open', !collapsed);
 }
 
 /* باز/بسته کردن یک زیرمجموعه + ذخیره */
 function _navToggleSubTree(tree) {
     if (!tree) return;
-    var kids = tree.querySelector('.nav-sub-children');
+    var kids = _navDirectChildren(tree, 'nav-sub-children')[0];
     var willCollapse = kids ? !kids.classList.contains('sub-collapsed') : true;
     _navApplySubState(tree, willCollapse);
     var c = _navLoadSubCollapsed();
@@ -478,6 +479,41 @@ function _navSaveCollapsedFromDOM() {
         c[gEl.getAttribute('data-nav-group')] = gEl.classList.contains('collapsed');
     });
     DB.save('navMenuCollapsed', c);
+    /* ✅ v2.8.9 — وضعیت برچسب بخش‌ها و زیرمجموعه‌های درختی هم ذخیره می‌شود تا
+       «باز/بستن همه» بعد از بازسازی منو (ری‌استارت، تغییر زبان و...) پایدار بماند؛
+       قبلاً فقط گروه‌ها ذخیره می‌شدند و زیرشاخه‌های درختی دوباره باز می‌آمدند. */
+    try { _navSaveSecAndSubFromDOM(nav); } catch (eNavSave) {}
+}
+
+/* ✅ v2.8.9 — استخراج وضعیت sec/sub از DOM و ذخیره (navSecCollapsed + navSubCollapsed) */
+function _navSaveSecAndSubFromDOM(nav) {
+    var secs = {}, subs = {};
+    Array.prototype.slice.call((nav || document.getElementById('sidebar-nav')).querySelectorAll('.nav-group[data-nav-group]')).forEach(function (gEl) {
+        var gid = gEl.getAttribute('data-nav-group') || '';
+        gEl.querySelectorAll('.nav-sec-label').forEach(function (lb) {
+            var k = lb.getAttribute('data-nav-group-sec');
+            if (k) secs[k] = lb.classList.contains('sec-collapsed');
+        });
+        gEl.querySelectorAll('.nav-sub-tree').forEach(function (t) {
+            var k = _navSubKey(t);
+            var kids = _navDirectChildren(t, 'nav-sub-children')[0];
+            if (kids) subs[k] = kids.classList.contains('sub-collapsed');
+        });
+    });
+    DB.save('navSecCollapsed', secs);
+    DB.save('navSubCollapsed', subs);
+}
+
+/* ✅ v2.8.9 — فرزندانِ مستقیمِ یک درخت با کلاس مشخص (برای درخت‌های تو در تو
+   هم درست کار می‌کند؛ querySelector ساده در تو در تو اولین نتیجهٔ عمقی را
+   می‌داد که ممکن بود متعلق به زیردرخت باشد نه خودِ درخت). */
+function _navDirectChildren(el, cls) {
+    var out = [];
+    if (!el || !el.children) return out;
+    Array.prototype.slice.call(el.children).forEach(function (ch) {
+        if (ch.classList && ch.classList.contains(cls)) out.push(ch);
+    });
+    return out;
 }
 
 /* بازنشانی ترتیب به حالت پیش‌فرض */
@@ -822,24 +858,42 @@ var _navDragWasDrag = false;
         });
     });
 
-    /* ✅ v2.8.2 — «باز/بستن همه» کامل: گروه‌ها + برچسب بخش‌ها + زیرشاخه‌های
-       درختی، همه با هم باز/بسته می‌شوند (قبلاً «باز کردن همه» فقط بخش‌ها و
-       درخت‌ها را باز می‌کرد و گروه‌های جمع‌شده بسته می‌ماندند — و برعکس).
-       درخت‌های داخل nav-sec-hidden هم از حالت مخفی درمی‌آیند. */
+    /* ✅ v2.8.9 — «باز کردن همه» کامل و هم‌راستا: گروه‌ها + برچسب بخش‌ها
+       (هم sec-collapsed حذف می‌شود هم nav-sec-hidden از آیتم‌های همان بخش)
+       + همهٔ زیرشاخه‌های درختی، هر عمقی که باشند، باز می‌شوند. */
     document.addEventListener('click', function (e) {
         if (!e.target || e.target.id !== 'side-expand') return;
         document.querySelectorAll('#sidebar-nav .nav-group').forEach(function (g) { g.classList.remove('collapsed'); });
         document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) { lb.classList.remove('sec-collapsed'); });
         document.querySelectorAll('#sidebar-nav .nav-sec-hidden').forEach(function (el) { el.classList.remove('nav-sec-hidden'); });
         document.querySelectorAll('#sidebar-nav .nav-sub-tree').forEach(function (t) { _navApplySubState(t, false); });
+        try { _navSaveCollapsedFromDOM(); } catch (eSe) {}
     });
 
-    /* ✅ v2.8.2 — «بستن همه» کامل: گروه‌ها + برچسب بخش‌ها + زیرشاخه‌های درختی */
+    /* ✅ v2.8.9 — «بستن همه» واقعاً همه را می‌بندد (گزارش کاربر: «پوشهٔ اسناد
+       حسابداری و هر پوشه‌ای که زیرمجموعه دارد و زیرمجموعهٔ آن هم زیرمجموعه
+       دارد بسته بشه»):
+       ۱) همهٔ گروه‌ها جمع می‌شوند؛
+       ۲) هر برچسب بخش (مثل «اسناد حسابداری» زیر «دفتر مالی») هم sec-collapsed
+          می‌شود و هم آیتم‌های همان بخش nav-sec-hidden می‌گیرند — قبلاً فقط
+          برچسب کم‌رنگ می‌شد و آیتم‌ها با باز شدن گروه دوباره ظاهر می‌شدند؛
+       ۳) همهٔ درخت‌های زیرمجموعه (هر عمق) جمع می‌شوند؛
+       ۴) وضعیت هر سه سطح ذخیره می‌شود تا بعد از بازسازی منو هم بسته بماند. */
     document.addEventListener('click', function (e) {
         if (!e.target || e.target.id !== 'side-collapse') return;
         document.querySelectorAll('#sidebar-nav .nav-group').forEach(function (g) { g.classList.add('collapsed'); });
-        document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) { lb.classList.add('sec-collapsed'); });
+        document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) {
+            lb.classList.add('sec-collapsed');
+            /* آیتم‌های همان بخش در همان گروه مخفی شوند — مثل هندلر کلیک روی برچسب */
+            var secId = lb.getAttribute('data-nav-sec');
+            var gEl = lb.closest('.nav-group');
+            if (!gEl || !secId) return;
+            Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > .nav-item-btn[data-sec], .nav-group-items > .nav-sub-tree[data-sec]')).forEach(function (b) {
+                if (b.getAttribute('data-sec') === secId) b.classList.add('nav-sec-hidden');
+            });
+        });
         document.querySelectorAll('#sidebar-nav .nav-sub-tree').forEach(function (t) { _navApplySubState(t, true); });
+        try { _navSaveCollapsedFromDOM(); } catch (eSc) {}
     });
 
     /* بازنشانی ترتیب */
