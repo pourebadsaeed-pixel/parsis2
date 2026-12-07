@@ -5,7 +5,7 @@
 'use strict';
 
 var APP_NAME    = 'پارسیس';
-var APP_VERSION = '2.8.9';
+var APP_VERSION = '2.8.10';
 
 var JALALI_MONTHS = [
     'فروردین', 'اردیبهشت', 'خرداد',
@@ -116,6 +116,7 @@ var PAGE_TITLES_FA = {
     'account-types':        { icon: '📑', title: 'لیست نوع حساب' },
     'bank-types':           { icon: '🏦', title: 'انواع حساب بانکی' },
     'cash-types':           { icon: '💰', title: 'انواع صندوق' },
+    'sheba-convert':        { icon: '🔄', title: 'عملیات تبدیل شبا' },
     'currency':             { icon: '💱', title: 'ارز و واحد پول' },
     'fiscal':               { icon: '📅', title: 'دوره مالی' },
     'chart-define':         { icon: '✏️', title: 'تعریف حساب‌ها' },

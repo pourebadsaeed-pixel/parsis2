@@ -40,6 +40,7 @@ var PERM_DATA_PAGES = [
     ['account-types',      '📑 لیست نوع حساب'],
     ['bank-types',         '🏦 انواع حساب بانکی'],
     ['cash-types',         '💰 انواع صندوق'],
+    ['sheba-convert',      '🔄 عملیات تبدیل شبا'],
     ['currency',           '💱 ارز و واحد پول'],
     ['estimate-daily',     '📝 برآورد هزینه‌های روزانه'],
     ['cashflow-sources',   '📌 برآورد منابع دریافتنی'],
@@ -97,7 +98,7 @@ var PERM_TREE_CATEGORIES = [
     { id: 'base-cat',     title: '👥 پایه‌ها',              pages: ['persons', 'companies', 'phonebook'] },
     { id: 'acc-cat',      title: '🏦 حساب‌ها و دوره مالی',   pages: ['bank-accounts', 'cash-boxes', 'projects', 'fiscal'] },
     { id: 'voucher-cat',  title: '🧾 اسناد حسابداری',       pages: ['voucher-list', 'voucher-new', 'templates'] },
-    { id: 'treasury-cat', title: '💧 خزانه',               pages: ['treasury', 'facilities'] },
+    { id: 'treasury-cat', title: '💧 خزانه',               pages: ['treasury', 'facilities', 'sheba-convert'] },
     { id: 'assets-cat',   title: '🏗 اموال',               pages: ['assets'] },
     /* ✅ v2.7.0 — انبار به «خرید و انبار» ارتقا یافت */
     { id: 'inv-cat',      title: '🛒 خرید و انبار',        pages: ['inventory-items', 'inventory-moves', 'stock-requests', 'stock-card', 'stock-valuation', 'purchase-req', 'purchase-orders', 'purchase-invoices', 'purchase-returns', 'purchase-reports', 'purchase-settings'] },

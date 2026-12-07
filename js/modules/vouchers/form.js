@@ -251,14 +251,20 @@ function renderVoucherLines() {
 
         var numSpan = document.createElement('span');
         numSpan.className = 'ln-num' + (line.locked ? ' locked-tag' : '');
-        numSpan.textContent = '#' + toFa(idx + 1) + (line.locked ? ' 🔒' : '');
-        /* ✅ v2.8.9 — قفل ردیف پیامکی فقط یعنی «معین» (حساب بانکی) ثابت است */
-        if (line.locked) numSpan.title = 'ردیف بانکیِ سندِ خوانده‌شده از پیامک — معین قفل است، تفصیلی قابل تغییر';
+        /* ✅ v2.8.10 — درخواست کاربر: «اگر سند حسابداری از پیامک بانکی خونده
+           میشه معینش هم قفل نباشه و بشه تغییرش داد» — قفل کاملاً برداشته شد؛
+           نشان (locked-tag) فقط هویت ردیفِ خودکار را نگه می‌دارد. */
+        numSpan.textContent = '#' + toFa(idx + 1);
+        if (line.locked) numSpan.title = 'ردیف خودکار سند پیامکی — همهٔ فیلدها (معین، تفصیلی، مبالغ، شرح) قابل ویرایش است';
         wrap.appendChild(numSpan);
 
+        /* ✅ v2.8.10 — معینِ ردیف پیامکی هم مثل بقیهٔ فیلدها آزاد شد
+           (قبلاً createSearchableSelect با line.locked غیرفعال می‌شد)؛
+           تغییر معین فقط این ردیف را اصلاح می‌کند و ماندهٔ بانک/گزارش‌ها
+           طبق انتخاب تازهٔ کاربر محاسبه می‌شوند. */
         var accSelect = createSearchableSelect(accItems, line.account, '— انتخاب معین —', function(val) {
             line.account = val; line.details = {}; renderVoucherLines();
-        }, line.locked);
+        }, false);
         accSelect.style.marginTop = '14px';
         wrap.appendChild(accSelect);
 
@@ -290,12 +296,6 @@ function renderVoucherLines() {
                 line.details = {};
                 if (val) { var parts = val.split('::'); line.details[parts[0]] = parts[1]; }
             }, false);
-            /* ✅ v2.8.9 — درخواست کاربر: «اگر سند حسابداری از پیامک بانکی خوانده
-               می‌شود تفصیلش قفل نباشه و بشه تغییرش داد» — ردیف بانکیِ اسنادِ
-               پیامکی فقط از نظر «معین» قفل است (account بالا)؛ تفصیلی (مثلاً
-               اینکه پول به کدام حساب/شبا واریز شده) قابل تغییر است تا اگر
-               تطبیق پیامک با حساب اشتباه بود، کاربر بتواند اصلاحش کند. */
-            if (line.locked) detSelect.title = 'تفصیلی قابل تغییر است (قفل فقط روی معین است)';
             detSelect.style.marginTop = '8px';
             wrap.appendChild(detSelect);
         }

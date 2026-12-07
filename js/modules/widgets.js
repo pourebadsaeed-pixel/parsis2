@@ -313,14 +313,16 @@ function renderBankBalancesWidget() {
              +      '<span class="amount ' + cls + '">' + moneyHtml(bal) + ' ' + currencyLabel() + '</span></div>'
              +    '<div class="amt-cell"><span class="amt-lbl">حداقل</span>'
              +      '<span class="amount">' + (minBal ? moneyHtml(minBal) : '—') + '</span></div>'
-             /* ✅ v2.8.9 — درخواست کاربر: «کنار مبلغ کسری اضافی مانند شبا یک آیکن کپی
-                بذار که بشه در محل مورد نظر مانند باکس مبلغ همراه بانک پیست کرد» —
-                دکمهٔ کپی با همان آیکون استاندارد شبا؛ مقدار = قدر مطلقِ کسری/اضافی
-                (متن خام با ارقام انگلیسی، بدون جداکننده — قابل پیست در باکس مبلغ) */
+             /* ✅ v2.8.10 — درخواست کاربر: «آیکن کپی مبلغی که در کسری اضافی ویجت
+                مانده حسابهای بانکی گذاشتی رو مانند آیکن ویجت اقساط به سمت چپ
+                مبلغ ببر نه زیرآن» — مبلغ + آیکن کپی حالا داخل span.cp-pair
+                (همان الگوی «آخرین قسط» ویجت اقساط) کنار هم می‌مانند؛ چون
+                amt-cell ستونی است، بدون cp-pair آیکن به خط بعد می‌افتاد.
+                در چیدمان RTL مبلغ اول و آیکن دوم ⇒ آیکن دقیقاً سمت چپ مبلغ. */
              +    '<div class="amt-cell"><span class="amt-lbl">(کسری) اضافی</span>'
-             +      '<span class="amount ' + defCls + '">' + moneyHtml(deficit) + '</span> '
+             +      '<span class="cp-pair"><span class="amount ' + defCls + '">' + moneyHtml(deficit) + '</span> '
              +      _copyIcoBtn(Math.abs(deficit), 'کپی مبلغ (کسری) اضافی (متن خام — قابل پیست در باکس مبلغ همراه بانک)', 'cp-mini')
-             +    '</div>'
+             +      '</span></div>'
              +  '</div>'
              +  '</div>';
     }

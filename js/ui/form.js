@@ -49,13 +49,7 @@
     + 'width:18px;height:18px;border-radius:4px;font-size:.9rem;line-height:1;'
     + 'cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;'
     + 'margin-right:-4px;transition:background .15s}'
-    + '/* ✅ v2.8.9 — دکمهٔ «＋»: باز کردن نسخهٔ جدیدی از همین فرم */'
-    + '.form-tab .ft-new{background:rgba(0,0,0,.08);color:inherit;border:none;'
-    + 'width:18px;height:18px;border-radius:4px;font-size:.95rem;line-height:1;'
-    + 'cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;'
-    + 'margin-right:-4px;transition:background .15s,transform .15s;font-weight:900}'
-    + '.form-tab .ft-new:hover{background:#dcfce7;color:#15803d;transform:scale(1.12)}'
-    + '.form-tab.active .ft-new{background:rgba(255,255,255,.25)}'
+    + '/* ✅ v2.8.10 — دکمهٔ «＋» روی تب‌ها حذف شد (درخواست کاربر); باز کردن نسخهٔ جدیدِ فرم: کلیک دوباره روی همان آیتم منو وقتی آن صفحه فعال است */'
     + '.form-tab.active .ft-close{background:rgba(255,255,255,.25)}'
     + '.form-tab .ft-close:hover{background:rgba(220,38,38,.85);color:#fff}'
     + '@media (max-width:480px){.form-tab .ft-title{max-width:80px}'
@@ -280,19 +274,10 @@ function renderTabs() {
         tab.appendChild(icon); tab.appendChild(title);
 
         if (t.id !== 'home') {
-            /* ✅ v2.8.9 — دکمهٔ «＋»: باز کردن نسخهٔ جدیدی از همین فرم
-               (بازگرداندن قابلیت چند-نسخه‌ای — درخواست کاربر) */
-            var newBtn = document.createElement('button');
-            newBtn.type = 'button'; newBtn.className = 'ft-new'; newBtn.textContent = '＋';
-            newBtn.title = 'باز کردن نسخهٔ جدیدی از «' + (t.title || t.page) + '»';
-            newBtn.setAttribute('aria-label', 'نسخهٔ جدید');
-            newBtn.addEventListener('click', function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (typeof window.goToPage === 'function') window.goToPage(t.page, true);
-            });
-            tab.appendChild(newBtn);
-
+            /* ✅ v2.8.10 — دکمهٔ «＋» (باز کردن نسخهٔ جدید) حذف شد — درخواست کاربر:
+               «علامت + که روی تب ها گذاشتی نیاز نیست حذفش کن». قابلیت چند-نسخه‌ای
+               سرِ جایش است: کلیک دوباره روی همان آیتم منو وقتی صفحه فعال است،
+               نسخهٔ جدید می‌سازد (forceNew در nav.js). */
             var closeBtn = document.createElement('button');
             closeBtn.type = 'button'; closeBtn.className = 'ft-close'; closeBtn.textContent = '×'; closeBtn.title = 'بستن این تب';
             closeBtn.addEventListener('click', function (e) { e.stopPropagation(); closeTab(t.id); });

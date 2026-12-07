@@ -73,6 +73,8 @@ function runPageRenderer(name) {
         'cash-types':           function () {
             if (typeof renderChips === 'function') renderChips('cash-types-list', state.cashTypes, 'cashTypes');
         },
+        /* ✅ v2.8.10 — خزانه ▸ اطلاعات پایه ▸ عملیات تبدیل شبا */
+        'sheba-convert':        function () { if (typeof initShebaConvertPage === 'function') initShebaConvertPage(); },
         'estimate-daily':       function () { if (typeof refreshEstPeriodSelect === 'function') refreshEstPeriodSelect(); if (typeof renderEstimateList === 'function') renderEstimateList(); },
         'cashflow-sources':     function () { if (typeof refreshCfsMoeinSelect === 'function') refreshCfsMoeinSelect(); if (typeof renderCfsList === 'function') renderCfsList(); },
         'facilities':           function () { if (typeof renderFacilitiesList === 'function') renderFacilitiesList(); if (typeof refreshFacBankSelect === 'function') refreshFacBankSelect(); if (typeof refreshFacMoeinSelect === 'function') refreshFacMoeinSelect(); if (typeof Hist !== 'undefined' && Hist.renderTab) Hist.renderTab('facilities', '#fc-id', '#hist-fac'); },

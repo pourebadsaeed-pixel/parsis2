@@ -19,7 +19,7 @@
    ============================================================ */
 'use strict';
 
-const CACHE_VERSION = 'v72';
+const CACHE_VERSION = 'v73';
 const CACHE_NAME    = 'parsis-' + CACHE_VERSION;
 const OFFLINE_URL   = './offline.html';
 
@@ -84,6 +84,7 @@ const PRECACHE_ASSETS = [
     './js/modules/scan.js',
     './js/modules/sms.js',
     './js/modules/users.js',
+    './js/modules/treasury-sheba.js',
     './js/modules/user-perms.js',
     './js/modules/vouchers/estimates.js',
     './js/modules/vouchers/facilities.js',

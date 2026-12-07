@@ -1276,6 +1276,9 @@ body.resizing-cols .report-table th { user-select:none !important; }
   font-weight: 700;
 }
 .balance-row .amt-cell .amount { font-size: 0.85rem; }
+/* ✅ v2.8.10 — مبلغ کسری/اضافی + آیکن کپی‌اش در یک خط می‌مانند (الگوی ویجت اقساط)
+   بدون این قاعده، cp-pair به‌عنوان آیتم flex ستونی کش می‌آید و محتوایش راست‌چین می‌شود */
+.balance-row .amt-cell .cp-pair { align-self: center; }
 @media (max-width: 600px) {
   .balance-row .amounts-grid { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
   .balance-row .amt-cell { min-width: 0; }
@@ -3980,4 +3983,83 @@ button.nav-sec-label {
     padding: 1px 5px;
     margin-inline-start: 4px;
     white-space: nowrap;
+}
+
+/* ============================================================
+   ✅ v2.8.10 — خزانه ▸ اطلاعات پایه ▸ «عملیات تبدیل شبا»
+   (js/modules/treasury-sheba.js — حالت‌های کارت↔شبا، حساب↔شبا، کارت↔حساب)
+   ============================================================ */
+.sc-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+.sc-mode-chip {
+  background: var(--card-alt);
+  border: 1.5px solid var(--border);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 7px 12px;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all .18s;
+  white-space: nowrap;
+}
+.sc-mode-chip:hover { border-color: var(--primary); color: var(--primary-dark); }
+.sc-mode-chip.active {
+  background: var(--gradient-accent);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, .25);
+}
+.sc-result-card {
+  margin-top: 14px;
+  background: var(--primary-soft);
+  border: 1.5px solid var(--primary-light);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sc-row .sc-lbl {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  min-width: 86px;
+}
+.sc-row .sc-val {
+  flex: 1;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--primary-dark);
+  word-break: break-all;
+  text-align: left;
+}
+.sc-row .copy-btn.cp-ico { flex-shrink: 0; }
+.sc-result-card .sc-warn {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.sc-result-card .sc-note {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.9;
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
 }

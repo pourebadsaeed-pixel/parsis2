@@ -97,6 +97,8 @@ var NAV_MENU_GROUPS = [
             { page: 'facilities', tab: 'fac-add',  icon: '➕', color: '#06b6d4', label: 'ایجاد تسهیلات', sec: 'fac' },
             { page: 'bank-types',          icon: '🏦', color: '#f59e0b', label: 'انواع حساب بانکی', sec: 'base' },
             { page: 'cash-types',          icon: '💰', color: '#10b981', label: 'انواع صندوق', sec: 'base' },
+            /* ✅ v2.8.10 — ابزار تبدیل کارت/حساب/شبا برای همهٔ بانک‌ها */
+            { page: 'sheba-convert',       icon: '🔄', color: '#0ea5e9', label: 'عملیات تبدیل شبا', sec: 'base' },
             { page: 'bank-accounts', tab: 'ba-list', icon: '🏦', color: '#f59e0b', label: 'فهرست حساب‌های بانکی', sec: 'base',
               children: [
                 { page: 'bank-accounts', tab: 'ba-add', icon: '➕', color: '#f97316', label: 'ایجاد حساب بانکی' }
