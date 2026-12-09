@@ -1943,7 +1943,7 @@ function closePendingSmsDetailModal() {
     window._pmsDetailCtx = null;
 }
 
-function savePendingAsPattern(pid, withVoucher) {
+function savePendingAsPattern(pid, withVoucher, opts) {
     var card = document.querySelector('.pending-sms-card[data-pid="' + pid + '"]');
     var pending = getPendingSms().find(function (p) { return p.id === pid; });
     if (!pending) return;
@@ -2046,7 +2046,7 @@ function savePendingAsPattern(pid, withVoucher) {
             bankLineDesc: bankLineDesc.trim() || s.bankLineDesc || '',
             counterAccount: s.counterAccount || '', counterDetails: s.counterDetails || {},
             trackingNumber: s.trackingNumber || '', trackingDate: s.trackingDate || ''
-        });
+        }, opts);
 
         if (voucherResult && voucherResult.voucher) inboxItem.voucherId = voucherResult.voucher.id;
         saveSmsInbox(inbox);
@@ -2080,9 +2080,11 @@ function _tryCreateApprovedVoucher(voucher) {
     return { approved: false, voucher: voucher };
 }
 
-function _createVoucherSmart(data) {
+function _createVoucherSmart(data, opts) {
     var bankMoein = getBankMoeinId();
     if (!bankMoein) { alert('⚠️ معین بانک تعریف نشده.'); return null; }
+
+    var alwaysEdit = !!(opts && opts.alwaysEdit); /* ✅ v2.8.16 — همیشه صفحهٔ صدور سند باز شود (ثبت از نوتیف) */
 
     var bankDetail = data.bankAccountId ? { bank: data.bankAccountId } : {};
     var lines = [];
@@ -2110,7 +2112,7 @@ function _createVoucherSmart(data) {
     // ✅ FIX v18.5: رفرش ویجت‌ها
     if (typeof updateHomeWidgets === 'function') updateHomeWidgets();
 
-    if (res.approved) setTimeout(function () { goToPage('voucher-list'); }, 100);
+    if (res.approved && !alwaysEdit) setTimeout(function () { goToPage('voucher-list'); }, 100);
     else setTimeout(function () { if (typeof loadVoucherForEdit === 'function') loadVoucherForEdit(v); }, 100);
 
     return res;
@@ -3333,6 +3335,99 @@ function _smsDiagnose() {
     console.groupEnd();
 }
 window._smsDiagnose = _smsDiagnose;
+
+/* ============================================================
+   ✅ v2.8.16 — ثبت پیامک بانکی از نوتیفیکیشن گوشی
+   کاربر روی دکمهٔ «ثبت سند» نوتیف کلیک می‌کند → نیتیو intent با
+   action=ir.parsis.app.SMS_REGISTER می‌فرستد → native-bridge آن را
+   به smsRegisterFromNotification می‌دهد → اینجا:
+     • اگر الگو کامل است (مبلغ/جهت/حساب/معین طرف) سند فوراً صادر
+       می‌شود و «صفحهٔ صدور سند حسابداری» باز می‌شود (پیش‌نویس آمادهٔ تأیید)
+     • اگر پیامک قبلاً سند صادر کرده، همان سند باز می‌شود
+     • اگر جزئیات ناقص است، پیامک به «ثبت نشده‌ها» می‌رود تا تکمیل شود
+   ============================================================ */
+function smsOpenPendingTab() {
+    if (typeof goToPage === 'function') goToPage('sms');
+    setTimeout(function () {
+        try {
+            var t = document.querySelector('[data-tab="sms-pending"]');
+            if (t && !t.classList.contains('active')) t.click();
+            else if (typeof renderPendingSmsBox === 'function') renderPendingSmsBox();
+        } catch (e) { /* بی‌اثر */ }
+    }, 300);
+}
+
+function smsRegisterFromNotification(payload) {
+    var d = (payload && typeof payload === 'object') ? payload : {};
+    var body = String(d.body || '');
+    var sender = String(d.sender || '').trim();
+    if (!body) return false;
+
+    var r = null;
+    try { r = handleIncomingSms(body, 'notification', false, sender); } catch (e1) { r = null; }
+
+    var pending = (r && r.ok && r.pending) ? r.pending : null;
+    if (!pending) {
+        /* شاید قبلاً (رویداد زنده/بافر) به لیست انتظار اضافه شده است */
+        try { pending = getPendingSms().find(function (p) { return p.raw === body; }) || null; } catch (e2) { pending = null; }
+    }
+
+    /* قبلاً سندش صادر شده؟ همان سند باز شود */
+    var inboxHit = null;
+    try { inboxHit = getSmsInbox().find(function (s) { return s.rawText === body; }) || null; } catch (e3) {}
+    if (inboxHit && inboxHit.status === 'converted') {
+        var v = null;
+        try {
+            var vid = inboxHit.voucherId || '';
+            if (vid) v = DB.load('vouchers', []).find(function (x) { return x.id === vid; }) || null;
+        } catch (e4) {}
+        if (v && typeof loadVoucherForEdit === 'function') {
+            showToast('📄 این پیامک قبلاً ثبت شده — سند حسابداری‌اش باز می‌شود', 4000);
+            setTimeout(function () { try { loadVoucherForEdit(v); } catch (e5) { smsOpenPendingTab(); } }, 250);
+        } else {
+            showToast('ℹ️ این پیامک قبلاً ثبت شده است', 4000);
+            smsOpenPendingTab();
+        }
+        try { renderPendingSmsBox(); renderSmsInbox(); updateSmsBadge(); } catch (e6) {}
+        return true;
+    }
+
+    var sug = (pending && pending.suggestion) ? pending.suggestion : {};
+    var complete = pending
+        && Number(sug.amount) > 0
+        && (sug.direction === 'in' || sug.direction === 'out')
+        && sug.linkedAccountId
+        && sug.counterAccount;
+
+    if (complete) {
+        /* ✅ ثبت مستقیم: سند صادر و صفحهٔ صدور سند حسابداری باز می‌شود */
+        try {
+            savePendingAsPattern(pending.id, true, { alwaysEdit: true, fromNotification: true });
+            try { updateSmsBadge(); } catch (e7) {}
+            return true;
+        } catch (e8) {
+            showToast('⚠️ صدور سند ناموفق بود — پیامک در «ثبت نشده‌ها» در انتظار تکمیل است', 5000);
+            smsOpenPendingTab();
+            return false;
+        }
+    }
+
+    /* جزئیات ناقص یا الگو ناموجود → «ثبت نشده‌ها» برای تکمیل دستی */
+    smsOpenPendingTab();
+    try { updateSmsBadge(); } catch (e9) {}
+    if (r && r.reason === 'sender-not-registered') {
+        showToast('🚫 سرشمارهٔ این پیامک در الگوها ثبت نشده — در «ردشده‌ها» سرشماره را با «ثبت در الگو» اضافه کنید', 6500);
+    } else if (r && r.reason === 'sender-blocked') {
+        showToast('🔒 پیامک از سرشمارهٔ مسدود رد شد', 5000);
+    } else if (r && r.reason === 'not-bank') {
+        showToast('❌ این متن به‌عنوان پیامک بانکی شناسایی نشد', 5000);
+    } else {
+        showToast('📝 پیامک بانکی آمادهٔ ثبت است — جزئیات را تکمیل و «ثبت» بزنید', 6000);
+    }
+    return false;
+}
+window.smsRegisterFromNotification = smsRegisterFromNotification;
+window.smsOpenPendingTab = smsOpenPendingTab;
 
 window.matchBankAccountByBankName = matchBankAccountByBankName;
 window.findMatchingBankAccount = findMatchingBankAccount;

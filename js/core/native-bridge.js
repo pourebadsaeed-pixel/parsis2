@@ -211,6 +211,57 @@
         });
     } catch (e) { /* غیرفعال */ }
 
+    /* ---------- ۶. ✅ v2.8.16 — کلیک روی نوتیفیکیشن پیامک بانکی ----------
+       دکمهٔ «ثبت سند» روی نوتیف گوشی → intent با action
+       ir.parsis.app.SMS_REGISTER → نیتیو رویداد «parsisSmsRegister» می‌فرستد
+       (اگر اپ باز است) و/یا web با poll «smsConsumeIntent» آن را مصرف می‌کند
+       (اگر اپ با کلیک روی نوتیف سرد بالا آمده است).
+       ثبت → smsRegisterFromNotification → صفحهٔ صدور سند حسابداری. */
+    function _handleSmsNotifTap(d) {
+        try {
+            if (d && d.action === 'register' && typeof window.smsRegisterFromNotification === 'function') {
+                window.smsRegisterFromNotification(d);
+            } else if (d && d.action === 'open') {
+                /* لمس بدنهٔ نوتیف → صفحهٔ پیامک‌ها/«ثبت نشده‌ها» */
+                if (typeof window.smsOpenPendingTab === 'function') window.smsOpenPendingTab();
+                else if (typeof window.goToPage === 'function') window.goToPage('sms');
+            }
+        } catch (e1) { /* بی‌اثر */ }
+        /* نوتیف در هر حالت بسته شود */
+        try {
+            var P2 = Plugins.Parsis;
+            if (P2 && P2.smsCancelNotif && d && d.notifId) P2.smsCancelNotif({ id: d.notifId }).catch(function () {});
+        } catch (e2) { /* بی‌اثر */ }
+    }
+
+    try {
+        window.addEventListener('parsisSmsRegister', function (e) {
+            var d = (e && e.detail) ? e.detail : {};
+            _handleSmsNotifTap({
+                action: String(d.action || (e && e.action) || 'register'),
+                body: String(d.body || (e && e.body) || ''),
+                sender: String(d.sender || (e && e.sender) || ''),
+                ts: Number(d.ts || (e && e.ts) || 0),
+                notifId: Number(d.notifId || (e && e.notifId) || 0)
+            });
+        });
+    } catch (e3) { /* غیرفعال */ }
+
+    /* مصرف intent وقتی اپ با کلیک روی نوتیف از صفر بالا آمده است */
+    function consumeSmsNotifIntent() {
+        try {
+            var P = Plugins.Parsis;
+            if (!P || !P.smsConsumeIntent) return;
+            P.smsConsumeIntent().then(function (r) {
+                if (r && r.ok) _handleSmsNotifTap(r);
+            }).catch(function () { /* بی‌اثر */ });
+        } catch (e4) { /* بی‌اثر */ }
+    }
+    setTimeout(consumeSmsNotifIntent, 2600);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') setTimeout(consumeSmsNotifIntent, 1500);
+    });
+
     /* کشیدن پیامک‌های ذخیره‌شده هنگام خاموشی اپ (بافر نیتیو) از دل حافظه */
     function pullSmsBuffer() {
         try {

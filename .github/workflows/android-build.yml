@@ -174,9 +174,41 @@ jobs:
           public class ParsisPlugin extends Plugin {
 
               private static final int SMS_PERM_REQ = 8151;
+              private static final int SMS_NOTIF_REQ = 8152;   /* ✅ v2.8.16 — مجوز نوتیف پیامک بانکی */
               private static final String SNAP_FILE = "widget-snapshot.json";
               private static final String SMS_PREFS = "parsis_sms";
               private static final String SMS_BUFFER = "buffer";
+
+              /* ✅ v2.8.16 — درخواست یک‌بارهٔ مجوز نوتیفیکیشن (اندروید ۱۳+) چند لحظه بعد از بالا آمدن اپ؛
+                 بدون این مجوز نوتیف پیامک‌های بانکی (و آلارم‌ها) بی‌صدا حذف می‌شوند */
+              @Override
+              public void load() {
+                  super.load();
+                  try {
+                      final Context ctx0 = getContext();
+                      if (ctx0 != null && Build.VERSION.SDK_INT >= 33
+                              && ContextCompat.checkSelfPermission(ctx0, Manifest.permission.POST_NOTIFICATIONS)
+                                 != PackageManager.PERMISSION_GRANTED) {
+                          final SharedPreferences sp0 = ctx0.getSharedPreferences(SMS_PREFS, Context.MODE_PRIVATE);
+                          if (!sp0.getBoolean("notifPermAsked", false)) {
+                              sp0.edit().putBoolean("notifPermAsked", true).apply();
+                              new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                                  @Override
+                                  public void run() {
+                                      try {
+                                          android.app.Activity act0 = getActivity();
+                                          if (act0 != null && ContextCompat.checkSelfPermission(act0,
+                                                  Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                              ActivityCompat.requestPermissions(act0,
+                                                      new String[]{Manifest.permission.POST_NOTIFICATIONS}, SMS_NOTIF_REQ);
+                                          }
+                                      } catch (Exception e) { /* بی‌اثر */ }
+                                  }
+                              }, 3500);
+                          }
+                      }
+                  } catch (Exception e) { /* بی‌اثر */ }
+              }
 
               private boolean hasSms(Context ctx) {
                   return ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
@@ -204,9 +236,19 @@ jobs:
                       return;
                   }
                   if (getActivity() != null) {
+                      /* ✅ v2.8.16 — POST_NOTIFICATIONS هم همراه پیامک درخواست می‌شود (اندروید ۱۳+)
+                         تا نوتیف «ثبت سند» فوراً بعد از فعال‌سازی کار کند */
+                      java.util.ArrayList<String> smsPerms = new java.util.ArrayList<>();
+                      smsPerms.add(Manifest.permission.RECEIVE_SMS);
+                      smsPerms.add(Manifest.permission.READ_SMS);
+                      if (Build.VERSION.SDK_INT >= 33
+                              && ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.POST_NOTIFICATIONS)
+                                 != PackageManager.PERMISSION_GRANTED) {
+                          smsPerms.add(Manifest.permission.POST_NOTIFICATIONS);
+                      }
                       ActivityCompat.requestPermissions(
                               getActivity(),
-                              new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS},
+                              smsPerms.toArray(new String[0]),
                               SMS_PERM_REQ);
                       res.put("granted", false);
                       res.put("requested", true);
@@ -296,6 +338,46 @@ jobs:
                       SharedPreferences sp = ctx.getSharedPreferences(SMS_PREFS, Context.MODE_PRIVATE);
                       sp.edit().putString(SMS_BUFFER, "[]").apply();
                   }
+                  call.resolve();
+              }
+
+              /* ---------------- ✅ v2.8.16 — مصرف intent نوتیف پیامک (cold-start) ----------------
+                 وقتی اپ با کلیک روی «ثبت سند» از صفر بالا می‌آید، وب بعد از آماده‌شدن
+                 این متد را صدا می‌زند؛ intent برگردانده و پاک می‌شود. */
+              @PluginMethod
+              public void smsConsumeIntent(PluginCall call) {
+                  JSObject res = new JSObject();
+                  try {
+                      Intent i = smsLastIntent;
+                      android.app.Activity act = getActivity();
+                      if (i == null && act != null) {
+                          Intent li = act.getIntent();
+                          if (li != null && (SmsReceiver.ACTION_REGISTER.equals(li.getAction())
+                                  || SmsReceiver.ACTION_OPEN.equals(li.getAction()))) {
+                              i = li;
+                          }
+                      }
+                      if (i != null) {
+                          res = smsIntentPayload(i);
+                          res.put("ok", true);
+                          smsLastIntent = null;
+                          if (act != null) act.setIntent(new Intent());
+                          cancelSmsNotifId(i.getIntExtra("notifId", 0));
+                      } else {
+                          res.put("ok", false);
+                      }
+                      call.resolve(res);
+                  } catch (Exception e) {
+                      res.put("ok", false);
+                      call.resolve(res);
+                  }
+              }
+
+              /* ✅ v2.8.16 — بستن نوتیف پیامک از سمت وب */
+              @PluginMethod
+              public void smsCancelNotif(PluginCall call) {
+                  Integer id = call.getInt("id", 0);
+                  cancelSmsNotifId(id == null ? 0 : id);
                   call.resolve();
               }
 
@@ -1318,6 +1400,51 @@ jobs:
                       if (intent != null && CalAlarmReceiver.ACTION_OPEN.equals(intent.getAction())) {
                           calAlarmLastIntent = intent;
                       }
+                      /* ✅ v2.8.16 — کلیک روی نوتیف پیامک بانکی (ثبت سند / نمایش) */
+                      if (intent != null && (SmsReceiver.ACTION_REGISTER.equals(intent.getAction())
+                              || SmsReceiver.ACTION_OPEN.equals(intent.getAction()))) {
+                          fireSmsNotifIntent(intent);
+                      }
+                  } catch (Exception e) { /* بی‌اثر */ }
+              }
+
+              /* ✅ v2.8.16 — intent نوتیف پیامک: اگر اپ زنده است فوراً رویداد JS
+                 «parsisSmsRegister» فرستاده می‌شود؛ اگر وب‌فقط آماده نبود،
+                 smsConsumeIntent با poll وب مصرف می‌شود. */
+              private static volatile Intent smsLastIntent = null;
+
+              private void fireSmsNotifIntent(Intent i) {
+                  smsLastIntent = i;
+                  try {
+                      Bridge br = getBridge();
+                      if (br == null) br = MainActivity.staticBridge;
+                      if (br != null) {
+                          JSObject p = smsIntentPayload(i);
+                          br.triggerJSEvent("parsisSmsRegister", "window", p.toString());
+                          smsLastIntent = null;   /* به‌صورت زنده تحویل شد */
+                          cancelSmsNotifId(i.getIntExtra("notifId", 0));
+                      }
+                  } catch (Exception e) { /* اپ هنوز آماده نیست — با poll مصرف می‌شود */ }
+              }
+
+              private static JSObject smsIntentPayload(Intent i) {
+                  JSObject p = new JSObject();
+                  String a = i.getAction();
+                  p.put("action", SmsReceiver.ACTION_REGISTER.equals(a) ? "register" : "open");
+                  p.put("body", i.getStringExtra("body") == null ? "" : i.getStringExtra("body"));
+                  p.put("sender", i.getStringExtra("sender") == null ? "" : i.getStringExtra("sender"));
+                  p.put("ts", i.getLongExtra("ts", 0L));
+                  p.put("notifId", i.getIntExtra("notifId", 0));
+                  return p;
+              }
+
+              private void cancelSmsNotifId(int id) {
+                  try {
+                      if (id == 0) return;
+                      Context ctx = getContext();
+                      if (ctx == null) return;
+                      NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm != null) nm.cancel(id);
                   } catch (Exception e) { /* بی‌اثر */ }
               }
 
@@ -2107,12 +2234,20 @@ jobs:
           cat > android/app/src/main/java/ir/parsis/app/SmsReceiver.java <<'JAVA'
           package ir.parsis.app;
 
+          import android.Manifest;
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
           import android.content.BroadcastReceiver;
           import android.content.Context;
           import android.content.Intent;
           import android.content.SharedPreferences;
+          import android.os.Build;
           import android.os.Bundle;
           import android.telephony.SmsMessage;
+
+          import androidx.core.content.ContextCompat;
 
           import com.getcapacitor.Bridge;
 
@@ -2123,10 +2258,24 @@ jobs:
            * دریافت پیامک‌های ورودی اندروید:
            *  ۱) ذخیره در بافر دائمی (SharedPreferences) — حتی اگر اپ خاموش باشد
            *  ۲) اگر اپ باز است، ارسال فوری رویداد «parsisSmsReceived» به لایه وب
+           *  ۳) ✅ v2.8.16 — درخواست کاربر: «پیامک‌های بانکی به محض دریافت به صورت
+           *     نوتیفیکیشن بالای صفحه گوشی بیاد و با کلیک روی «ثبت» به صفحهٔ صدور
+           *     سند حسابداری بره؛ اگر چندتا بود چندتا ردیف زیر هم بیاد»:
+           *       • هر پیامک بانکی = یک نوتیف جدا (شناسهٔ یکتا + گروه مشترک) →
+           *         چند پیامک = چند ردیف زیر هم در محل نوتیف‌ها
+           *       • دکمهٔ «📝 ثبت سند» → باز شدن اپ مستقیم در صفحهٔ صدور سند
+           *         (action=ir.parsis.app.SMS_REGISTER → ParsisPlugin → وب)
+           *       • لمس بدنهٔ نوتیف → صفحهٔ پیامک‌ها/«ثبت نشده‌ها»
            */
           public class SmsReceiver extends BroadcastReceiver {
 
               private static final int MAX_BUFFER = 100;
+
+              /* ✅ v2.8.16 — اکشن‌های باز شدن اپ از نوتیف پیامک بانکی */
+              public static final String ACTION_REGISTER = "ir.parsis.app.SMS_REGISTER";
+              public static final String ACTION_OPEN = "ir.parsis.app.SMS_OPEN";
+              public static final String NOTIF_CHANNEL = "parsis-bank-sms";
+              private static final String NOTIF_GROUP = "parsis-bank-sms";
 
               @Override
               public void onReceive(Context context, Intent intent) {
@@ -2191,6 +2340,182 @@ jobs:
                   } catch (Exception e3) {
                       /* اپ بسته است — پیامک در بافر می‌ماند */
                   }
+
+                  /* ۳) ✅ v2.8.16 — نوتیفیکیشن فوری «بالای صفحه» (فقط پیامک‌های بانکی) */
+                  try {
+                      if (looksLikeBankSms(sender, text)) {
+                          postBankSmsNotification(context, text, sender, ts);
+                      }
+                  } catch (Exception e4) {
+                      /* هرگز crash نکن — پیامک در بافر امن است */
+                  }
+              }
+
+              /* ------------------------------------------------------------
+                 ✅ v2.8.16 — فیلتر تقریبی پیامک بانکی (برای نوتیف):
+                 سرشمارهٔ خدماتی کوتاه (۳ تا ۹ رقم = بانک‌ها/خدمات) یا وجود
+                 کلیدواژهٔ مالی در متن. لایه وب تشخیص نهایی را انجام می‌دهد.
+                 ------------------------------------------------------------ */
+              private static boolean looksLikeBankSms(String sender, String body) {
+                  try {
+                      if (sender != null) {
+                          String s = sender.replace("+", "").trim();
+                          if (s.length() >= 3 && s.length() <= 9) {
+                              boolean digits = true;
+                              for (int i = 0; i < s.length(); i++) {
+                                  char c = s.charAt(i);
+                                  if (c < '0' || c > '9') { digits = false; break; }
+                              }
+                              if (digits) return true;
+                          }
+                      }
+                      if (body == null || body.length() == 0) return false;
+                      String norm = normalizeFa(body);
+                      String[] keys = {
+                          "ریال", "مبلغ", "مانده", "موجودی", "واریز", "برداشت", "تراکنش",
+                          "انتقال", "کارت به کارت", "سپرده", "شبا", "عابربانک", "بانک",
+                          "پرداخت", "دریافت", "شماره کارت", "خرید", "فروش"
+                      };
+                      for (String k : keys) if (norm.contains(k)) return true;
+                  } catch (Exception e) { /* بی‌اثر */ }
+                  return false;
+              }
+
+              /* نرمال‌سازی عربی→فارسی (ي→ی، ك→ک) */
+              private static String normalizeFa(String s) {
+                  if (s == null) return "";
+                  return s.replace('\u064A', '\u06CC').replace('\u0643', '\u06A9');
+              }
+
+              /* نام بانک از متن پیامک (عنوان نوتیف) — نام‌های طولانی‌تر اول چک می‌شوند */
+              private static String bankNameFromBody(String body) {
+                  try {
+                      if (body == null) return null;
+                      String norm = normalizeFa(body);
+                      String[][] banks = {
+                          {"توسعه صادرات", "🏦 بانک توسعه صادرات"},
+                          {"اقتصاد نوین", "🏦 بانک اقتصاد نوین"},
+                          {"ایران زمین", "🏦 بانک ایران زمین"},
+                          {"پاسارگاد", "🏦 بانک پاسارگاد"},
+                          {"قرض الحسنه", "🏦 قرض‌الحسنه"},
+                          {"پست بانک", "🏦 پست بانک"},
+                          {"مهر ایران", "🏦 بانک مهر ایران"},
+                          {"خاورمیانه", "🏦 بانک خاورمیانه"},
+                          {"گردشگری", "🏦 بانک گردشگری"},
+                          {"کشاورزی", "🏦 بانک کشاورزی"},
+                          {"صادرات", "🏦 بانک صادرات"},
+                          {"تجارت", "🏦 بانک تجارت"},
+                          {"پارسیان", "🏦 بانک پارسیان"},
+                          {"سامان", "🏦 بانک سامان"},
+                          {"مسکن", "🏦 بانک مسکن"},
+                          {"رفاه", "🏦 بانک رفاه کارگران"},
+                          {"آینده", "🏦 بانک آینده"},
+                          {"انصار", "🏦 بانک انصار"},
+                          {"سرمایه", "🏦 بانک سرمایه"},
+                          {"ملت", "🏦 بانک ملت"},
+                          {"ملی", "🏦 بانک ملی"},
+                          {"سپه", "🏦 بانک سپه"},
+                          {"شهر", "🏦 بانک شهر"},
+                          {" دی ", "🏦 بانک دی"}
+                      };
+                      for (String[] pair : banks) if (norm.contains(pair[0])) return pair[1];
+                  } catch (Exception e) { /* بی‌اثر */ }
+                  return null;
+              }
+
+              /* ------------------------------------------------------------
+                 ✅ v2.8.16 — ساخت و ارسال نوتیفیکیشن پیامک بانکی
+                 اهمیت بالا (heads-up بالای صفحه) + کانال اختصاصی +
+                 دکمهٔ «ثبت سند» + یک شناسهٔ یکتا برای هر پیامک (ردیف‌های جدا).
+                 ------------------------------------------------------------ */
+              private static void postBankSmsNotification(Context ctx, String body, String sender, long ts) {
+                  NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                  if (nm == null) return;
+
+                  /* مجوز نوتیف (اندروید ۱۳+) — بدون آن بی‌صدا رد می‌شود */
+                  if (Build.VERSION.SDK_INT >= 33) {
+                      if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                              != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+                  }
+                  if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return;
+
+                  /* شناسهٔ یکتا و پایدار برای هر پیامک → چند پیامک = چند ردیف جدا زیر هم */
+                  SharedPreferences sp = ctx.getSharedPreferences("parsis_sms", Context.MODE_PRIVATE);
+                  int notifId = sp.getInt("notifSeq", 9100000) + 1;
+                  sp.edit().putInt("notifSeq", notifId).apply();
+
+                  ensureChannel(ctx, nm);
+
+                  String bank = bankNameFromBody(body);
+                  String title = (bank != null) ? bank : "پیامک بانکی";
+                  String senderStr = (sender == null) ? "" : sender.trim();
+
+                  int pif = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= 23) pif |= PendingIntent.FLAG_IMMUTABLE;
+
+                  /* دکمهٔ «ثبت سند» → باز شدن مستقیم صفحهٔ صدور سند حسابداری */
+                  Intent reg = new Intent(ctx, MainActivity.class);
+                  reg.setAction(ACTION_REGISTER);
+                  reg.putExtra("body", body);
+                  reg.putExtra("sender", senderStr);
+                  reg.putExtra("ts", ts);
+                  reg.putExtra("notifId", notifId);
+                  reg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  PendingIntent regPi = PendingIntent.getActivity(ctx, notifId, reg, pif);
+
+                  /* لمس بدنهٔ نوتیف → صفحهٔ پیامک‌ها («ثبت نشده‌ها») */
+                  Intent open = new Intent(ctx, MainActivity.class);
+                  open.setAction(ACTION_OPEN);
+                  open.putExtra("body", body);
+                  open.putExtra("sender", senderStr);
+                  open.putExtra("ts", ts);
+                  open.putExtra("notifId", notifId);
+                  open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  PendingIntent openPi = PendingIntent.getActivity(ctx, 9000000 + notifId, open, pif);
+
+                  Notification.Builder b;
+                  if (Build.VERSION.SDK_INT >= 26) b = new Notification.Builder(ctx, NOTIF_CHANNEL);
+                  else {
+                      b = new Notification.Builder(ctx);
+                      b.setPriority(Notification.PRIORITY_HIGH);
+                  }
+
+                  String preview = body.length() > 90 ? body.substring(0, 90) + "…" : body;
+                  b.setSmallIcon(ctx.getApplicationInfo().icon)
+                          .setContentTitle("💳 " + title)
+                          .setContentText(preview)
+                          .setStyle(new Notification.BigTextStyle().bigText(body))
+                          .setWhen(ts > 0 ? ts : System.currentTimeMillis())
+                          .setContentIntent(openPi)
+                          .setAutoCancel(true)
+                          .setGroup(NOTIF_GROUP)
+                          .setOnlyAlertOnce(false);
+                  b.addAction(0, "📝 ثبت سند", regPi);
+
+                  if (Build.VERSION.SDK_INT >= 21) {
+                      b.setVisibility(Notification.VISIBILITY_PUBLIC);
+                      b.setCategory(Notification.CATEGORY_MESSAGE);
+                      b.setDefaults(Notification.DEFAULT_VIBRATE | Notification.DEFAULT_SOUND | Notification.DEFAULT_LIGHTS);
+                  }
+                  if (senderStr.length() > 0 && Build.VERSION.SDK_INT >= 24) {
+                      try { b.setSubText(senderStr); } catch (Exception e) { /* بی‌اثر */ }
+                  }
+
+                  nm.notify(notifId, b.build());
+              }
+
+              /* کانال «پیامک‌های بانکی» — اهمیت بالا (بالای صفحه) */
+              private static void ensureChannel(Context ctx, NotificationManager nm) {
+                  if (Build.VERSION.SDK_INT < 26) return;
+                  try {
+                      if (nm.getNotificationChannel(NOTIF_CHANNEL) != null) return;
+                      NotificationChannel ch = new NotificationChannel(
+                              NOTIF_CHANNEL, "پیامک‌های بانکی", NotificationManager.IMPORTANCE_HIGH);
+                      ch.setDescription("ثبت سریع سند حسابداری از پیامک‌های بانکی دریافتی");
+                      ch.enableVibration(true);
+                      ch.enableLights(true);
+                      nm.createNotificationChannel(ch);
+                  } catch (Exception e) { /* بی‌اثر */ }
               }
           }
           JAVA
