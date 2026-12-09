@@ -290,7 +290,9 @@
                     jdate: dd.jdate || '', gf: dd.gfull || ''
                 });
             });
-            w.events.slice(0, 30).forEach(function (ev) {
+            /* ✅ v2.8.15 — سقف ۴۰ رویداد در هر هفته: ویجت گوشی همهٔ رویدادها را
+               با اسکرول نشان می‌دهد (ListView)؛ در حالت پشتیبان تا ۱۶ ردیف استاتیک */
+            w.events.slice(0, 40).forEach(function (ev) {
                 var dd = String(ev.date).split('/');
                 week.events.push({
                     d: toFa(dd[2]) + ' ' + JALALI_MONTHS[Number(dd[1]) - 1],
@@ -324,7 +326,7 @@
         if (!P || !P.pushCalendarWidgetData) { el.textContent = '— فقط در اپ اندروید'; el.style.color = '#64748b'; return; }
         var data = buildCalendarNativeData();
         el.textContent = data
-            ? '✅ آماده — ' + toFa(data.events.length) + ' رویداد این هفته ارسال شد (ساعت ویجت زنده است)'
+            ? '✅ آماده — ' + toFa(data.events.length) + ' رویداد این هفته ارسال شد (همهٔ رویدادها + اسکرول در ویجت گوشی)'
             : '…';
         el.style.color = '#166534';
     }

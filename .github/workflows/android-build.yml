@@ -2223,7 +2223,9 @@ jobs:
           import android.content.Context;
           import android.content.Intent;
           import android.content.SharedPreferences;
+          import android.net.Uri;
           import android.os.Build;
+          import android.os.Bundle;
           import android.util.TypedValue;
           import android.view.View;
           import android.widget.RemoteViews;
@@ -2246,39 +2248,29 @@ jobs:
            * داده از فایل calendar-widget.json خوانده می‌شود که لایهٔ وب با
            * ParsisPlugin.pushCalendarWidgetData به‌روزرسانی می‌کند.
            *
-           * ✅ v2.7.4 — بازطراحی زیبایی هم‌تراز ویجت داخل برنامه + تنظیمات
-           * جداگانه برای هر نمونه ویجت (درخواست کاربر: «ویجت‌ها به صورت جدا از
-           * هم تنظیمات زیبا سازی داشته باشن»):
-           *   • تم تیره/روشن، رنگ تأکیدی، اندازه فونت، نمایش تاریخ میلادی،
-           *     پس‌زمینهٔ سفارشی — ذخیره در SharedPreferences با کلید cfg_<id>
-           *   • دکمهٔ ⚙ روی سربرگ ویجت برای باز کردن تنظیمات همان نمونه
+           * ✅ v2.7.4 — بازطراحی زیبایی + تنظیمات جداگانه برای هر نمونه ویجت.
+           * ✅ v2.7.5 — راست‌چین‌سازی قوی + ناوبری هفته (±۱۲ هفته در v2.7.12).
            *
-           * ✅ v2.7.5 — درخواست کاربر:
-           *   • راست‌چین‌سازی قوی‌تر (setLayoutDirection روی همهٔ بخش‌ها از جاوا)
-           *   • دکمه‌های «هفتهٔ قبل / این هفته / هفتهٔ بعد» — دادهٔ ۲۵ هفته
-           *     (‎-۱۲ تا +۱۲) از لایهٔ وب در data.weeks ارسال می‌شود و افست هر
-           *     نمونه ویجت در SharedPreferences با کلید wk_<id> ذخیره می‌شود.
-           *
-           * ✅ v2.8.14 — درخواست کاربر: «ویجت صفحه گوشی رویدادها رو نشون نمیده»
-           *   • ریشهٔ مشکل: ListView + RemoteViewsService در برخی لانچرها
-           *     (MIUI/HyperOS، برخی لانچرهای سازنده‌ها) آداپتور را نمی‌بستند یا
-           *     notifyAppWidgetViewDataChanged بی‌اثر می‌ماند؛ در نتیجه فهرست
-           *     رویدادها همیشه خالی می‌ماند در حالی که نوار روزها درست بود.
-           *   • راه‌حل قطعی: رویدادها دیگر از ردیف‌های «استاتیک» مستقیماً داخل
-           *     همان RemoteViews رندر می‌شوند (cw_r0…cw_r4) — بدون هیچ آداپتور
-           *     و سرویس جانبی؛ اگر نوار روزها نمایش داده شود، رویدادها هم
-           *     قطعاً نمایش داده می‌شوند.
-           *   • باز-لنگر خودکارِ روز: اگر چند روز اپ باز نشده باشد، در گردش
-           *     روز/ساعت/بوت، خودِ اندروید هفتهٔ جاری را از data.weeks (±۱۲
-           *     هفته) برمی‌گرداند، سربرگ تاریخ را بازسازی می‌کند و در فایل
-           *     ذخیره می‌کند — ویجت هرگز «کهنه» نمی‌ماند.
+           * ✅ v2.8.15 — درخواست کاربر: «مثل قبل از خراب شدن باید همهٔ رویدادها را
+           * در کل صفحهٔ ویجت نشان بدهد و اگر بیشتر شد بتوان اسکرول کرد»
+           *   • حالت اصلی: ListView قابل اسکرول — «همهٔ» رویدادهای هفته (همان
+           *     طراحی اصلی v2.7.3) + کلیک روی هر ردیف = باز شدن اپ.
+           *   • حالت پشتیبان خودکار: اگر لانچر (MIUI/HyperOS و…) آداپتور
+           *     ListView را نبندد، خودِ ویجت تشخیص می‌دهد و به ردیف‌های استاتیک
+           *     برمی‌گردد — اما نه ۴ ردیف، به تعدادی که در «ارتفاع واقعی ویجت»
+           *     جا می‌شود (تا ۱۶ ردیف) + ردیف «و N رویداد دیگر…» فقط در سرریز.
+           *   • تشخیص: CalendarWidgetViewsService هر بار داده بخواند «ضربان»
+           *     (bound_<id>) می‌نویسد؛ اگر دو نوسازی پشت‌سرهم ضربانی نباشد،
+           *     آداپتور این لانچر مرده است → حالت استاتیک. هر ۲۴ ساعت یک‌بار
+           *     ListView دوباره امتحان می‌شود (خودترمیم).
+           *   • باز-لنگر خودکارِ روز (v2.8.14) دست‌نخورده ماند.
            *
            * ساختار ویجت:
            *   • ساعتِ زندهٔ سیستمی (TextClock) — وسطِ بالای ویجت
            *   • تاریخ شمسی + میلادی
            *   • نوار ناوبری هفته (قبل / این هفته / بعد)
            *   • نوار ۷ روزِ هفته (امروز: گرادیان سبز، تعطیل‌ها: قرمز)
-           *   • فهرست رویدادهای هفتهٔ انتخابی — ردیف‌های استاتیک (v2.8.14)
+           *   • فهرست رویدادها — ListView اسکرول‌پذیر یا ردیف‌های استاتیک (v2.8.15)
            */
           public class CalendarWidgetProvider extends AppWidgetProvider {
 
@@ -2292,6 +2284,13 @@ jobs:
               /* محدودهٔ مجاز افست هفته — ✅ v2.7.12: ±۱۲ هفته */
               private static final int MIN_OFF = -12;
               private static final int MAX_OFF = 12;
+
+              /* ✅ v2.8.15 — مخزن حالت هر نمونه ویجت (تشخیص سلامت ListView) */
+              private static final String CALW_PREFS = "parsis_calw";
+              /* مهلت ضربان: اگر آداپتور ظرف ۲۰ ثانیهِ بعد از رندر داده نخواند = مردودِ آن نوسازی */
+              private static final long HB_GRACE_MS = 20000L;
+              /* بازامتحانِ ListView در حالت استاتیک — هر ۲۴ ساعت */
+              private static final long RETRY_MS = 24L * 60L * 60L * 1000L;
 
               /* رنگ‌های پیش‌فرض متن — تم تیره */
               private static final int DARK_NAME = 0xFFB8C4DC;
@@ -2327,15 +2326,25 @@ jobs:
                   R.id.cw_g0, R.id.cw_g1, R.id.cw_g2, R.id.cw_g3, R.id.cw_g4, R.id.cw_g5, R.id.cw_g6
               };
 
-              /* ✅ v2.8.14 — ردیف‌های استاتیک رویدادها (جایگزین ListView) */
+              /* ✅ v2.8.15 — ردیف‌های استاتیک حالت پشتیبان: ۱۶ ردیف (به اندازهٔ
+                 ارتفاع ویجت به کار گرفته می‌شوند — نه فقط ۴ تا مثل v2.8.14) */
               private static final int[] ROW_IDS = {
-                  R.id.cw_r0, R.id.cw_r1, R.id.cw_r2, R.id.cw_r3, R.id.cw_r4
+                  R.id.cw_r0, R.id.cw_r1, R.id.cw_r2, R.id.cw_r3,
+                  R.id.cw_r4, R.id.cw_r5, R.id.cw_r6, R.id.cw_r7,
+                  R.id.cw_r8, R.id.cw_r9, R.id.cw_r10, R.id.cw_r11,
+                  R.id.cw_r12, R.id.cw_r13, R.id.cw_r14, R.id.cw_r15
               };
               private static final int[] ROW_DATE_IDS = {
-                  R.id.cw_rd0, R.id.cw_rd1, R.id.cw_rd2, R.id.cw_rd3, R.id.cw_rd4
+                  R.id.cw_rd0, R.id.cw_rd1, R.id.cw_rd2, R.id.cw_rd3,
+                  R.id.cw_rd4, R.id.cw_rd5, R.id.cw_rd6, R.id.cw_rd7,
+                  R.id.cw_rd8, R.id.cw_rd9, R.id.cw_rd10, R.id.cw_rd11,
+                  R.id.cw_rd12, R.id.cw_rd13, R.id.cw_rd14, R.id.cw_rd15
               };
               private static final int[] ROW_TITLE_IDS = {
-                  R.id.cw_rt0, R.id.cw_rt1, R.id.cw_rt2, R.id.cw_rt3, R.id.cw_rt4
+                  R.id.cw_rt0, R.id.cw_rt1, R.id.cw_rt2, R.id.cw_rt3,
+                  R.id.cw_rt4, R.id.cw_rt5, R.id.cw_rt6, R.id.cw_rt7,
+                  R.id.cw_rt8, R.id.cw_rt9, R.id.cw_rt10, R.id.cw_rt11,
+                  R.id.cw_rt12, R.id.cw_rt13, R.id.cw_rt14, R.id.cw_rt15
               };
               /* ✅ v2.8.14 — نام‌های فارسی برای بازسازی سربرگ بعد از باز-لنگر روز */
               private static final String[] FA_WEEKDAYS = {
@@ -2402,8 +2411,7 @@ jobs:
                   return new int[]{jy, jm, jd};
               }
 
-              /* ✅ v2.8.14 — «امروز» به شکل 1405/09/18 (ارقام لاتین) — همان قالب
-                 لایهٔ وب (data.today و day.jdate) برای مقایسهٔ رشته‌ای */
+              /* ✅ v2.8.14 — «امروز» به شکل 1405/09/18 (ارقام لاتین) */
               private static String todayJalaliStr() {
                   java.util.Calendar c = java.util.Calendar.getInstance();
                   int[] j = gregorianToJalali(c.get(java.util.Calendar.YEAR),
@@ -2411,11 +2419,7 @@ jobs:
                   return String.format(java.util.Locale.US, "%04d/%02d/%02d", j[0], j[1], j[2]);
               }
 
-              /* ✅ v2.8.14 — باز-لنگر خودکارِ روز:
-                 اگر تاریخ فایل با «امروزِ» دستگاه فرق کند و امروز داخل یکی از
-                 هفته‌های ارسالی (±۱۲ هفته) باشد، دادهٔ سطح بالا (روزها + رویدادها +
-                 سربرگ + خط مناسبت‌های امروز) به هفتهٔ جاری بازنویسی و ذخیره
-                 می‌شود؛ پس ویجت حتی چند روزِ باز-نشدن اپ هم دقیق می‌ماند. */
+              /* ✅ v2.8.14 — باز-لنگر خودکارِ روز */
               private static JSONObject reanchorIfNeeded(Context ctx, JSONObject data) {
                   try {
                       if (data.length() == 0) return data;
@@ -2442,7 +2446,7 @@ jobs:
                   return data;
               }
 
-              /* ✅ v2.8.14 — بازنویسی سطح بالای داده از روی هفتهٔ jاری */
+              /* ✅ v2.8.14 — بازنویسی سطح بالای داده از روی هفتهٔ جاری */
               private static JSONObject rebuildTopFromWeek(Context ctx, JSONObject data, JSONObject week, String today) {
                   try {
                       int jy = 0, jm = 0, jd = 0, gy = 0, gmon = 0, gday = 0;
@@ -2511,6 +2515,107 @@ jobs:
                   return reanchorIfNeeded(ctx, readData(ctx));
               }
 
+              /* ============================================================
+                 ✅ v2.8.15 — تشخیص سلامت ListView + انتخاب حالت رندر
+                 ============================================================ */
+              private static SharedPreferences calwPrefs(Context ctx) {
+                  return ctx.getSharedPreferences(CALW_PREFS, Context.MODE_PRIVATE);
+              }
+
+              /* ✅ v2.8.15 — ضربان: CalendarWidgetViewsService هر بار داده بخواند صدا می‌زند */
+              static void heartbeat(Context ctx, int appWidgetId) {
+                  if (appWidgetId < 0) return;
+                  try {
+                      calwPrefs(ctx).edit()
+                              .putLong("bound_" + appWidgetId, System.currentTimeMillis())
+                              .apply();
+                  } catch (Exception e) {}
+              }
+
+              private static boolean isScreenOn(Context ctx) {
+                  try {
+                      android.os.PowerManager pm =
+                              (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                      return pm == null || pm.isInteractive();
+                  } catch (Exception e) { return true; }
+              }
+
+              /* ارزیابی: ListView اگر سالم است؛ وگرنه استاتیک (با بازامتحانِ روزانه).
+                 منطق:
+                 • ضربانِ تازه (bound >= lastTry) → سالم، شمارندهٔ خطا صفر
+                 • نبودِ ضربان در دو نوسازیِ پشت‌سرهم (و صفحه روشن) → استاتیک
+                 • در استاتیک، هر ۲۴ ساعت یک‌بار ListView دوباره امتحان می‌شود */
+              private static boolean evaluateMode(Context ctx, int appWidgetId) {
+                  try {
+                      SharedPreferences p = calwPrefs(ctx);
+                      boolean list = p.getBoolean("lmode_" + appWidgetId, true);
+                      long now = System.currentTimeMillis();
+                      if (list) {
+                          long lastTry = p.getLong("lastTry_" + appWidgetId, 0);
+                          long bound = p.getLong("bound_" + appWidgetId, 0);
+                          if (lastTry > 0 && bound + HB_GRACE_MS < lastTry) {
+                              /* آداپتور از رندر قبلی هیچ داده‌ای نخواند */
+                              if (isScreenOn(ctx)) {
+                                  int miss = p.getInt("lmiss_" + appWidgetId, 0) + 1;
+                                  p.edit().putInt("lmiss_" + appWidgetId, miss).apply();
+                                  if (miss >= 2) {
+                                      list = false;
+                                      p.edit()
+                                              .putBoolean("lmode_" + appWidgetId, false)
+                                              .putLong("nextTry_" + appWidgetId, now + RETRY_MS)
+                                              .apply();
+                                  }
+                              }
+                          } else if (bound >= lastTry) {
+                              p.edit().putInt("lmiss_" + appWidgetId, 0).apply();
+                          }
+                      }
+                      if (!list && now >= p.getLong("nextTry_" + appWidgetId, 0)) {
+                          list = true;
+                          p.edit()
+                                  .putBoolean("lmode_" + appWidgetId, true)
+                                  .putInt("lmiss_" + appWidgetId, 0)
+                                  .apply();
+                      }
+                      return list;
+                  } catch (Exception e) { return true; }
+              }
+
+              private static void markListTry(Context ctx, int appWidgetId) {
+                  try {
+                      calwPrefs(ctx).edit()
+                              .putLong("lastTry_" + appWidgetId, System.currentTimeMillis())
+                              .apply();
+                  } catch (Exception e) {}
+              }
+
+              /* ✅ v2.8.15 — ارتفاع واقعی ویجت (px): برخی لانچرها dp می‌فرستند
+                 (مقدار < ۲۰۰ = dp؛ چون minHeight=180dp است، px همیشه بزرگ‌تر است) */
+              private static int widgetHeightPx(Context ctx, int appWidgetId) {
+                  try {
+                      Bundle o = AppWidgetManager.getInstance(ctx).getAppWidgetOptions(appWidgetId);
+                      int h = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
+                              o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0));
+                      if (h > 0) {
+                          if (h < 200) h = (int) (h * ctx.getResources().getDisplayMetrics().density);
+                          return h;
+                      }
+                  } catch (Exception e) { /* گزینه‌ها در دسترس نیست — پیش‌فرض */ }
+                  return (int) (300 * ctx.getResources().getDisplayMetrics().density);
+              }
+
+              /* ✅ v2.8.15 — تعداد ردیف‌هایی که در ارتفاع ویجت جا می‌شوند */
+              private static int staticCapacity(Context ctx, int appWidgetId, double scale) {
+                  float d = ctx.getResources().getDisplayMetrics().density;
+                  int hPx = widgetHeightPx(ctx, appWidgetId);
+                  int headerPx = (int) (206 * d);                  /* سربرگ + ناوبری + نوار ۷ روز */
+                  int rowPx = (int) Math.max(1, 36 * scale * d);   /* ارتفاع تقریبی هر ردیف */
+                  int cap = (hPx - headerPx) / rowPx;
+                  if (cap < 3) cap = 3;
+                  if (cap > ROW_IDS.length) cap = ROW_IDS.length;
+                  return cap;
+              }
+
               /* ✅ v2.7.4 — تنظیمات هر نمونه ویجت (تقویم) — همان مخزن cfg_<id> سایر ویجت‌ها */
               public static JSONObject readCalCfg(Context ctx, int appWidgetId) {
                   JSONObject cfg = ParsisWidgetProvider.readCfg(ctx, appWidgetId);
@@ -2539,18 +2644,27 @@ jobs:
               @Override
               public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
                   JSONObject data = getDataCurrent(ctx);   /* ✅ v2.8.14 — همیشه هفتهٔ جاری */
-                  for (int id : ids) {
-                      mgr.updateAppWidget(id, buildViews(ctx, data, id));
-                  }
+                  for (int id : ids) renderWidget(ctx, mgr, data, id);
+              }
+
+              /* ✅ v2.8.15 — تغییر اندازهٔ ویجت: ظرفیت ردیف‌های استاتیک دوباره حساب شود */
+              @Override
+              public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager mgr, int appWidgetId, Bundle newOptions) {
+                  try {
+                      JSONObject data = getDataCurrent(ctx);
+                      boolean listMode = calwPrefs(ctx).getBoolean("lmode_" + appWidgetId, true);
+                      mgr.updateAppWidget(appWidgetId, buildViews(ctx, data, appWidgetId, listMode));
+                      if (listMode) {
+                          try { mgr.notifyAppWidgetViewDataChanged(appWidgetId, R.id.cw_list); } catch (Exception eN) {}
+                      }
+                  } catch (Exception e) { /* بازاندازی در نوسازی بعدی */ }
               }
 
               @Override
               public void onReceive(Context ctx, Intent intent) {
                   super.onReceive(ctx, intent);
                   String a = (intent == null) ? null : intent.getAction();
-                  /* ✅ v2.7.7 — نوسازی خودکار در گردش روز/ساعت/بوت: ویجت و
-                     نوتیفیکیشن «ویجت زندهٔ صفحهٔ قفل» همیشه تازه می‌مانند
-                     (v2.8.14: با باز-لنگر روز، هفتهٔ جاری از weeks برمی‌گردد) */
+                  /* ✅ v2.7.7 — نوسازی خودکار در گردش روز/ساعت/بوت */
                   boolean rollover = Intent.ACTION_DATE_CHANGED.equals(a)
                           || "android.intent.action.TIME_SET".equals(a)
                           || "android.intent.action.TIMEZONE_CHANGED".equals(a)
@@ -2573,7 +2687,7 @@ jobs:
                   writeWeekOffset(ctx, id, off);
                   JSONObject data = getDataCurrent(ctx);
                   AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
-                  mgr.updateAppWidget(id, buildViews(ctx, data, id));
+                  renderWidget(ctx, mgr, data, id);
               }
 
               public void push(Context ctx) {
@@ -2581,8 +2695,20 @@ jobs:
                   int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, CalendarWidgetProvider.class));
                   if (ids == null || ids.length == 0) return;
                   JSONObject data = getDataCurrent(ctx);   /* ✅ v2.8.14 — همیشه هفتهٔ جاری */
-                  for (int id : ids) {
-                      mgr.updateAppWidget(id, buildViews(ctx, data, id));
+                  for (int id : ids) renderWidget(ctx, mgr, data, id);
+              }
+
+              /* ✅ v2.8.15 — مسیر مرکزی رندر: ارزیابی حالت ← ساخت ← به‌کارگیری */
+              private void renderWidget(Context ctx, AppWidgetManager mgr, JSONObject data, int appWidgetId) {
+                  boolean listMode = evaluateMode(ctx, appWidgetId);
+                  RemoteViews rv = buildViews(ctx, data, appWidgetId, listMode);
+                  try {
+                      mgr.updateAppWidget(appWidgetId, rv);
+                  } catch (Exception eU) { return; }
+                  if (listMode) {
+                      /* ListView باید در هر نوسازی دوباره داده بخواند (✅ v2.8.0) */
+                      try { mgr.notifyAppWidgetViewDataChanged(appWidgetId, R.id.cw_list); } catch (Exception eN) {}
+                      markListTry(ctx, appWidgetId);
                   }
               }
 
@@ -2619,8 +2745,7 @@ jobs:
 
               /* ✅ v2.8.14 — انتخاب هفتهٔ موردنظر:
                  • افست ۰ = همیشه دادهٔ سطح بالای فایل (پس از باز-لنگر روز، همین
-                   سطح به هفتهٔ جاری بازنویسی شده است) — این ترجیحِ صریح تضمین
-                   می‌کند هفتهٔ جاریِ تازه، جایِ هفتهٔ قدیمیِ weeks[0] را نگیرد.
+                   سطح به هفتهٔ جاری بازنویسی شده است)
                  • افست ≠ ۰ = جست‌وجو در weeks بر اساس off (هفته‌های مطلق) */
               static JSONObject weekFor(JSONObject data, int off) {
                   if (off == 0) {
@@ -2660,7 +2785,7 @@ jobs:
                   return top;
               }
 
-              private RemoteViews buildViews(Context ctx, JSONObject data, int appWidgetId) {
+              private RemoteViews buildViews(Context ctx, JSONObject data, int appWidgetId, boolean listMode) {
                   JSONObject cfg = readCalCfg(ctx, appWidgetId);
                   boolean light = "light".equals(cfg.optString("calTheme", "dark"));
                   double scale = 1.0;
@@ -2682,7 +2807,9 @@ jobs:
                   rv.setInt(R.id.cw_head, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
                   rv.setInt(R.id.cw_navrow, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
                   rv.setInt(R.id.cw_weekstrip, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_eventsbox, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
                   rv.setInt(R.id.cw_events, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
+                  rv.setInt(R.id.cw_list, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
                   rv.setInt(R.id.cw_empty, "setLayoutDirection", View.LAYOUT_DIRECTION_RTL);
 
                   /* ✅ v2.7.5 — ناوبری هفته: قبل / این هفته / بعد */
@@ -2717,8 +2844,7 @@ jobs:
                   int numCol = light ? LIGHT_NUM : DARK_NUM;
                   int gdCol = light ? LIGHT_GD : DARK_GD;
 
-                  /* تاریخ شمسی + میلادی + ساعت — سربرگ همیشه «امروز» است؛
-                     برچسب بازهٔ هفتهٔ انتخابی زیر آن نشان داده می‌شود */
+                  /* تاریخ شمسی + میلادی + ساعت — سربرگ همیشه «امروز» است */
                   rv.setTextViewText(R.id.cw_jdate, data.optString("jDate", "📅 تقویم هفتگی پارسیس"));
                   rv.setTextViewText(R.id.cw_gdate, data.optString("gDate", ""));
                   rv.setTextColor(R.id.cw_clock, clockCol);
@@ -2745,7 +2871,6 @@ jobs:
 
                           /* پس‌زمینهٔ خانهٔ روز */
                           if (today) {
-                              /* رنگ تأکیدی پیش‌فرض = گرادیان سبز؛ رنگ سفارشی = رنگ تخت */
                               if (accent == DEFAULT_ACCENT) {
                                   rv.setInt(DAY_CELL_IDS[i], "setBackgroundResource", R.drawable.wdg_cell_today);
                               } else {
@@ -2781,65 +2906,89 @@ jobs:
                   }
 
                   /* ============================================================
-                     ✅ v2.8.14 — فهرست رویدادهای هفتهٔ انتخابی:
-                     ردیف‌های استاتیک مستقیماً روی RemoteViews — بدون
-                     ListView/RemoteViewsService/آداپتور؛ هم روی همهٔ لانچرها
-                     (از جمله MIUI/HyperOS) قطعاً رندر می‌شود.
-                     حداکثر ۴ رویداد + ردیف «و N رویداد دیگر…»
+                     ✅ v2.8.15 — فهرست رویدادهای هفتهٔ انتخابی:
+                     حالت اصلی = ListView اسکرول‌پذیر با «همهٔ» رویدادها؛
+                     حالت پشتیبان = ردیف‌های استاتیک به اندازهٔ ارتفاع ویجت
+                     (برای لانچرهایی که آداپتور ListView را نمی‌بندند).
                      ============================================================ */
                   JSONArray evs = week.optJSONArray("events");
                   int evCount = (evs == null) ? 0 : evs.length();
-                  int shown = Math.min(evCount, ROW_IDS.length - 1);
-                  for (int r = 0; r < ROW_IDS.length; r++) {
-                      if (r < shown) {
-                          JSONObject ev = evs.optJSONObject(r);
-                          if (ev == null) { rv.setViewVisibility(ROW_IDS[r], View.GONE); continue; }
-                          boolean hol = ev.optBoolean("hol", false);
-                          rv.setViewVisibility(ROW_IDS[r], View.VISIBLE);
-                          rv.setViewVisibility(ROW_DATE_IDS[r], View.VISIBLE);
-                          rv.setViewVisibility(ROW_TITLE_IDS[r], View.VISIBLE);
-                          rv.setInt(ROW_IDS[r], "setBackgroundResource",
-                                  hol ? (light ? R.drawable.wdg_row_holiday_light : R.drawable.wdg_row_holiday)
-                                      : (light ? R.drawable.wdg_row_light : R.drawable.wdg_row));
-                          rv.setTextViewText(ROW_DATE_IDS[r], ev.optString("d", ""));
-                          String title = ev.optString("t", "");
-                          String tm = ev.optString("tm", "");
-                          rv.setTextViewText(ROW_TITLE_IDS[r], tm.length() > 0 ? title + " — " + tm : title);
-                          rv.setTextColor(ROW_DATE_IDS[r], hol ? (light ? 0xFFB91C1C : 0xFFFCA5A5) : accent);
-                          rv.setTextColor(ROW_TITLE_IDS[r], hol ? (light ? 0xFF991B1B : 0xFFFECACA)
-                                  : (light ? LIGHT_ROW_TITLE : DARK_ROW_TITLE));
-                          rv.setTextViewTextSize(ROW_DATE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
-                          rv.setTextViewTextSize(ROW_TITLE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
-                          rv.setOnClickPendingIntent(ROW_IDS[r], openApp(ctx));
-                      } else if (r == ROW_IDS.length - 1 && evCount > shown) {
-                          /* ردیف آخر: «و N رویداد دیگر…» */
-                          rv.setViewVisibility(ROW_IDS[r], View.VISIBLE);
-                          rv.setViewVisibility(ROW_DATE_IDS[r], View.GONE);
-                          rv.setViewVisibility(ROW_TITLE_IDS[r], View.VISIBLE);
-                          rv.setInt(ROW_IDS[r], "setBackgroundResource", light ? R.drawable.wdg_row_light : R.drawable.wdg_row);
-                          rv.setTextViewText(ROW_TITLE_IDS[r], "و " + toFaDigits(evCount - shown) + " رویداد دیگر…");
-                          rv.setTextColor(ROW_TITLE_IDS[r], light ? 0xFF0369A1 : 0xFF7DD3FC);
-                          rv.setTextViewTextSize(ROW_TITLE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
-                          rv.setOnClickPendingIntent(ROW_IDS[r], openApp(ctx));
-                      } else {
-                          rv.setViewVisibility(ROW_IDS[r], View.GONE);
-                      }
-                  }
-                  /* پیام خالی — فقط وقتی هیچ رویدادی در هفته نیست */
-                  rv.setViewVisibility(R.id.cw_empty, (shown == 0 && evCount == 0) ? View.VISIBLE : View.GONE);
-                  if (shown == 0 && evCount == 0) {
+
+                  if (listMode) {
+                      rv.setViewVisibility(R.id.cw_list, View.VISIBLE);
+                      rv.setViewVisibility(R.id.cw_events, View.GONE);
+                      Intent svc = new Intent(ctx, CalendarWidgetViewsService.class);
+                      svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+                      svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
+                      rv.setRemoteAdapter(R.id.cw_list, svc);
+                      rv.setEmptyView(R.id.cw_list, R.id.cw_empty);
+                      Intent open = new Intent(ctx, MainActivity.class);
+                      open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                      rv.setPendingIntentTemplate(R.id.cw_list, PendingIntent.getActivity(ctx, appWidgetId, open,
+                              PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+                      /* پیام خالی را متن خودش می‌گیرد (setEmptyView) */
                       rv.setTextViewText(R.id.cw_empty, "رویدادی در این هفته نیست");
                       rv.setTextColor(R.id.cw_empty, light ? LIGHT_EMPTY : DARK_EMPTY);
                       rv.setTextViewTextSize(R.id.cw_empty, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                  } else {
+                      rv.setViewVisibility(R.id.cw_list, View.GONE);
+                      rv.setViewVisibility(R.id.cw_events, View.VISIBLE);
+
+                      /* ظرفیت = ردیف‌هایی که در ارتفاع ویجت جا می‌شوند (نه فقط ۴ تا) */
+                      int fit = Math.min(staticCapacity(ctx, appWidgetId, scale), ROW_IDS.length);
+                      int shown = Math.min(evCount, fit);
+                      boolean overflow = evCount > shown;
+                      if (overflow && shown >= ROW_IDS.length) shown = ROW_IDS.length - 1;
+
+                      for (int r = 0; r < ROW_IDS.length; r++) {
+                          if (r < shown) {
+                              JSONObject ev = evs.optJSONObject(r);
+                              if (ev == null) { rv.setViewVisibility(ROW_IDS[r], View.GONE); continue; }
+                              boolean hol = ev.optBoolean("hol", false);
+                              rv.setViewVisibility(ROW_IDS[r], View.VISIBLE);
+                              rv.setViewVisibility(ROW_DATE_IDS[r], View.VISIBLE);
+                              rv.setViewVisibility(ROW_TITLE_IDS[r], View.VISIBLE);
+                              rv.setInt(ROW_IDS[r], "setBackgroundResource",
+                                      hol ? (light ? R.drawable.wdg_row_holiday_light : R.drawable.wdg_row_holiday)
+                                          : (light ? R.drawable.wdg_row_light : R.drawable.wdg_row));
+                              rv.setTextViewText(ROW_DATE_IDS[r], ev.optString("d", ""));
+                              String title = ev.optString("t", "");
+                              String tm = ev.optString("tm", "");
+                              rv.setTextViewText(ROW_TITLE_IDS[r], tm.length() > 0 ? title + " — " + tm : title);
+                              rv.setTextColor(ROW_DATE_IDS[r], hol ? (light ? 0xFFB91C1C : 0xFFFCA5A5) : accent);
+                              rv.setTextColor(ROW_TITLE_IDS[r], hol ? (light ? 0xFF991B1B : 0xFFFECACA)
+                                      : (light ? LIGHT_ROW_TITLE : DARK_ROW_TITLE));
+                              rv.setTextViewTextSize(ROW_DATE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
+                              rv.setTextViewTextSize(ROW_TITLE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                              rv.setOnClickPendingIntent(ROW_IDS[r], openApp(ctx));
+                          } else if (r == ROW_IDS.length - 1 && overflow) {
+                              /* ردیف آخر: «و N رویداد دیگر…» — فقط در حالت سرریز */
+                              rv.setViewVisibility(ROW_IDS[r], View.VISIBLE);
+                              rv.setViewVisibility(ROW_DATE_IDS[r], View.GONE);
+                              rv.setViewVisibility(ROW_TITLE_IDS[r], View.VISIBLE);
+                              rv.setInt(ROW_IDS[r], "setBackgroundResource", light ? R.drawable.wdg_row_light : R.drawable.wdg_row);
+                              rv.setTextViewText(ROW_TITLE_IDS[r], "و " + toFaDigits(evCount - shown) + " رویداد دیگر…");
+                              rv.setTextColor(ROW_TITLE_IDS[r], light ? 0xFF0369A1 : 0xFF7DD3FC);
+                              rv.setTextViewTextSize(ROW_TITLE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
+                              rv.setOnClickPendingIntent(ROW_IDS[r], openApp(ctx));
+                          } else {
+                              rv.setViewVisibility(ROW_IDS[r], View.GONE);
+                          }
+                      }
+                      /* پیام خالی — فقط وقتی هیچ رویدادی در هفته نیست */
+                      rv.setViewVisibility(R.id.cw_empty, (evCount == 0) ? View.VISIBLE : View.GONE);
+                      if (evCount == 0) {
+                          rv.setTextViewText(R.id.cw_empty, "رویدادی در این هفته نیست");
+                          rv.setTextColor(R.id.cw_empty, light ? LIGHT_EMPTY : DARK_EMPTY);
+                          rv.setTextViewTextSize(R.id.cw_empty, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                      }
                   }
 
                   return rv;
               }
 
               /* ============================================================
-                 ✅ v2.7.7 — «ویجت زندهٔ صفحهٔ قفل» (درخواست کاربر:
-                 «می‌خوام وقتی گوشیمو قفل می‌کنم با دکمهٔ پاور همان ویجتِ
-                 طراحی‌شده قابل دیدن باشد»)
+                 ✅ v2.7.7 — «ویجت زندهٔ صفحهٔ قفل» (نوتیفیکیشن)
                  ============================================================ */
               private static final String LOCKCAL_PREFS = "parsis_lockcal";
               private static final String LOCKCAL_ENABLED_KEY = "enabled";
@@ -2933,9 +3082,10 @@ jobs:
                   rv.setViewVisibility(R.id.cw_gear, View.GONE);
                   rv.setViewVisibility(R.id.cw_navrow, View.GONE);
 
-                  /* ردیف‌های استاتیک رویدادها در نوتیفیکیشن جا نیست — کل کانتینر
-                     مخفی؛ ردیف خالی = مناسبت‌های امروز (todayLine) */
+                  /* ردیف‌های رویداد در نوتیفیکیشن جا ندارد — کل کانتینرها مخفی؛
+                     ردیف خالی = مناسبت‌های امروز (todayLine) */
                   rv.setViewVisibility(R.id.cw_events, View.GONE);
+                  rv.setViewVisibility(R.id.cw_list, View.GONE);
                   rv.setInt(R.id.cw_root, "setBackgroundResource", R.drawable.widget_bg);
 
                   rv.setTextViewText(R.id.cw_jdate, data.optString("jDate", "📅 تقویم پارسیس"));
@@ -3020,7 +3170,11 @@ jobs:
           /**
            * ✅ v2.7.3 — فهرست رویدادهای هفته در ویجت تقویم (قابل اسکرول)
            * ✅ v2.7.4 — تنظیمات هر نمونه ویجت (تم روشن/تیره + رنگ تأکیدی +
-           * اندازه فونت) روی ردیف‌ها هم اعمال می‌شود.
+           * اندازهٔ فونت) روی ردیف‌ها هم اعمال می‌شود.
+           * ✅ v2.8.15 — «ضربان» سلامت آداپتور: هر بار داده خوانده شود،
+           * CalendarWidgetProvider.heartbeat زمان را امضا می‌کند؛ خود ویجت
+           * با مقایسهٔ این زمان تشخیص می‌دهد ListView این لانچر سالم است یا
+           * باید به ردیف‌های استاتیک برگردد (خودترمیم در v2.8.15).
            */
           public class CalendarWidgetViewsService extends RemoteViewsService {
               @Override
@@ -3047,28 +3201,27 @@ jobs:
                   @Override public void onCreate() { onDataSetChanged(); }
 
                   @Override public void onDataSetChanged() {
-                      JSONObject data = CalendarWidgetProvider.readData(ctx);
-                      JSONArray ev = data.optJSONArray("events");
-                      events = (ev == null) ? new JSONArray() : ev;
-
-                      JSONObject cfg = (appWidgetId >= 0)
-                              ? CalendarWidgetProvider.readCalCfg(ctx, appWidgetId) : new JSONObject();
-                      light = "light".equals(cfg.optString("calTheme", "dark"));
-                      try { scale = cfg.optDouble("scale", 1.0); } catch (Exception e) { scale = 1.0; }
-                      if (scale <= 0) scale = 1.0;
-                      accent = (int) cfg.optLong("calAccent", 0);
-                      if (accent == 0) accent = 0xFF10B981; /* سبز زمردی پیش‌فرض */
-
-                      /* ✅ v2.7.5 — اگر نمونهٔ ویجت روی «هفتهٔ قبل/بعد» است، رویدادهای
-                         همان هفته از data.weeks خوانده می‌شود */
+                      /* ✅ v2.8.15 — همیشه هفتهٔ افستِ همان ویجت (برای افست ۰ هم
+                         از weekFor استفاده می‌شود تا با باز-لنگر روز هم‌راستا باشد) */
                       try {
+                          JSONObject data = CalendarWidgetProvider.readData(ctx);
+                          JSONObject cfg = (appWidgetId >= 0)
+                                  ? CalendarWidgetProvider.readCalCfg(ctx, appWidgetId) : new JSONObject();
+                          light = "light".equals(cfg.optString("calTheme", "dark"));
+                          try { scale = cfg.optDouble("scale", 1.0); } catch (Exception e) { scale = 1.0; }
+                          if (scale <= 0) scale = 1.0;
+                          accent = (int) cfg.optLong("calAccent", 0);
+                          if (accent == 0) accent = 0xFF10B981; /* سبز زمردی پیش‌فرض */
+
                           int off = cfg.optInt("wk", 0);
-                          if (off != 0) {
-                              JSONObject w = CalendarWidgetProvider.weekFor(data, off);
-                              JSONArray wev = (w == null) ? null : w.optJSONArray("events");
-                              if (wev != null) events = wev;
-                          }
-                      } catch (Exception eW) {}
+                          JSONObject w = CalendarWidgetProvider.weekFor(data, off);
+                          JSONArray wev = (w == null) ? null : w.optJSONArray("events");
+                          events = (wev != null) ? wev : new JSONArray();
+                      } catch (Exception e) {
+                          events = new JSONArray();
+                      }
+                      /* ✅ v2.8.15 — ضربان: آداپتورِ زنده این لحظه را امضا می‌کند */
+                      CalendarWidgetProvider.heartbeat(ctx, appWidgetId);
                   }
 
                   @Override public void onDestroy() { }
@@ -3076,39 +3229,46 @@ jobs:
                   @Override public int getCount() { return events.length(); }
 
                   @Override public RemoteViews getViewAt(int pos) {
-                      if (pos < 0 || pos >= events.length()) return null;
-                      JSONObject e = events.optJSONObject(pos);
-                      if (e == null) return null;
-                      boolean hol = e.optBoolean("hol", false);
-                      RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_cal_row);
+                      try {
+                          if (pos < 0 || pos >= events.length()) return null;
+                          JSONObject e = events.optJSONObject(pos);
+                          if (e == null) return null;
+                          boolean hol = e.optBoolean("hol", false);
+                          RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_cal_row);
 
-                      /* پس‌زمینهٔ ردیف */
-                      rv.setInt(R.id.cwr_row, "setBackgroundResource",
-                              hol ? (light ? R.drawable.wdg_row_holiday_light : R.drawable.wdg_row_holiday)
-                                  : (light ? R.drawable.wdg_row_light : R.drawable.wdg_row));
+                          /* پس‌زمینهٔ ردیف */
+                          rv.setInt(R.id.cwr_row, "setBackgroundResource",
+                                  hol ? (light ? R.drawable.wdg_row_holiday_light : R.drawable.wdg_row_holiday)
+                                      : (light ? R.drawable.wdg_row_light : R.drawable.wdg_row));
 
-                      rv.setTextViewText(R.id.cwr_date, e.optString("d", ""));
-                      String title = e.optString("t", "");
-                      String tm = e.optString("tm", "");
-                      rv.setTextViewText(R.id.cwr_title, tm.length() > 0 ? title + " — " + tm : title);
+                          rv.setTextViewText(R.id.cwr_date, e.optString("d", ""));
+                          String title = e.optString("t", "");
+                          String tm = e.optString("tm", "");
+                          rv.setTextViewText(R.id.cwr_title, tm.length() > 0 ? title + " — " + tm : title);
 
-                      int dateCol = hol ? (light ? 0xFFB91C1C : 0xFFFCA5A5) : accent;
-                      int titleCol = hol ? (light ? 0xFF991B1B : 0xFFFECACA)
-                                         : (light ? 0xFF1E293B : 0xFFF1F5F9);
-                      rv.setTextColor(R.id.cwr_date, dateCol);
-                      rv.setTextColor(R.id.cwr_title, titleCol);
-                      rv.setTextViewTextSize(R.id.cwr_date, TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
-                      rv.setTextViewTextSize(R.id.cwr_title, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                          int dateCol = hol ? (light ? 0xFFB91C1C : 0xFFFCA5A5) : accent;
+                          int titleCol = hol ? (light ? 0xFF991B1B : 0xFFFECACA)
+                                             : (light ? 0xFF1E293B : 0xFFF1F5F9);
+                          rv.setTextColor(R.id.cwr_date, dateCol);
+                          rv.setTextColor(R.id.cwr_title, titleCol);
+                          rv.setTextViewTextSize(R.id.cwr_date, TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
+                          rv.setTextViewTextSize(R.id.cwr_title, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
 
-                      Intent fill = new Intent();
-                      rv.setOnClickFillInIntent(R.id.cwr_row, fill);
-                      return rv;
+                          Intent fill = new Intent();
+                          rv.setOnClickFillInIntent(R.id.cwr_row, fill);
+
+                          /* ✅ v2.8.15 — درخواست اولین ردیف هم ضربان است (رندر واقعی) */
+                          if (pos == 0) CalendarWidgetProvider.heartbeat(ctx, appWidgetId);
+                          return rv;
+                      } catch (Exception e) {
+                          return null; /* ردیف خراب کل ویجت را نمی‌اندازد */
+                      }
                   }
 
                   @Override public RemoteViews getLoadingView() { return null; }
                   @Override public int getViewTypeCount() { return 1; }
                   @Override public long getItemId(int pos) { return pos; }
-                  @Override public boolean hasStableIds() { return true; }
+                  @Override public boolean hasStableIds() { return false; }
               }
           }
           JAVA
@@ -3900,10 +4060,12 @@ jobs:
           mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml android/app/src/main/res/drawable
           cat > android/app/src/main/res/layout/widget_cal.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
-          <!-- ✅ v2.8.14 — رویدادهای هفته به‌صورت ردیف‌های استاتیک:
-               ListView/RemoteViewsService در برخی لانچرها (MIUI/HyperOS و…) آداپتور نمی‌بست و
-               «رویدادها نمایش داده نمی‌شد»؛ حالا رویدادها مستقیماً در همان RemoteViews ویجت
-               رندر می‌شوند — اگر نوار روزها دیده شود، رویدادها هم دیده می‌شوند. -->
+          <!-- ✅ v2.8.15 — فهرست رویدادهای هفته: همهٔ رویدادها + اسکرول
+               حالت اصلی: ListView اسکرول‌پذیر با آداپتور CalendarWidgetViewsService —
+               «همهٔ» رویدادهای هفتهٔ انتخابی دیده می‌شوند (مثل طراحی اصلی v2.7.3).
+               حالت پشتیبان خودکار: اگر لانچر (MIUI/HyperOS و…) آداپتور را نبندد،
+               ویجت خودش تشخیص می‌دهد و ردیف‌های استاتیک (تا ۱۶ ردیف — به اندازهٔ
+               ارتفاع واقعی ویجت) را نشان می‌دهد؛ ردیف «و N رویداد دیگر…» فقط در سرریز. -->
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/cw_root"
               android:layout_width="match_parent"
@@ -4089,50 +4251,119 @@ jobs:
                   </LinearLayout>
               </LinearLayout>
 
-              <!-- ✅ v2.8.14 — فهرست رویدادها: ردیف‌های استاتیک (بدون ListView/آداپتور) -->
-              <LinearLayout
-                  android:id="@+id/cw_events"
+              <!-- ✅ v2.8.15 — جعبهٔ رویدادها: ListView اسکرول‌پذیر + ردیف‌های استاتیک پشتیبان -->
+              <FrameLayout
+                  android:id="@+id/cw_eventsbox"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
-                  android:layout_weight="1"
-                  android:orientation="vertical"
-                  android:paddingStart="7dp"
-                  android:paddingEnd="7dp"
-                  android:paddingBottom="6dp"
-                  android:clipToPadding="false">
+                  android:layout_weight="1">
 
-                  <LinearLayout android:id="@+id/cw_r0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
-                      <TextView android:id="@+id/cw_rd0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_rt0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
-                  </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_r1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
-                      <TextView android:id="@+id/cw_rd1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_rt1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
-                  </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_r2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
-                      <TextView android:id="@+id/cw_rd2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_rt2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
-                  </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_r3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
-                      <TextView android:id="@+id/cw_rd3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_rt3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
-                  </LinearLayout>
-                  <LinearLayout android:id="@+id/cw_r4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
-                      <TextView android:id="@+id/cw_rd4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
-                      <TextView android:id="@+id/cw_rt4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
-                  </LinearLayout>
-              </LinearLayout>
+                  <!-- حالت اصلی: همهٔ رویدادها + اسکرول (آداپتور: CalendarWidgetViewsService) -->
+                  <ListView
+                      android:id="@+id/cw_list"
+                      android:layout_width="match_parent"
+                      android:layout_height="match_parent"
+                      android:divider="@null"
+                      android:dividerHeight="0dp"
+                      android:fadingEdge="none"
+                      android:cacheColorHint="#00000000"
+                      android:scrollbars="none"
+                      android:paddingStart="7dp"
+                      android:paddingEnd="7dp"
+                      android:paddingBottom="6dp"
+                      android:clipToPadding="false"
+                      android:layoutDirection="rtl"
+                      android:visibility="gone" />
 
-              <TextView
-                  android:id="@+id/cw_empty"
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:gravity="center"
-                  android:padding="12dp"
-                  android:text="رویدادی در این هفته نیست"
-                  android:textColor="#8FA0BC"
-                  android:textSize="11sp"
-                  android:visibility="gone" />
+                  <!-- حالت پشتیبان: ردیف‌های استاتیک (تا ۱۶ ردیف — به اندازهٔ ارتفاع ویجت) -->
+                  <LinearLayout
+                      android:id="@+id/cw_events"
+                      android:layout_width="match_parent"
+                      android:layout_height="match_parent"
+                      android:orientation="vertical"
+                      android:paddingStart="7dp"
+                      android:paddingEnd="7dp"
+                      android:paddingBottom="6dp"
+                      android:clipToPadding="false">
+
+                      <LinearLayout android:id="@+id/cw_r0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r5" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r6" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt6" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r7" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd7" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt7" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r8" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt8" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r9" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt9" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r10" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd10" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt10" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r11" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd11" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt11" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r12" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd12" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt12" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r13" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd13" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt13" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r14" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd14" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt14" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                      <LinearLayout android:id="@+id/cw_r15" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                          <TextView android:id="@+id/cw_rd15" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                          <TextView android:id="@+id/cw_rt15" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                      </LinearLayout>
+                  </LinearLayout>
+
+                  <TextView
+                      android:id="@+id/cw_empty"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_gravity="center"
+                      android:gravity="center"
+                      android:padding="12dp"
+                      android:text="رویدادی در این هفته نیست"
+                      android:textColor="#8FA0BC"
+                      android:textSize="11sp"
+                      android:visibility="gone" />
+              </FrameLayout>
           </LinearLayout>
           XML
 
