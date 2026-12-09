@@ -182,6 +182,9 @@ function renderDashboard() {
 
     renderDashboardContents();
 
+    /* ✅ v2.8.13 — وضعیت باز/بستهٔ کارت‌های داشبورد (ماندگار) پس از هر رندر دوباره اعمال می‌شود */
+    if (typeof applyWidgetCollapse === 'function') applyWidgetCollapse();
+
     if (typeof buildShareButtons === 'function') setTimeout(buildShareButtons, 100);
 }
 

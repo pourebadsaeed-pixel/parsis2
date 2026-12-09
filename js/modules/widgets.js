@@ -60,6 +60,71 @@ function applyWidgetOrder() {
     });
 }
 
+/* ============================================================
+   ✅ v2.8.13 — اکسپند/کلپس ویجت‌ها (درخواست کاربر):
+   «به ویجت های داخل برنامه قابلیت اکسپند و کلپس اضافه کن؛ پیش فرضشون
+   باز باشه و وقتی بستمشون بسته بمونن و با باز کردن برنامه هم به هم
+   نریزه و همیشه در آخرین وضعیت باز و بسته باقی بمونه.»
+   • سربرگ (h3) هر ویجتِ صفحهٔ اصلی و هر کارتِ داشبورد قابل کلیک است
+   • پیش‌فرض: باز (در نقشهٔ ذخیره هست = بسته)
+   • وضعیت هر ویجت در DB (کلید widgetCollapsed) ذخیره می‌شود — پس از
+     بستن و بازکردن مجدد برنامه، همان آخرین وضعیت برمی‌گردد
+   ============================================================ */
+function _wclLoad() {
+    try { return DB.load(LS_KEYS.WIDGET_COLLAPSED, {}) || {}; } catch (e) { return {}; }
+}
+function _wclSave(st) {
+    try { DB.save(LS_KEYS.WIDGET_COLLAPSED, st); } catch (e) {}
+}
+
+/* سربرگ ویجت را پیدا و علامت‌گذاری کن (h3 مستقیم یا h3 داخل ردیف سربرگ) */
+function _wclMarkHead(card) {
+    var h3 = card.querySelector(':scope > h3') || card.querySelector(':scope > div > h3');
+    if (!h3) return null;
+    if (!h3.classList.contains('wdg-head')) {
+        h3.classList.add('wdg-head');
+        h3.title = 'برای باز/بسته کردن ویجت کلیک کنید';
+        if (!h3.querySelector('.wdg-caret')) {
+            var c = document.createElement('span');
+            c.className = 'wdg-caret';
+            c.textContent = '▾';
+            h3.appendChild(c);
+        }
+    }
+    return h3;
+}
+
+/* اعمال وضعیت ذخیره‌شده روی همهٔ ویجت‌های صفحهٔ اصلی و داشبورد */
+function applyWidgetCollapse() {
+    var st = _wclLoad();
+    var cards = document.querySelectorAll('.widget-card[data-widget], .dash-card[data-dash-key]');
+    cards.forEach(function (c) {
+        _wclMarkHead(c);
+        var k = c.getAttribute('data-widget') || c.getAttribute('data-dash-key');
+        c.classList.toggle('wdg-collapsed', st[k] === true);
+    });
+}
+
+/* کلیک روی سربرگ ویجت — واگذاری رویداد، یک‌بار برای همیشه */
+(function () {
+    if (window._wclBound) return;
+    window._wclBound = true;
+    document.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest) return;
+        var h3 = e.target.closest('h3.wdg-head');
+        if (!h3) return;
+        if (e.target.closest('button, a, input, select, label')) return;
+        var card = h3.closest('.widget-card[data-widget], .dash-card[data-dash-key]');
+        if (!card) return;
+        var k = card.getAttribute('data-widget') || card.getAttribute('data-dash-key');
+        var nowCollapsed = !card.classList.contains('wdg-collapsed');
+        card.classList.toggle('wdg-collapsed', nowCollapsed);
+        var st = _wclLoad();
+        if (nowCollapsed) st[k] = true; else delete st[k];
+        _wclSave(st);
+    });
+})();
+
 function renderWidgetOrderUI() {
     var box = document.getElementById('widget-order-list');
     if (!box) return;
@@ -536,6 +601,9 @@ function buildCalendarWidgetData(weekOffset) {
             name: FA_WD_SHORT[i],
             jd: toFa(j[2]),
             jdate: ds,
+            /* ✅ v2.8.14 — تاریخ کامل میلادی هر روز (yyyy-mm-dd) — برای باز-لنگرِ
+               روز در ویجت نیتیو اندروید (ساخت سربرگ تاریخ بعد از گردش روز) */
+            gfull: d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()),
             gd: String(d.getDate()),
             gmonth: GREG_MONTHS[d.getMonth()],
             isToday: (ds === todayStr),
@@ -1156,6 +1224,7 @@ function renderTodayChecklistWidget(category) {
 function updateHomeWidgets() {
     applyWidgetOrder();
     applyWidgetVisibility();
+    applyWidgetCollapse();   /* ✅ v2.8.13 — وضعیت باز/بستهٔ ویجت‌ها از حافظه */
 
     /* ✅ v2.8.2 — دکمه‌های 📋 کپی متن خام (مبلغ قسط/شبا) — یک‌بار روی سند */
     if (!window._copyBtnDelegated) {
@@ -1207,6 +1276,7 @@ window.fetchLiveRates                  = fetchLiveRates;
 window.renderLiveRatesWidget           = renderLiveRatesWidget;
 window.applyWidgetVisibility           = applyWidgetVisibility;
 window.applyWidgetOrder                = applyWidgetOrder;
+window.applyWidgetCollapse             = applyWidgetCollapse;
 window.renderWidgetOrderUI             = renderWidgetOrderUI;
 window.getBankBalance                  = getBankBalance;
 window.getCashBoxBalance               = getCashBoxBalance;

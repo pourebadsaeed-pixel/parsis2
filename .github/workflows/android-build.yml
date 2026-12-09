@@ -299,6 +299,67 @@ jobs:
                   call.resolve();
               }
 
+              /* ---------------- ✅ v2.8.11 — HTTP نیتیو (استعلام آنلاین شبا) ----------------
+                 وب‌فچِ WebView به CORS برخی سرویس‌های استعلام بانکی می‌خورد؛ این متد
+                 درخواست را نیتیو (HttpURLConnection) اجرا می‌کند و کد+متن پاسخ را
+                 به لایه وب برمی‌گرداند. */
+              @PluginMethod
+              public void httpJson(PluginCall call) {
+                  final String url = call.getString("url", "");
+                  final String method = "POST".equalsIgnoreCase(call.getString("method", "GET")) ? "POST" : "GET";
+                  JSObject bodyIn = call.getObject("body");
+                  final String body = (bodyIn == null) ? null : bodyIn.toString();
+                  JSONObject headersIn = call.getObject("headers", new JSObject());
+                  final java.util.Map<String, String> hdrs = new java.util.HashMap<>();
+                  if (headersIn != null) {
+                      java.util.Iterator<String> keys = headersIn.keys();
+                      while (keys.hasNext()) {
+                          String k = keys.next();
+                          Object v = headersIn.opt(k);
+                          if (k != null && v != null) hdrs.put(k, String.valueOf(v));
+                      }
+                  }
+                  if (url == null || url.trim().length() == 0) { call.reject("url-empty"); return; }
+                  new Thread(new Runnable() {
+                      @Override
+                      public void run() {
+                          java.net.HttpURLConnection conn = null;
+                          try {
+                              java.net.URL u = new java.net.URL(url);
+                              conn = (java.net.HttpURLConnection) u.openConnection();
+                              conn.setConnectTimeout(15000);
+                              conn.setReadTimeout(25000);
+                              conn.setRequestMethod(method);
+                              for (java.util.Map.Entry<String, String> e : hdrs.entrySet()) {
+                                  conn.setRequestProperty(e.getKey(), e.getValue());
+                              }
+                              if ("POST".equals(method) && body != null) {
+                                  conn.setDoOutput(true);
+                                  java.io.OutputStream os = conn.getOutputStream();
+                                  os.write(body.getBytes("UTF-8"));
+                                  os.flush();
+                                  os.close();
+                              }
+                              int code = conn.getResponseCode();
+                              java.io.InputStream is = (code >= 400) ? conn.getErrorStream() : conn.getInputStream();
+                              java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                              byte[] buf = new byte[8192];
+                              int n;
+                              while (is != null && (n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                              if (is != null) { try { is.close(); } catch (Exception ignore) {} }
+                              JSObject res = new JSObject();
+                              res.put("status", code);
+                              res.put("body", new String(bos.toByteArray(), "UTF-8"));
+                              call.resolve(res);
+                          } catch (Exception e) {
+                              call.reject("http: " + e.getMessage());
+                          } finally {
+                              if (conn != null) { try { conn.disconnect(); } catch (Exception ignore) {} }
+                          }
+                      }
+                  }).start();
+              }
+
               /* ---------------- ویجت‌های صفحه اصلی ---------------- */
 
               @PluginMethod
@@ -2162,7 +2223,6 @@ jobs:
           import android.content.Context;
           import android.content.Intent;
           import android.content.SharedPreferences;
-          import android.net.Uri;
           import android.os.Build;
           import android.util.TypedValue;
           import android.view.View;
@@ -2174,7 +2234,9 @@ jobs:
           import org.json.JSONObject;
 
           import java.io.ByteArrayOutputStream;
+          import java.io.File;
           import java.io.FileInputStream;
+          import java.io.FileOutputStream;
 
           import ir.parsis.app.MainActivity;
           import ir.parsis.app.R;
@@ -2193,16 +2255,30 @@ jobs:
            *
            * ✅ v2.7.5 — درخواست کاربر:
            *   • راست‌چین‌سازی قوی‌تر (setLayoutDirection روی همهٔ بخش‌ها از جاوا)
-           *   • دکمه‌های «هفتهٔ قبل / این هفته / هفتهٔ بعد» — دادهٔ ۵ هفته
-           *     (‎-۲ تا +۲) از لایهٔ وب در data.weeks ارسال می‌شود و افست هر
+           *   • دکمه‌های «هفتهٔ قبل / این هفته / هفتهٔ بعد» — دادهٔ ۲۵ هفته
+           *     (‎-۱۲ تا +۱۲) از لایهٔ وب در data.weeks ارسال می‌شود و افست هر
            *     نمونه ویجت در SharedPreferences با کلید wk_<id> ذخیره می‌شود.
+           *
+           * ✅ v2.8.14 — درخواست کاربر: «ویجت صفحه گوشی رویدادها رو نشون نمیده»
+           *   • ریشهٔ مشکل: ListView + RemoteViewsService در برخی لانچرها
+           *     (MIUI/HyperOS، برخی لانچرهای سازنده‌ها) آداپتور را نمی‌بستند یا
+           *     notifyAppWidgetViewDataChanged بی‌اثر می‌ماند؛ در نتیجه فهرست
+           *     رویدادها همیشه خالی می‌ماند در حالی که نوار روزها درست بود.
+           *   • راه‌حل قطعی: رویدادها دیگر از ردیف‌های «استاتیک» مستقیماً داخل
+           *     همان RemoteViews رندر می‌شوند (cw_r0…cw_r4) — بدون هیچ آداپتور
+           *     و سرویس جانبی؛ اگر نوار روزها نمایش داده شود، رویدادها هم
+           *     قطعاً نمایش داده می‌شوند.
+           *   • باز-لنگر خودکارِ روز: اگر چند روز اپ باز نشده باشد، در گردش
+           *     روز/ساعت/بوت، خودِ اندروید هفتهٔ جاری را از data.weeks (±۱۲
+           *     هفته) برمی‌گرداند، سربرگ تاریخ را بازسازی می‌کند و در فایل
+           *     ذخیره می‌کند — ویجت هرگز «کهنه» نمی‌ماند.
            *
            * ساختار ویجت:
            *   • ساعتِ زندهٔ سیستمی (TextClock) — وسطِ بالای ویجت
            *   • تاریخ شمسی + میلادی
            *   • نوار ناوبری هفته (قبل / این هفته / بعد)
            *   • نوار ۷ روزِ هفته (امروز: گرادیان سبز، تعطیل‌ها: قرمز)
-           *   • فهرست رویدادهای هفتهٔ انتخابی با ListView — قابل اسکرول
+           *   • فهرست رویدادهای هفتهٔ انتخابی — ردیف‌های استاتیک (v2.8.14)
            */
           public class CalendarWidgetProvider extends AppWidgetProvider {
 
@@ -2213,9 +2289,7 @@ jobs:
               public static final String ACTION_CAL_NEXT = "ir.parsis.app.widget.CAL_NEXT";
               public static final String ACTION_CAL_TODAY = "ir.parsis.app.widget.CAL_TODAY";
 
-              /* محدودهٔ مجاز افست هفته — ✅ v2.7.12: از ‎±۲ به ‎±۱۲ هفته ارتقا یافت
-                 (درخواست کاربر: «ویجت تقویم صفحهٔ اصلی گوشی بیشتر از ۲ هفته جلوتر نمی‌ره») —
-                 لایهٔ وب حالا ۲۵ هفته (‎-۱۲ تا +۱۲) را ارسال می‌کند */
+              /* محدودهٔ مجاز افست هفته — ✅ v2.7.12: ±۱۲ هفته */
               private static final int MIN_OFF = -12;
               private static final int MAX_OFF = 12;
 
@@ -2253,6 +2327,29 @@ jobs:
                   R.id.cw_g0, R.id.cw_g1, R.id.cw_g2, R.id.cw_g3, R.id.cw_g4, R.id.cw_g5, R.id.cw_g6
               };
 
+              /* ✅ v2.8.14 — ردیف‌های استاتیک رویدادها (جایگزین ListView) */
+              private static final int[] ROW_IDS = {
+                  R.id.cw_r0, R.id.cw_r1, R.id.cw_r2, R.id.cw_r3, R.id.cw_r4
+              };
+              private static final int[] ROW_DATE_IDS = {
+                  R.id.cw_rd0, R.id.cw_rd1, R.id.cw_rd2, R.id.cw_rd3, R.id.cw_rd4
+              };
+              private static final int[] ROW_TITLE_IDS = {
+                  R.id.cw_rt0, R.id.cw_rt1, R.id.cw_rt2, R.id.cw_rt3, R.id.cw_rt4
+              };
+              /* ✅ v2.8.14 — نام‌های فارسی برای بازسازی سربرگ بعد از باز-لنگر روز */
+              private static final String[] FA_WEEKDAYS = {
+                  "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"
+              };  /* اندیس = Calendar.DAY_OF_WEEK - 1 (یکشنبه=۱) */
+              private static final String[] FA_MONTHS = {
+                  "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+                  "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"
+              };
+              private static final String[] GREG_MONTHS_FA = {
+                  "ژانویه", "فوریه", "مارس", "آپریل", "مه", "ژوئن",
+                  "ژولای", "آگوست", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
+              };
+
               static JSONObject readData(Context ctx) {
                   FileInputStream fis = null;
                   try {
@@ -2269,6 +2366,151 @@ jobs:
                   }
               }
 
+              /* ✅ v2.8.14 — نوشتن اتمی داده (فایل موقت + rename) */
+              private static void writeData(Context ctx, JSONObject data) {
+                  try {
+                      File dir = ctx.getFilesDir();
+                      File tmp = new File(dir, DATA_FILE + ".tmp");
+                      FileOutputStream fos = new FileOutputStream(tmp);
+                      fos.write(data.toString().getBytes("UTF-8"));
+                      fos.getFD().sync();
+                      fos.close();
+                      File dst = new File(dir, DATA_FILE);
+                      if (dst.exists()) dst.delete();
+                      if (!tmp.renameTo(dst)) {
+                          FileOutputStream fos2 = ctx.openFileOutput(DATA_FILE, Context.MODE_PRIVATE);
+                          fos2.write(data.toString().getBytes("UTF-8"));
+                          fos2.close();
+                      }
+                  } catch (Exception e) { /* نوشتن مجدد حیاتی نیست — داده در حافظه است */ }
+              }
+
+              /* ✅ v2.8.14 — تبدیل میلادی → جلالی (همان الگوریتم لایهٔ وب) */
+              private static int[] gregorianToJalali(int gy, int gm, int gd) {
+                  int[] gDm = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+                  int jy = (gy <= 1600) ? 0 : 979;
+                  gy -= (gy <= 1600) ? 621 : 1600;
+                  int gy2 = (gm > 2) ? (gy + 1) : gy;
+                  int days = 365 * gy + (gy2 + 3) / 4 - (gy2 + 99) / 100 + (gy2 + 399) / 400 - 80 + gd + gDm[gm - 1];
+                  jy += 33 * (days / 12053);
+                  days %= 12053;
+                  jy += 4 * (days / 1461);
+                  days %= 1461;
+                  if (days > 365) { jy += (days - 1) / 365; days = (days - 1) % 365; }
+                  int jm = (days < 186) ? 1 + (days / 31) : 7 + ((days - 186) / 30);
+                  int jd = 1 + ((days < 186) ? (days % 31) : ((days - 186) % 30));
+                  return new int[]{jy, jm, jd};
+              }
+
+              /* ✅ v2.8.14 — «امروز» به شکل 1405/09/18 (ارقام لاتین) — همان قالب
+                 لایهٔ وب (data.today و day.jdate) برای مقایسهٔ رشته‌ای */
+              private static String todayJalaliStr() {
+                  java.util.Calendar c = java.util.Calendar.getInstance();
+                  int[] j = gregorianToJalali(c.get(java.util.Calendar.YEAR),
+                          c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH));
+                  return String.format(java.util.Locale.US, "%04d/%02d/%02d", j[0], j[1], j[2]);
+              }
+
+              /* ✅ v2.8.14 — باز-لنگر خودکارِ روز:
+                 اگر تاریخ فایل با «امروزِ» دستگاه فرق کند و امروز داخل یکی از
+                 هفته‌های ارسالی (±۱۲ هفته) باشد، دادهٔ سطح بالا (روزها + رویدادها +
+                 سربرگ + خط مناسبت‌های امروز) به هفتهٔ جاری بازنویسی و ذخیره
+                 می‌شود؛ پس ویجت حتی چند روزِ باز-نشدن اپ هم دقیق می‌ماند. */
+              private static JSONObject reanchorIfNeeded(Context ctx, JSONObject data) {
+                  try {
+                      if (data.length() == 0) return data;
+                      String today = todayJalaliStr();
+                      String stored = data.optString("today", "");
+                      if (today.equals(stored)) return data;   /* تازه است */
+                      JSONArray weeks = data.optJSONArray("weeks");
+                      if (weeks == null || weeks.length() == 0) return data;
+
+                      for (int i = 0; i < weeks.length(); i++) {
+                          JSONObject w = weeks.optJSONObject(i);
+                          if (w == null) continue;
+                          JSONArray days = w.optJSONArray("days");
+                          if (days == null) continue;
+                          for (int d = 0; d < days.length(); d++) {
+                              JSONObject day = days.optJSONObject(d);
+                              if (day == null) continue;
+                              if (today.equals(day.optString("jdate", ""))) {
+                                  return rebuildTopFromWeek(ctx, data, w, today);
+                              }
+                          }
+                      }
+                  } catch (Exception e) { /* در بدترین حالت دادهٔ قبلی نمایش داده می‌شود */ }
+                  return data;
+              }
+
+              /* ✅ v2.8.14 — بازنویسی سطح بالای داده از روی هفتهٔ jاری */
+              private static JSONObject rebuildTopFromWeek(Context ctx, JSONObject data, JSONObject week, String today) {
+                  try {
+                      int jy = 0, jm = 0, jd = 0, gy = 0, gmon = 0, gday = 0;
+                      String wdName = "";
+                      JSONArray days = week.optJSONArray("days");
+                      for (int d = 0; days != null && d < days.length(); d++) {
+                          JSONObject day = days.optJSONObject(d);
+                          if (day == null) continue;
+                          boolean isToday = today.equals(day.optString("jdate", ""));
+                          day.put("today", isToday);   /* پرچم امروز جابه‌جا می‌شود */
+                          if (isToday) {
+                              try {
+                                  String[] p = today.split("/");
+                                  jy = Integer.parseInt(p[0]);
+                                  jm = Integer.parseInt(p[1]);
+                                  jd = Integer.parseInt(p[2]);
+                              } catch (Exception eP) {}
+                              String gf = day.optString("gf", "");
+                              try {
+                                  String[] g = gf.split("-");
+                                  gy = Integer.parseInt(g[0]);
+                                  gmon = Integer.parseInt(g[1]);
+                                  gday = Integer.parseInt(g[2]);
+                                  java.util.Calendar cal = java.util.Calendar.getInstance();
+                                  cal.set(gy, gmon - 1, gday);
+                                  wdName = FA_WEEKDAYS[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1];
+                              } catch (Exception eG) {}
+                          }
+                      }
+
+                      data.put("today", today);
+                      data.put("days", days);
+                      data.put("events", week.optJSONArray("events"));
+
+                      if (wdName.length() > 0 && jm >= 1 && jm <= 12) {
+                          data.put("jDate", wdName + " " + toFaDigits(jd) + " " + FA_MONTHS[jm - 1] + " " + toFaDigits(jy));
+                          if (gmon >= 1 && gmon <= 12) {
+                              data.put("gDate", wdName + " " + toFaDigits(gday) + " " + GREG_MONTHS_FA[gmon - 1] + " " + toFaDigits(gy));
+                          }
+                      }
+
+                      /* خط «مناسبت‌های امروز» برای ویجت زندهٔ صفحهٔ قفل */
+                      try {
+                          StringBuilder line = new StringBuilder();
+                          String todayKey = toFaDigits(jd) + " " + ((jm >= 1 && jm <= 12) ? FA_MONTHS[jm - 1] : "");
+                          JSONArray evs = week.optJSONArray("events");
+                          for (int e = 0; evs != null && e < evs.length(); e++) {
+                              JSONObject ev = evs.optJSONObject(e);
+                              if (ev == null) continue;
+                              if (todayKey.length() > 0 && todayKey.equals(ev.optString("d", ""))) {
+                                  if (line.length() > 0) line.append(" ، ");
+                                  line.append(ev.optString("t", ""));
+                                  if (line.length() > 90) break;
+                              }
+                          }
+                          data.put("todayLine", line.length() > 0 ? "🎉 " + line.toString() : "");
+                      } catch (Exception eL) {}
+
+                      writeData(ctx, data);
+                  } catch (Exception e) {}
+                  return data;
+              }
+
+              /* ✅ v2.8.14 — دادهٔ همیشه-جاری: خواندن + باز-لنگر در صورت لزوم */
+              static JSONObject getDataCurrent(Context ctx) {
+                  return reanchorIfNeeded(ctx, readData(ctx));
+              }
+
               /* ✅ v2.7.4 — تنظیمات هر نمونه ویجت (تقویم) — همان مخزن cfg_<id> سایر ویجت‌ها */
               public static JSONObject readCalCfg(Context ctx, int appWidgetId) {
                   JSONObject cfg = ParsisWidgetProvider.readCfg(ctx, appWidgetId);
@@ -2280,7 +2522,6 @@ jobs:
                   return cfg;
               }
 
-              /* ✅ v2.7.5 — افست هفتهٔ هر نمونه ویجت (wk_<id>) */
               public static int readWeekOffset(Context ctx, int appWidgetId) {
                   try {
                       return ParsisWidgetProvider.readCfg(ctx, appWidgetId).optInt("wk", 0);
@@ -2297,14 +2538,9 @@ jobs:
 
               @Override
               public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
-                  JSONObject data = readData(ctx);
+                  JSONObject data = getDataCurrent(ctx);   /* ✅ v2.8.14 — همیشه هفتهٔ جاری */
                   for (int id : ids) {
                       mgr.updateAppWidget(id, buildViews(ctx, data, id));
-                      /* ✅ v2.8.0 — ListView رویدادها باید در هر نوسازی دوباره داده بخواند;
-                         بدون این فراخوانی، آداپتور RemoteViews با intent یکسان دوباره
-                         onDataSetChanged اجرا نمی‌کرد و لیست روی داده‌های لحظهٔ افزودن
-                         ویجت (اغلب خالی = «رویدادی در این هفته نیست») می‌ماند */
-                      try { mgr.notifyAppWidgetViewDataChanged(id, R.id.cw_events); } catch (Exception eN) {}
                   }
               }
 
@@ -2313,7 +2549,8 @@ jobs:
                   super.onReceive(ctx, intent);
                   String a = (intent == null) ? null : intent.getAction();
                   /* ✅ v2.7.7 — نوسازی خودکار در گردش روز/ساعت/بوت: ویجت و
-                     نوتیفیکیشن «ویجت زندهٔ صفحهٔ قفل» همیشه تازه می‌مانند */
+                     نوتیفیکیشن «ویجت زندهٔ صفحهٔ قفل» همیشه تازه می‌مانند
+                     (v2.8.14: با باز-لنگر روز، هفتهٔ جاری از weeks برمی‌گردد) */
                   boolean rollover = Intent.ACTION_DATE_CHANGED.equals(a)
                           || "android.intent.action.TIME_SET".equals(a)
                           || "android.intent.action.TIMEZONE_CHANGED".equals(a)
@@ -2334,24 +2571,18 @@ jobs:
                   if (today) off = 0;
                   else off = Math.max(MIN_OFF, Math.min(MAX_OFF, off + (prev ? -1 : 1)));
                   writeWeekOffset(ctx, id, off);
-                  JSONObject data = readData(ctx);
+                  JSONObject data = getDataCurrent(ctx);
                   AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
                   mgr.updateAppWidget(id, buildViews(ctx, data, id));
-                  /* ListView باید دوباره داده بخواند */
-                  mgr.notifyAppWidgetViewDataChanged(id, R.id.cw_events);
               }
 
               public void push(Context ctx) {
                   AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
                   int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, CalendarWidgetProvider.class));
                   if (ids == null || ids.length == 0) return;
-                  JSONObject data = readData(ctx);
+                  JSONObject data = getDataCurrent(ctx);   /* ✅ v2.8.14 — همیشه هفتهٔ جاری */
                   for (int id : ids) {
                       mgr.updateAppWidget(id, buildViews(ctx, data, id));
-                      /* ✅ v2.8.0 — اصلی‌ترین رفع «رویدادی در این هفته نیست»:
-                         بعد از هر push از سمت اپ، سرویس لیست رویدادها مجبور به
-                         خواندن دوبارهٔ calendar-widget.json می‌شود */
-                      try { mgr.notifyAppWidgetViewDataChanged(id, R.id.cw_events); } catch (Exception eN2) {}
                   }
               }
 
@@ -2386,8 +2617,22 @@ jobs:
                           PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               }
 
-              /* ✅ v2.7.5 — انتخاب هفتهٔ موردنظر از data.weeks بر اساس افست */
+              /* ✅ v2.8.14 — انتخاب هفتهٔ موردنظر:
+                 • افست ۰ = همیشه دادهٔ سطح بالای فایل (پس از باز-لنگر روز، همین
+                   سطح به هفتهٔ جاری بازنویسی شده است) — این ترجیحِ صریح تضمین
+                   می‌کند هفتهٔ جاریِ تازه، جایِ هفتهٔ قدیمیِ weeks[0] را نگیرد.
+                 • افست ≠ ۰ = جست‌وجو در weeks بر اساس off (هفته‌های مطلق) */
               static JSONObject weekFor(JSONObject data, int off) {
+                  if (off == 0) {
+                      JSONObject top = new JSONObject();
+                      try {
+                          top.put("off", 0);
+                          if (data.has("days")) top.put("days", data.optJSONArray("days"));
+                          if (data.has("events")) top.put("events", data.optJSONArray("events"));
+                          top.put("label", data.optString("jDate", "تقویم هفتگی پارسیس"));
+                      } catch (Exception e) {}
+                      return top;
+                  }
                   JSONArray weeks = data.optJSONArray("weeks");
                   if (weeks != null && weeks.length() > 0) {
                       for (int i = 0; i < weeks.length(); i++) {
@@ -2535,17 +2780,58 @@ jobs:
                       }
                   }
 
-                  /* فهرست رویدادهای هفتهٔ انتخابی — ListView قابل اسکرول */
-                  Intent svc = new Intent(ctx, CalendarWidgetViewsService.class);
-                  svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
-                  svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
-                  rv.setRemoteAdapter(R.id.cw_events, svc);
-                  rv.setEmptyView(R.id.cw_events, R.id.cw_empty);
-                  rv.setTextColor(R.id.cw_empty, light ? LIGHT_EMPTY : DARK_EMPTY);
-                  Intent open = new Intent(ctx, MainActivity.class);
-                  open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                  rv.setPendingIntentTemplate(R.id.cw_events, PendingIntent.getActivity(ctx, appWidgetId, open,
-                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+                  /* ============================================================
+                     ✅ v2.8.14 — فهرست رویدادهای هفتهٔ انتخابی:
+                     ردیف‌های استاتیک مستقیماً روی RemoteViews — بدون
+                     ListView/RemoteViewsService/آداپتور؛ هم روی همهٔ لانچرها
+                     (از جمله MIUI/HyperOS) قطعاً رندر می‌شود.
+                     حداکثر ۴ رویداد + ردیف «و N رویداد دیگر…»
+                     ============================================================ */
+                  JSONArray evs = week.optJSONArray("events");
+                  int evCount = (evs == null) ? 0 : evs.length();
+                  int shown = Math.min(evCount, ROW_IDS.length - 1);
+                  for (int r = 0; r < ROW_IDS.length; r++) {
+                      if (r < shown) {
+                          JSONObject ev = evs.optJSONObject(r);
+                          if (ev == null) { rv.setViewVisibility(ROW_IDS[r], View.GONE); continue; }
+                          boolean hol = ev.optBoolean("hol", false);
+                          rv.setViewVisibility(ROW_IDS[r], View.VISIBLE);
+                          rv.setViewVisibility(ROW_DATE_IDS[r], View.VISIBLE);
+                          rv.setViewVisibility(ROW_TITLE_IDS[r], View.VISIBLE);
+                          rv.setInt(ROW_IDS[r], "setBackgroundResource",
+                                  hol ? (light ? R.drawable.wdg_row_holiday_light : R.drawable.wdg_row_holiday)
+                                      : (light ? R.drawable.wdg_row_light : R.drawable.wdg_row));
+                          rv.setTextViewText(ROW_DATE_IDS[r], ev.optString("d", ""));
+                          String title = ev.optString("t", "");
+                          String tm = ev.optString("tm", "");
+                          rv.setTextViewText(ROW_TITLE_IDS[r], tm.length() > 0 ? title + " — " + tm : title);
+                          rv.setTextColor(ROW_DATE_IDS[r], hol ? (light ? 0xFFB91C1C : 0xFFFCA5A5) : accent);
+                          rv.setTextColor(ROW_TITLE_IDS[r], hol ? (light ? 0xFF991B1B : 0xFFFECACA)
+                                  : (light ? LIGHT_ROW_TITLE : DARK_ROW_TITLE));
+                          rv.setTextViewTextSize(ROW_DATE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
+                          rv.setTextViewTextSize(ROW_TITLE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                          rv.setOnClickPendingIntent(ROW_IDS[r], openApp(ctx));
+                      } else if (r == ROW_IDS.length - 1 && evCount > shown) {
+                          /* ردیف آخر: «و N رویداد دیگر…» */
+                          rv.setViewVisibility(ROW_IDS[r], View.VISIBLE);
+                          rv.setViewVisibility(ROW_DATE_IDS[r], View.GONE);
+                          rv.setViewVisibility(ROW_TITLE_IDS[r], View.VISIBLE);
+                          rv.setInt(ROW_IDS[r], "setBackgroundResource", light ? R.drawable.wdg_row_light : R.drawable.wdg_row);
+                          rv.setTextViewText(ROW_TITLE_IDS[r], "و " + toFaDigits(evCount - shown) + " رویداد دیگر…");
+                          rv.setTextColor(ROW_TITLE_IDS[r], light ? 0xFF0369A1 : 0xFF7DD3FC);
+                          rv.setTextViewTextSize(ROW_TITLE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
+                          rv.setOnClickPendingIntent(ROW_IDS[r], openApp(ctx));
+                      } else {
+                          rv.setViewVisibility(ROW_IDS[r], View.GONE);
+                      }
+                  }
+                  /* پیام خالی — فقط وقتی هیچ رویدادی در هفته نیست */
+                  rv.setViewVisibility(R.id.cw_empty, (shown == 0 && evCount == 0) ? View.VISIBLE : View.GONE);
+                  if (shown == 0 && evCount == 0) {
+                      rv.setTextViewText(R.id.cw_empty, "رویدادی در این هفته نیست");
+                      rv.setTextColor(R.id.cw_empty, light ? LIGHT_EMPTY : DARK_EMPTY);
+                      rv.setTextViewTextSize(R.id.cw_empty, TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
+                  }
 
                   return rv;
               }
@@ -2553,23 +2839,18 @@ jobs:
               /* ============================================================
                  ✅ v2.7.7 — «ویجت زندهٔ صفحهٔ قفل» (درخواست کاربر:
                  «می‌خوام وقتی گوشیمو قفل می‌کنم با دکمهٔ پاور همان ویجتِ
-                  طراحی‌شده قابل دیدن باشد»)
-                 اندروید ۱۳+ ویجتِ زندهٔ لاک‌اسکرین را حذف کرده است؛ راه‌حل
-                 استانداردِ امروز = یک نوتیفیکیشنِ همیشه‌روشن و بی‌صدا با
-                 RemoteViews همان ویجت طراحی‌شده، که روی صفحهٔ قفل نشان
-                 داده می‌شود (VISIBILITY_PUBLIC). ساعتِ زندهٔ TextClock
-                 داخل آن تیک می‌زند و با گردش روز/ساعت/بوت/پوش داده تازه
-                 می‌شود.
+                 طراحی‌شده قابل دیدن باشد»)
                  ============================================================ */
               private static final String LOCKCAL_PREFS = "parsis_lockcal";
               private static final String LOCKCAL_ENABLED_KEY = "enabled";
+              private static final String LOCKCAL_NOTIF_ID_STR = "lockcal_notif";
+              private static final int LOCKCAL_NOTIF_ID = 2774;
               private static final String LOCKCAL_CHANNEL = "parsis_lockcal";
-              private static final int LOCKCAL_NOTIF_ID = 2773;
 
               public static boolean isLockNotificationEnabled(Context ctx) {
                   try {
-                      SharedPreferences sp = ctx.getSharedPreferences(LOCKCAL_PREFS, Context.MODE_PRIVATE);
-                      return sp.getBoolean(LOCKCAL_ENABLED_KEY, false);
+                      return ctx.getSharedPreferences(LOCKCAL_PREFS, Context.MODE_PRIVATE)
+                              .getBoolean(LOCKCAL_ENABLED_KEY, false);
                   } catch (Exception e) { return false; }
               }
 
@@ -2601,7 +2882,7 @@ jobs:
                           NotificationChannelHelper.ensure(nm, LOCKCAL_CHANNEL);
                       }
 
-                      JSONObject data = readData(ctx);
+                      JSONObject data = getDataCurrent(ctx);   /* ✅ v2.8.14 — همیشه هفتهٔ جاری */
                       RemoteViews rv = buildLockViews(ctx, data);
 
                       Intent it = new Intent(ctx, MainActivity.class);
@@ -2652,6 +2933,9 @@ jobs:
                   rv.setViewVisibility(R.id.cw_gear, View.GONE);
                   rv.setViewVisibility(R.id.cw_navrow, View.GONE);
 
+                  /* ردیف‌های استاتیک رویدادها در نوتیفیکیشن جا نیست — کل کانتینر
+                     مخفی؛ ردیف خالی = مناسبت‌های امروز (todayLine) */
+                  rv.setViewVisibility(R.id.cw_events, View.GONE);
                   rv.setInt(R.id.cw_root, "setBackgroundResource", R.drawable.widget_bg);
 
                   rv.setTextViewText(R.id.cw_jdate, data.optString("jDate", "📅 تقویم پارسیس"));
@@ -2695,8 +2979,7 @@ jobs:
                       }
                   }
 
-                  /* ListView در نوتیفیکیشن.adapter نمی‌گیرد — مخفی؛ ردیف خالی = مناسبت‌های امروز */
-                  rv.setViewVisibility(R.id.cw_events, View.GONE);
+                  /* ردیف خالی = مناسبت‌های امروز */
                   String todayLine = data.optString("todayLine", "");
                   rv.setTextViewText(R.id.cw_empty, todayLine);
                   rv.setTextColor(R.id.cw_empty, DARK_ROW_TITLE);
@@ -3617,9 +3900,10 @@ jobs:
           mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml android/app/src/main/res/drawable
           cat > android/app/src/main/res/layout/widget_cal.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
-          <!-- ✅ v2.7.4 — بازطراحی ویجت «تقویم هفتگی» هم‌تراز با ویجت داخل برنامه:
-               خانه‌های روز با گوشهٔ گرد، عدد روز درون دایره، امروز با گرادیان سبز زمردی،
-               تعطیل‌ها با گرادیان قرمز، سربرگ گرادیانی با ساعت زنده، دکمهٔ ⚙ تنظیمات -->
+          <!-- ✅ v2.8.14 — رویدادهای هفته به‌صورت ردیف‌های استاتیک:
+               ListView/RemoteViewsService در برخی لانچرها (MIUI/HyperOS و…) آداپتور نمی‌بست و
+               «رویدادها نمایش داده نمی‌شد»؛ حالا رویدادها مستقیماً در همان RemoteViews ویجت
+               رندر می‌شوند — اگر نوار روزها دیده شود، رویدادها هم دیده می‌شوند. -->
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/cw_root"
               android:layout_width="match_parent"
@@ -3805,19 +4089,39 @@ jobs:
                   </LinearLayout>
               </LinearLayout>
 
-              <!-- ✅ فهرست رویدادها قابل اسکرول — ردیف‌ها در widget_cal_row.xml -->
-              <ListView
+              <!-- ✅ v2.8.14 — فهرست رویدادها: ردیف‌های استاتیک (بدون ListView/آداپتور) -->
+              <LinearLayout
                   android:id="@+id/cw_events"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:divider="@null"
-                  android:dividerHeight="0dp"
+                  android:orientation="vertical"
                   android:paddingStart="7dp"
                   android:paddingEnd="7dp"
                   android:paddingBottom="6dp"
-                  android:cacheColorHint="#00000000"
-                  android:scrollbars="none" />
+                  android:clipToPadding="false">
+
+                  <LinearLayout android:id="@+id/cw_r0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                      <TextView android:id="@+id/cw_rd0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_rt0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                  </LinearLayout>
+                  <LinearLayout android:id="@+id/cw_r1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                      <TextView android:id="@+id/cw_rd1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_rt1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                  </LinearLayout>
+                  <LinearLayout android:id="@+id/cw_r2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                      <TextView android:id="@+id/cw_rd2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_rt2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                  </LinearLayout>
+                  <LinearLayout android:id="@+id/cw_r3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                      <TextView android:id="@+id/cw_rd3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_rt3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                  </LinearLayout>
+                  <LinearLayout android:id="@+id/cw_r4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl" android:layout_marginTop="3dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:background="@drawable/wdg_row">
+                      <TextView android:id="@+id/cw_rd4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="54dp" android:gravity="start" android:textAlignment="viewStart" android:textColor="#6EE7B7" android:textSize="10sp" android:textStyle="bold" android:singleLine="true" />
+                      <TextView android:id="@+id/cw_rt4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="start" android:textAlignment="viewStart" android:textDirection="rtl" android:textColor="#F1F5F9" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                  </LinearLayout>
+              </LinearLayout>
 
               <TextView
                   android:id="@+id/cw_empty"

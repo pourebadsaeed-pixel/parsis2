@@ -14,8 +14,47 @@
    • نمایش: تب «🕘 تاریخچه تغییر وضعیت» داخل فرم‌ها + دکمه 🕘 کنار هر ردیف
      فهرست‌ها + پنجره اختصاصی (modal).
    • ترتیب نمایش: از جدید به قدیم، با نام کاربر و تاریخ و ساعت.
+
+   ✅ v2.8.13 — درخواست کاربر: «تاریخچه تغییر وضعیت سند مانند الگو
+     اکسپند و کلپس داشته باشه و بصورت پیش فرض همواره جمع شده باشه»:
+     هر ردیف تاریخچه تاشو است — سربرگ ردیف (نوع عملیات، عنوان، کاربر،
+     زمان و تعداد تغییرات) همیشه پیداست؛ جزئیات «چه چیزی عوض شد» فقط
+     با کلیک روی سربرگ باز می‌شود و هر بار نمایش، همواره جمع‌شده شروع
+     می‌شود (مثل الگوهای تاشوی برنامه).
    ============================================================ */
 'use strict';
+
+/* ✅ v2.8.13 — استایل ردیف‌های تاشوی تاریخچه (تزریق یک‌بار) */
+(function injectHistCollapseCss() {
+    if (document.getElementById('hist-coll-style')) return;
+    var s = document.createElement('style');
+    s.id = 'hist-coll-style';
+    s.textContent = ''
+    + '.hist-coll { border:1px solid #e2e8f0; border-radius:12px; padding:9px 11px; background:#fff }'
+    + '.hist-coll + .hist-coll { margin-top:7px }'
+    + '.hist-coll-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; cursor:pointer; user-select:none }'
+    + '.hist-coll-caret { font-size:.72rem; color:#64748b; transition:transform .2s; flex-shrink:0 }'
+    + '.hist-coll.collapsed .hist-coll-caret { transform:rotate(-90deg) }'
+    + '.hist-coll.collapsed .hist-coll-body { display:none }'
+    + '.hist-coll-body { margin-top:5px }'
+    + '.hist-coll-cnt { display:inline-block; background:#f1f5f9; border:1px solid #e2e8f0; color:#475569;'
+    +   'border-radius:99px; padding:1px 9px; font-size:.66rem; font-weight:800; flex-shrink:0 }';
+    document.head.appendChild(s);
+})();
+
+/* ✅ v2.8.13 — باز/بسته کردن ردیف با کلیک روی سربرگ (واگذاری رویداد — یک‌بار برای همیشه) */
+(function bindHistCollapse() {
+    if (window._histCollBound) return;
+    window._histCollBound = true;
+    document.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest) return;
+        var head = e.target.closest('.hist-coll-head');
+        if (!head) return;
+        var row = head.closest('.hist-coll');
+        if (!row) return;
+        row.classList.toggle('collapsed');
+    });
+})();
 
 var HIST_STORE_KEY = 'history';
 var HIST_MAX = 4000;
@@ -379,7 +418,8 @@ var Hist = (function () {
         if (entityId) out += _metaHtml(store, entityId, rows);
         rows.forEach(function (h, i) {
             var chHtml = '';
-            if (h.ch && h.ch.length) {
+            var nCh = (h.ch && h.ch.length) ? h.ch.length : 0;
+            if (nCh) {
                 chHtml = '<div style="margin-top:5px;display:flex;flex-direction:column;gap:3px">';
                 h.ch.forEach(function (c) {
                     chHtml += '<div style="font-size:.7rem;color:#475569;background:#f8fafc;border:1px solid #f1f5f9;border-radius:8px;padding:4px 8px;line-height:1.9">'
@@ -388,19 +428,20 @@ var Hist = (function () {
                 });
                 chHtml += '</div>';
             }
-            out += '<div style="display:flex;gap:8px;align-items:flex-start;border:1px solid #e2e8f0;border-radius:12px;padding:9px 11px;background:#fff'
-                + (i > 0 ? ';margin-top:7px' : '') + '">'
+            /* ✅ v2.8.13 — ردیف تاشو: همواره جمع‌شده؛ سربرگ = نوع عملیات + عنوان + کاربر + زمان + تعداد تغییرات */
+            out += '<div class="hist-coll collapsed">'
+                + '<div class="hist-coll-head" title="برای دیدن جزئیات تغییرات کلیک کنید">'
+                + '<span class="hist-coll-caret">▾</span>'
                 + '<div style="width:26px;height:26px;border-radius:50%;background:#eff6ff;color:#1e40af;font-size:.62rem;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0">'
                 + toFa(rows.length - i) + '</div>'
-                + '<div style="flex:1;min-width:0">'
-                + '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">'
                 + _actBadge(h.act)
+                + (nCh ? '<span class="hist-coll-cnt">' + toFa(nCh) + ' تغییر</span>' : '')
                 + '<span style="font-size:.72rem;font-weight:800;color:#0f172a">' + esc(h.ttl || '') + '</span>'
                 + '<span style="font-size:.68rem;color:#64748b">👤 ' + esc(h.u || '—') + '</span>'
                 + '<span style="font-size:.68rem;color:#64748b">🕘 ' + _jalaliDateTime(h.ts) + '</span>'
                 + '</div>'
-                + chHtml
-                + '</div></div>';
+                + '<div class="hist-coll-body">' + chHtml + '</div>'
+                + '</div>';
         });
         return out;
     }
@@ -494,4 +535,4 @@ var Hist = (function () {
 window.Hist = Hist;
 window.HIST_STORE_LABELS = HIST_STORE_LABELS;
 
-console.log('✅ [core/history.js] loaded — v2.4.0 (تاریخچه تغییر وضعیت)');
+console.log('✅ [core/history.js] loaded — v2.8.13 (تاریخچه تغییر وضعیت — ردیف‌های تاشو، پیش‌فرض جمع‌شده)');

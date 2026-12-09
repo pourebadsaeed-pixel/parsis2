@@ -1014,7 +1014,9 @@
     </div>
 </section>
 
-<!-- ✅ v2.8.10 — خزانه ▸ اطلاعات پایه ▸ عملیات تبدیل شبا (treasury-sheba.js) -->
+<!-- ✅ v2.8.10/13/14 — خزانه ▸ اطلاعات پایه ▸ عملیات تبدیل شبا (treasury-sheba.js)
+     v2.8.13: بدون تنظیمات/کلید/سرویس واسط — تبدیل‌های آفلاین + دکمهٔ «🌐 محاسبهٔ شبا در سایت خود بانک»
+     v2.8.14: لینک مستقیم به صفحهٔ ابزار خود بانک (تجارت/کشاورزی/ملی/…) نه صفحهٔ اولیهٔ سایت -->
 <section id="page-sheba-convert" class="page">
     <h2>🔄 عملیات تبدیل شبا</h2>
     <div class="card">
@@ -1030,18 +1032,10 @@
             <label>بانک (برای ساخت شبای استاندارد)</label>
             <select id="sc-bank"></select>
         </div>
-        <button id="sc-convert" class="btn-primary">🔄 تبدیل</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button id="sc-convert" class="btn-primary">🔄 تبدیل</button>
+        </div>
         <div id="sc-result"></div>
-    </div>
-    <div class="card">
-        <h3 style="margin:0 0 8px;font-size:.85rem">راهنمای تبدیل‌ها</h3>
-        <ul class="simple-list" style="font-size:.76rem;line-height:2">
-            <li>💳 <b>کارت به شبا / کارت به حساب:</b> نام بانک از پیش‌شمارهٔ (BIN) کارت تشخیص داده می‌شود؛ اگر کارت جزو حساب‌های ذخیره‌شدهٔ شما باشد، شبا/حساب و شعبه هم نمایش داده می‌شود.</li>
-            <li>🏛 <b>حساب به شبا:</b> شبای استاندارد (رقم کنترل MOD-97) از «کد بانک + شمارهٔ حساب» ساخته می‌شود — برای همهٔ بانک‌ها (فهرست کامل بانک‌های استاندارد شبا).</li>
-            <li>🔁 <b>شبا به حساب:</b> شمارهٔ حساب و نام بانک از شبای ۲۴ رقمی استخراج و اعتبارش با MOD-97 بررسی می‌شود.</li>
-            <li>🏛 <b>حساب به کارت:</b> اگر حساب با کارتش ذخیره شده باشد، شمارهٔ کارت نمایش داده می‌شود.</li>
-            <li>🏦 <b>شعبه:</b> از روی شمارهٔ حساب/کارت/شبا قابل استخراج نیست و فقط برای حساب‌های ذخیره‌شدهٔ شما نمایش داده می‌شود.</li>
-        </ul>
     </div>
 </section>
 
@@ -2786,7 +2780,7 @@
     </div>
 </div>
 
-<script>window.__PARSIS_VER = '2.8.10';</script>
+<script>window.__PARSIS_VER = '2.8.14';</script>
 <script src="./js/core/db.js?v=2.3.5"></script>
 <script>
 (async function loadApp() {

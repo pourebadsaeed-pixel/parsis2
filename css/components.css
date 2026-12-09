@@ -4063,3 +4063,46 @@ button.nav-sec-label {
   border-top: 1px dashed var(--border);
   padding-top: 8px;
 }
+
+/* ✅ v2.8.13 — دکمهٔ «🌐 محاسبهٔ شبا در سایت خود بانک» */
+.sc-bank-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: linear-gradient(135deg, #eff6ff, #f0fdf4);
+  border: 1.5px solid #a7c7f7;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #1d4ed8;
+  text-decoration: none;
+  transition: all .18s;
+}
+.sc-bank-link:hover { border-color: #2563eb; background: #dbeafe; }
+.sc-bank-link .sc-bank-hint {
+  font-weight: 600;
+  font-size: 0.68rem;
+  color: #475569;
+}
+.sc-bank-link .sc-bank-arrow { font-size: 0.9rem; color: #16a34a; }
+
+/* ============================================================
+   ✅ v2.8.13 — اکسپند/کلپس ویجت‌ها (صفحهٔ اصلی + داشبورد)
+   پیش‌فرض: باز؛ وضعیت هر ویجت در DB ذخیره می‌شود و پس از
+   بستن/بازکردن برنامه در آخرین حالت می‌ماند.
+   ============================================================ */
+.widget-card[data-widget], .dash-card[data-dash-key] { scroll-margin-top: 70px; }
+.wdg-head { cursor: pointer; user-select: none; }
+.wdg-head .wdg-caret {
+  display: inline-block;
+  margin-right: 7px;
+  font-size: 0.62rem;
+  color: var(--text-muted);
+  transition: transform .22s;
+  vertical-align: middle;
+}
+.wdg-collapsed > *:nth-child(n+2) { display: none !important; }
+.wdg-collapsed .wdg-head .wdg-caret { transform: rotate(-90deg); }
+.wdg-collapsed > .wdg-head, .wdg-collapsed > div:first-child { opacity: .78; }

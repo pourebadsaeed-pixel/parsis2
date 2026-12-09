@@ -5,7 +5,7 @@
 'use strict';
 
 var APP_NAME    = 'پارسیس';
-var APP_VERSION = '2.8.10';
+var APP_VERSION = '2.8.14';
 
 var JALALI_MONTHS = [
     'فروردین', 'اردیبهشت', 'خرداد',
@@ -43,6 +43,7 @@ var LS_KEYS = {
     WIDGETS:          'widgets',
     WIDGET_ORDER:     'widgetOrder',
     WIDGET_PAGES:     'widgetPages',
+    WIDGET_COLLAPSED: 'widgetCollapsed',   /* ✅ v2.8.13 — وضعیت باز/بستهٔ ویجت‌ها */
     HOME_PAGE:        'homePage',
     SMS_AUTO_READ:    'smsAutoRead',
     RFF_VIEW:         'rffView',

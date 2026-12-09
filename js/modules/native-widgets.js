@@ -236,6 +236,10 @@
         var aJ = d.anchorJ, aG = d.anchorG;
         var data = {
             updatedAt: '',
+            /* ✅ v2.8.14 — تاریخ امروز (ارقام لاتین) برای باز-لنگر خودکارِ روز در جاوا:
+               اگر گوشی چند روز اپ را باز نکرده باشد، ویجت اندروید خودش هفتهٔ جاری را
+               از weeks برمی‌گرداند و این فیلد را مقایسه می‌کند */
+            today: '',
             jDate: WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aJ.d) + ' ' + JALALI_MONTHS[aJ.m - 1] + ' ' + toFa(aJ.y),
             gDate: WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aG.d) + ' ' + GREG_MONTHS[aG.m] + ' ' + toFa(aG.y),
             days: [],
@@ -244,13 +248,18 @@
             weeks: []
         };
         try { data.updatedAt = todayJalaliStr() + ' — ' + tsToJalaliTime(Date.now()); } catch (eT) {}
+        try { data.today = todayJalaliStr(); } catch (eTd) {}
         /* ✅ v2.7.7 — خط «مناسبت‌های امروز» برای ویجت زندهٔ صفحهٔ قفل (نوتیفیکیشن) */
         try {
             var tEv = (d.events || []).filter(function (ev) { return String(ev.date) === todayJalaliStr(); }).slice(0, 2);
             data.todayLine = tEv.length ? '🎉 ' + tEv.map(function (ev) { return String(ev.title || ''); }).join(' ، ') : '';
         } catch (eTL) { data.todayLine = ''; }
         d.days.forEach(function (dd) {
-            data.days.push({ n: dd.name, jd: dd.jd, gd: dd.gd, hol: !!dd.isHoliday, today: !!dd.isToday });
+            data.days.push({
+                n: dd.name, jd: dd.jd, gd: dd.gd, hol: !!dd.isHoliday, today: !!dd.isToday,
+                /* ✅ v2.8.14 — تاریخ کامل هر روز برای باز-لنگر روز در جاوا */
+                jdate: dd.jdate || '', gf: dd.gfull || ''
+            });
         });
         d.events.slice(0, 40).forEach(function (ev) {
             var dd = String(ev.date).split('/');
@@ -275,7 +284,11 @@
                 events: []
             };
             w.days.forEach(function (dd) {
-                week.days.push({ n: dd.name, jd: dd.jd, gd: dd.gd, hol: !!dd.isHoliday, today: !!dd.isToday });
+                week.days.push({
+                    n: dd.name, jd: dd.jd, gd: dd.gd, hol: !!dd.isHoliday, today: !!dd.isToday,
+                    /* ✅ v2.8.14 — تاریخ کامل هر روز برای باز-لنگر روز در جاوا */
+                    jdate: dd.jdate || '', gf: dd.gfull || ''
+                });
             });
             w.events.slice(0, 30).forEach(function (ev) {
                 var dd = String(ev.date).split('/');
