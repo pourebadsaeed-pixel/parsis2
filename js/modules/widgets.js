@@ -708,7 +708,6 @@ function renderCalendarWidget() {
     if (!el) return;
 
     var weekOffset = window.__calWidgetOffset || 0;
-    var expanded = !!window.__calWidgetExpanded;
     var data = buildCalendarWidgetData(weekOffset);
     var aJ = data.anchorJ;
     var aG = data.anchorG;
@@ -758,8 +757,8 @@ function renderCalendarWidget() {
     if (evs.length === 0) {
         html += '<div class="calw-ev-row calw-empty">— تعطیلی یا رویداد ویژه‌ای در این هفته نیست</div>';
     } else {
-        var showCount = expanded ? evs.length : Math.min(evs.length, 6);
-        for (var ei = 0; ei < showCount; ei++) {
+        /* همیشه همهٔ رویدادها رندر می‌شوند؛ ظرف رویدادها در CSS اسکرول‌پذیر است. */
+        for (var ei = 0; ei < evs.length; ei++) {
             var ev = evs[ei];
             var dd = ev.date.split('/');
             var timeTxt = ev.time ? ' <span class="calw-ev-time">' + toFaTime(ev.time) + '</span>' : '';
@@ -767,15 +766,6 @@ function renderCalendarWidget() {
                  +  '<span class="calw-ev-date">' + toFa(dd[2]) + ' ' + JALALI_MONTHS[Number(dd[1]) - 1] + '</span>'
                  +  '<span class="calw-ev-title">' + esc(ev.title) + timeTxt + '</span>'
                  +  '</div>';
-        }
-        if (!expanded && evs.length > 6) {
-            /* ✅ v2.7.3 — این دکمه دیگر فقط اطلاع‌رسان نیست؛ فهرست کامل را باز می‌کند */
-            html += '<button type="button" class="calw-more" id="calw-more-btn">'
-                 +  'و ' + toFa(evs.length - 6) + ' رویداد دیگر در این هفته — برای دیدنِ کامل کلیک کنید ▾'
-                 +  '</button>';
-        }
-        if (expanded && evs.length > 6) {
-            html += '<button type="button" class="calw-more" id="calw-less-btn">▲ نمایش کمتر</button>';
         }
     }
     html += '</div>';
@@ -788,8 +778,6 @@ function renderCalendarWidget() {
     var prevBtn = document.getElementById('calw-prev');
     var nextBtn = document.getElementById('calw-next');
     var todayBtn = document.getElementById('calw-today');
-    var moreBtn = document.getElementById('calw-more-btn');
-    var lessBtn = document.getElementById('calw-less-btn');
     if (prevBtn) prevBtn.onclick = function () {
         window.__calWidgetOffset = (window.__calWidgetOffset || 0) - 1;
         renderCalendarWidget();
@@ -800,18 +788,6 @@ function renderCalendarWidget() {
     };
     if (todayBtn) todayBtn.onclick = function () {
         window.__calWidgetOffset = 0;
-        renderCalendarWidget();
-    };
-    if (moreBtn) moreBtn.onclick = function () {
-        window.__calWidgetExpanded = true;
-        renderCalendarWidget();
-        setTimeout(function () {
-            var box = document.getElementById('calw-events');
-            if (box) box.scrollTop = 0;
-        }, 30);
-    };
-    if (lessBtn) lessBtn.onclick = function () {
-        window.__calWidgetExpanded = false;
         renderCalendarWidget();
     };
 }
