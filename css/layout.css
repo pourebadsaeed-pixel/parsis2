@@ -570,3 +570,26 @@ select.period-badge option {
   .topbar { padding:12px 10px; min-height:64px; }
   .topbar-title { font-size:1.05rem; }
 }
+
+
+/* v2.8.19 — نمایش متحرک هر دو تاریخ در نوار بالایی موبایل */
+.date-info {
+  position:relative;
+  overflow:hidden;
+  justify-content:flex-start;
+}
+.date-info .date-line {
+  flex:0 0 auto;
+  text-overflow:clip;
+  animation:parsisDatePan 7s ease-in-out infinite alternate;
+  will-change:transform;
+}
+@keyframes parsisDatePan {
+  0%, 12% { transform:translateX(26px); }
+  88%, 100% { transform:translateX(-26px); }
+}
+.date-info:hover .date-line { animation-play-state:paused; }
+@media (max-width:520px) {
+  .date-line.greg { display:block !important; }
+  .date-line.jalali { font-size:0.75rem; }
+}
