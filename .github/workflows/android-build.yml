@@ -19,6 +19,8 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - 'fix/android-password-recovery-2.8.17'
     tags:
       - 'v*'
 
