@@ -30,45 +30,71 @@ function closeSettings() {
     if (m) m.classList.remove('show'); if (o) o.classList.remove('show');
 }
 
+function _isFrequentPageValid(pageName) {
+    return !!(pageName && pageName !== 'home'
+        && ((typeof NAVIGABLE_PAGES !== 'undefined' && NAVIGABLE_PAGES[pageName])
+            || (typeof PAGE_TITLES_FA !== 'undefined' && PAGE_TITLES_FA[pageName])));
+}
+
 function trackFormUsage(pageName) {
-    if (!pageName || pageName === 'home') return;
-    state.formUsage[pageName] = (state.formUsage[pageName] || 0) + 1;
+    if (!_isFrequentPageValid(pageName)) return;
+    state.formUsage = state.formUsage && typeof state.formUsage === 'object' ? state.formUsage : {};
+    state.formUsage[pageName] = Math.max(0, Number(state.formUsage[pageName]) || 0) + 1;
     DB.save(LS_KEYS.FORM_USAGE, state.formUsage);
     renderFrequentNav();
 }
 
 function renderFrequentNav() {
-    var container = document.getElementById('nav-frequent-items'); var group = document.getElementById('nav-frequent-group');
+    var container = document.getElementById('nav-frequent-items');
+    var group = document.getElementById('nav-frequent-group');
     if (!container || !group) return;
-    var usage = state.formUsage || {};
-    var entries = Object.keys(usage).map(function (k) { return { page: k, count: usage[k] }; })
-        .sort(function (a, b) { return b.count - a.count; }).slice(0, 6);
 
+    var usage = state.formUsage && typeof state.formUsage === 'object' ? state.formUsage : {};
+    var entries = Object.keys(usage).map(function (k) {
+        return { page: k, count: Number(usage[k]) || 0 };
+    }).filter(function (e) {
+        return _isFrequentPageValid(e.page) && e.count > 0;
+    }).sort(function (a, b) {
+        return b.count - a.count || String(a.page).localeCompare(String(b.page));
+    }).slice(0, 6);
+
+    /* پاک‌سازی شناسه‌های قدیمی/نامعتبر تا میانبر خراب نمایش داده نشود. */
+    var clean = {};
+    entries.forEach(function (e) { clean[e.page] = e.count; });
+    if (Object.keys(usage).length !== Object.keys(clean).length) {
+        state.formUsage = clean;
+        DB.save(LS_KEYS.FORM_USAGE, clean);
+    }
+
+    container.innerHTML = '';
     if (entries.length === 0) { group.style.display = 'none'; return; }
-    group.style.display = ''; container.innerHTML = '';
+    group.style.display = '';
 
     var clearBtn = document.createElement('button');
-    clearBtn.className = 'clear-freq-btn'; clearBtn.type = 'button'; clearBtn.textContent = '🗑 خالی کردن تاریخچه';
+    clearBtn.className = 'clear-freq-btn';
+    clearBtn.type = 'button';
+    clearBtn.textContent = '🗑 خالی کردن تاریخچه';
     clearBtn.onclick = function () {
         if (!confirm('تاریخچه پاک شود؟')) return;
-        state.formUsage = {}; DB.save(LS_KEYS.FORM_USAGE, {}); renderFrequentNav();
+        state.formUsage = {};
+        DB.save(LS_KEYS.FORM_USAGE, {});
+        renderFrequentNav();
     };
     container.appendChild(clearBtn);
 
     entries.forEach(function (e) {
-        var m = '';
-        // ✅ استفاده از PAGE_TITLES_FA برای نام فارسی
-        if (typeof PAGE_TITLES_FA !== 'undefined' && PAGE_TITLES_FA[e.page]) {
-            m = PAGE_TITLES_FA[e.page].icon + ' ' + PAGE_TITLES_FA[e.page].title;
-        } else if (typeof NAVIGABLE_PAGES !== 'undefined' && NAVIGABLE_PAGES[e.page]) {
-            m = '📄 ' + NAVIGABLE_PAGES[e.page];
-        } else {
-            m = '📄 ' + e.page;
-        }
-        
+        var meta = (typeof PAGE_TITLES_FA !== 'undefined') ? PAGE_TITLES_FA[e.page] : null;
+        var label = meta ? ((meta.icon || '📄') + ' ' + meta.title)
+            : ('📄 ' + NAVIGABLE_PAGES[e.page]);
         var b = document.createElement('button');
-        b.innerHTML = '<span>' + m + '</span>';
-        b.onclick = function () { if (typeof goToPage === 'function') goToPage(e.page, true); };
+        b.type = 'button';
+        b.setAttribute('data-frequent-page', e.page);
+        var span = document.createElement('span');
+        span.textContent = label;
+        b.appendChild(span);
+        b.onclick = function () {
+            if (_isFrequentPageValid(e.page) && typeof goToPage === 'function') goToPage(e.page, true);
+        };
         container.appendChild(b);
     });
 }
