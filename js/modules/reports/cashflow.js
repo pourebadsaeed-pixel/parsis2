@@ -200,19 +200,57 @@ function initCfFilterCollapse() {
    برآورد منابع / برآورد هزینه / قسط). انتخاب‌ها در DOM می‌مانند و هر تغییر،
    گزارش را فوری بازسازی می‌کند.
    ============================================================ */
-var CF_CATS = [
+var CF_BASE_CATS = [
     { key: 'bank',     label: '💰 مانده بانک' },
     { key: 'cash',     label: '💰 مانده صندوق' },
     { key: 'source',   label: '📥 برآورد منابع' },
-    { key: 'estimate', label: '📝 برآورد هزینه' },
     { key: 'facility', label: '💸 قسط' }
 ];
+
+function cfCategories() {
+    var cats = CF_BASE_CATS.slice();
+    var types = typeof getEstimateTypes === 'function' ? getEstimateTypes() : [
+        { id: 'asset_purchase', name: 'خرید اموال' },
+        { id: 'daily_expense', name: 'هزینه‌های روزانه' },
+        { id: 'repairs', name: 'تعمیرات' }
+    ];
+    types.forEach(function (type) {
+        cats.push({ key: 'estimate:' + type.id, label: '📝 برآورد هزینه‌های روزانه - ' + type.name });
+    });
+    return cats;
+}
+
+function renderCfCategoryOptions() {
+    var list = document.getElementById('cf-ms-list');
+    if (!list) return;
+    var previous = {};
+    list.querySelectorAll('.cf-ms-cb').forEach(function (cb) { previous[cb.value] = cb.checked; });
+    var cats = cfCategories();
+    var signature = cats.map(function (c) { return c.key + '|' + c.label; }).join('||');
+    if (list.dataset.signature === signature) return;
+    list.innerHTML = '';
+    cats.forEach(function (cat) {
+        var label = document.createElement('label');
+        label.className = 'cfd-multi-item';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'cf-ms-cb';
+        cb.value = cat.key;
+        cb.checked = Object.prototype.hasOwnProperty.call(previous, cat.key) ? previous[cat.key] : true;
+        var span = document.createElement('span');
+        span.textContent = cat.label;
+        label.appendChild(cb);
+        label.appendChild(span);
+        list.appendChild(label);
+    });
+    list.dataset.signature = signature;
+}
 
 function cfSelectedCats() {
     var boxes = document.querySelectorAll('.cf-ms-cb');
     if (!boxes || boxes.length === 0) {
         /* بدون UI (مثلاً چاپ) → همه فعال */
-        var all = {}; CF_CATS.forEach(function (c) { all[c.key] = true; });
+        var all = {}; cfCategories().forEach(function (c) { all[c.key] = true; });
         return all;
     }
     var sel = {};
@@ -245,12 +283,16 @@ function initCfCategoryMultiSelect() {
         if (!e.target.closest || !e.target.closest('#cf-ms-wrap')) dd.classList.remove('show');
     });
 
-    document.querySelectorAll('.cf-ms-cb').forEach(function (cb) {
-        cb.addEventListener('change', function () {
-            cfUpdateMsBtnText();
-            runCashFlowReport();
+    var list = document.getElementById('cf-ms-list');
+    if (list && !list.dataset.boundDelegated) {
+        list.dataset.boundDelegated = '1';
+        list.addEventListener('change', function (e) {
+            if (e.target && e.target.classList.contains('cf-ms-cb')) {
+                cfUpdateMsBtnText();
+                runCashFlowReport();
+            }
         });
-    });
+    }
 
     var all = document.getElementById('cf-ms-all');
     if (all) all.addEventListener('click', function (e) {
@@ -274,20 +316,20 @@ function initCfCategoryMultiSelect() {
 function runCashFlowReport() {
     injectCfCollapseStyle();
     initCfFilterCollapse();
+    renderCfCategoryOptions();
     initCfCategoryMultiSelect();
 
     var activePeriod = DB.load('fiscalPeriods', []).find(function(p) { return p.id === state.activePeriodId; });
     var cfFromEl = document.getElementById('cf-from');
     var cfToEl = document.getElementById('cf-to');
-    if (cfFromEl && !cfFromEl.value) cfFromEl.value = activePeriod ? activePeriod.from : '';
-    if (cfToEl && !cfToEl.value) cfToEl.value = activePeriod ? activePeriod.to : '';
+    if (cfFromEl && !cfFromEl.value) cfFromEl.value = todayJalaliStr();
+    if (cfToEl && !cfToEl.value) cfToEl.value = activePeriod && activePeriod.to ? activePeriod.to : todayJalaliStr();
 
     var fromDate = normalizeDigits((document.getElementById('cf-from').value || '').trim());
     var toDate = normalizeDigits((document.getElementById('cf-to').value || '').trim());
 
-    var yearStart = getActiveFiscalYearStart();
-    if (!fromDate) fromDate = yearStart || todayJalaliStr();
-    if (!toDate) toDate = todayJalaliStr();
+    if (!fromDate) fromDate = todayJalaliStr();
+    if (!toDate) toDate = activePeriod && activePeriod.to ? activePeriod.to : todayJalaliStr();
 
     document.getElementById('cf-from').value = fromDate;
     document.getElementById('cf-to').value = toDate;
@@ -323,7 +365,8 @@ function runCashFlowReport() {
         (est.items || []).forEach(function (it) {
             if (!it.date) return;
             if (it.date < fromDate || it.date > toDate) return;
-            estimateItemsArr.push({ est: est, item: it });
+            var typeId = est.typeId || 'daily_expense';
+            estimateItemsArr.push({ est: est, item: it, categoryKey: 'estimate:' + typeId, typeName: getEstimateTypeName(typeId) });
         });
     });
 
@@ -360,10 +403,11 @@ function runCashFlowReport() {
     estimateItemsArr.forEach(function (item) {
         items.push({
             type: 'estimate',
+            categoryKey: item.categoryKey,
             date: item.item.date,
             sortDate: item.item.date,
             amount: -Number(item.item.amount || 0),
-            label: '📝 ' + esc(item.est.title || item.est.desc || 'برآورد'),
+            label: '📝 برآورد هزینه‌های روزانه - ' + esc(item.typeName) + ' — ' + esc(item.est.title || item.est.desc || 'برآورد'),
             notes: ''
         });
     });
@@ -377,7 +421,7 @@ function runCashFlowReport() {
     items = items.filter(function (it) {
         if (it.type === 'source')   return cats.source   !== false;
         if (it.type === 'facility') return cats.facility !== false;
-        if (it.type === 'estimate') return cats.estimate !== false;
+        if (it.type === 'estimate') return cats[it.categoryKey] !== false;
         return true;
     });
 
@@ -1208,8 +1252,9 @@ function bindCashFlowReportButtons() {
         todayCf.dataset.bound = '1';
         todayCf.addEventListener('click', function () {
             var t = todayJalaliStr();
+            var active = DB.load('fiscalPeriods', []).find(function (p) { return p.id === state.activePeriodId; });
             document.getElementById('cf-from').value = t;
-            document.getElementById('cf-to').value = addJalaliDays(t, 30);
+            document.getElementById('cf-to').value = active && active.to ? active.to : t;
             runCashFlowReport();
         });
     }
