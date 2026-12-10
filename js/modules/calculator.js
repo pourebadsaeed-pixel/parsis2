@@ -216,7 +216,7 @@ function calcEnsurePage() {
     + '<div class="calc-pro-main">'
     +   '<div class="calc-pro-display">'
     +     '<div class="calc-pro-expr" id="calc-expr">&nbsp;</div>'
-    +     '<div class="calc-pro-result"><span id="calc-result">۰</span><button type="button" id="calc-copy-btn" class="calc-mini-btn" title="کپی نتیجه">📋</button></div>'
+    +     '<div class="calc-pro-result"><span id="calc-result">۰</span><button type="button" id="calc-paste-btn" class="calc-mini-btn" title="چسباندن عدد از حافظه">📥</button><button type="button" id="calc-copy-btn" class="calc-mini-btn" title="کپی نتیجه">📋</button></div>'
     +   '</div>'
 
     +   '<div class="calc-pro-mem-row">'
@@ -493,6 +493,31 @@ function calcCopyResult() {
     }
 }
 
+/* چسباندن عدد از کلیپ‌بورد به انتهای عبارت جاری ماشین‌حساب */
+function calcPasteNumber() {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+        if (typeof showToast === 'function') showToast('⚠️ دسترسی چسباندن در این نسخه از اندروید در دسترس نیست');
+        return;
+    }
+    navigator.clipboard.readText().then(function (raw) {
+        var value = (typeof normalizeDigits === 'function' ? normalizeDigits(String(raw || '')) : String(raw || ''))
+            .replace(/[٬,\s]/g, '').trim();
+        if (!value) {
+            if (typeof showToast === 'function') showToast('کلیپ‌بورد خالی است');
+            return;
+        }
+        /* فقط عدد معتبر پذیرفته شود؛ متن یا کد ناخواسته وارد عبارت نشود. */
+        if (!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(value)) {
+            if (typeof showToast === 'function') showToast('⚠️ محتوای کلیپ‌بورد یک عدد معتبر نیست');
+            return;
+        }
+        calcInsert(value);
+        if (typeof showToast === 'function') showToast('📥 عدد به محاسبات اضافه شد');
+    }).catch(function () {
+        if (typeof showToast === 'function') showToast('⚠️ اجازهٔ خواندن کلیپ‌بورد داده نشد');
+    });
+}
+
 /* ------------------------------------------------------------
    رویدادها — نمای سطح document (تا تب‌های کلون‌شده هم کار کنند)
    ------------------------------------------------------------ */
@@ -521,6 +546,8 @@ function calcBindEvents() {
         }
         var copyBtn = e.target.closest ? e.target.closest('#calc-copy-btn') : null;
         if (copyBtn) { calcCopyResult(); return; }
+        var pasteBtn = e.target.closest ? e.target.closest('#calc-paste-btn') : null;
+        if (pasteBtn) { calcPasteNumber(); return; }
         var histClear = e.target.closest ? e.target.closest('#calc-hist-clear') : null;
         if (histClear) {
             calcSaveHist([]);
