@@ -3,9 +3,7 @@ name: Sync GitHub to GitLab
 on:
   push:
     branches:
-      - "**"
-    tags:
-      - "*"
+      - main
   workflow_dispatch:
 
 permissions:
@@ -21,14 +19,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Push branches and tags to GitLab
+      - name: Back up GitLab main, then sync GitHub main
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
         run: |
+          set -euo pipefail
+
           if [ -z "$GITLAB_TOKEN" ]; then
             echo "::error::GitHub Actions secret GITLAB_TOKEN is missing."
             exit 1
           fi
+
           git remote add gitlab "https://oauth2:${GITLAB_TOKEN}@gitlab.com/parsis-group/Parsis-project.git"
-          git push gitlab --all
-          git push gitlab --tags
+
+          # Read both current branch tips before making any change.
+          git fetch origin main
+          git fetch gitlab main
+
+          GITHUB_MAIN_SHA="$(git rev-parse refs/remotes/origin/main)"
+          GITLAB_MAIN_SHA="$(git rev-parse refs/remotes/gitlab/main)"
+
+          echo "GitHub main: $GITHUB_MAIN_SHA"
+          echo "GitLab main before sync: $GITLAB_MAIN_SHA"
+
+          # Preserve the exact old GitLab main commit under a unique backup branch.
+          BACKUP_BRANCH="backup/pre-github-sync-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git push gitlab "$GITLAB_MAIN_SHA:refs/heads/$BACKUP_BRANCH"
+          echo "GitLab backup created: $BACKUP_BRANCH"
+
+          # Replace GitLab main only if it still points to the SHA we inspected.
+          git push --force-with-lease="refs/heads/main:$GITLAB_MAIN_SHA" \
+            gitlab "$GITHUB_MAIN_SHA:refs/heads/main"
+
+          echo "GitLab main now matches GitHub main."
