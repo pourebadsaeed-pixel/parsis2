@@ -177,7 +177,7 @@
     <!-- ✅ v2.7.0 — نام برنامه از توپ‌بار حذف شد؛ فضا به باکس تاریخ داده شد (نام کامل در منوی کشویی ☰) -->
     <div class="date-info">
         <div class="date-line jalali" id="date-jalali">—</div>
-        <div class="date-line greg" id="date-gregorian" style="display:none"></div>
+        <div class="date-line greg" id="date-gregorian"></div>
     </div>
     <!-- ✅ تغییر: div به select تبدیل شد برای انتخاب دوره فعال -->
     <select class="period-badge" id="topbar-period" title="انتخاب دوره مالی فعال" style="cursor:pointer;border:none;outline:none;color:#fff;font-family:inherit;min-width:200px;appearance:none;-webkit-appearance:none;background-image:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%228%22 viewBox=%220 0 12 8%22><path fill=%22white%22 d=%22M6 8L0 0h12z%22/></svg>');background-repeat:no-repeat;background-position:left 10px center;padding-left:28px">
@@ -1412,6 +1412,7 @@
         <input type="hidden" id="est-id">
         <div class="field"><label>عنوان برآورد *</label><input type="text" id="est-title" placeholder="مثلاً: هزینه‌های جاری مهر"></div>
         <div class="field"><label>دوره مالی</label><select id="est-period"><option value="">— انتخاب دوره —</option></select></div>
+        <div class="field"><label>نوع برآورد</label><div style="display:flex;gap:8px;align-items:center"><select id="est-type" style="flex:1"></select><button type="button" id="est-type-manage" class="btn-secondary btn-mini">⚙ مدیریت انواع</button></div></div>
         <div class="grid-2">
             <div class="field"><label>از تاریخ</label><input type="text" id="est-from" class="date-picker" dir="ltr"></div>
             <div class="field"><label>تا تاریخ</label><input type="text" id="est-to" class="date-picker" dir="ltr"></div>
@@ -1945,7 +1946,7 @@
         <div class="cf-filter-body" id="cf-filter-body">
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px">
                 <button id="cf-run" class="btn-primary">🔍 اجرا</button>
-                <button id="cf-today" class="btn-secondary">امروز تا یک ماه</button>
+                <button id="cf-today" class="btn-secondary">امروز تا پایان دوره</button>
                 <button id="cf-print" class="btn-secondary">🖨 چاپ</button>
                 <button id="cf-export" class="btn-secondary">📊 اکسل</button>
             </div>
@@ -1970,7 +1971,6 @@
                             <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="bank" checked><span>💰 مانده بانک</span></label>
                             <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="cash" checked><span>💰 مانده صندوق</span></label>
                             <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="source" checked><span>📥 برآورد منابع</span></label>
-                            <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="estimate" checked><span>📝 برآورد هزینه</span></label>
                             <label class="cfd-multi-item"><input type="checkbox" class="cf-ms-cb" value="facility" checked><span>💸 قسط</span></label>
                         </div>
                     </div>
