@@ -2527,7 +2527,6 @@ jobs:
           }
           JAVA
 
-          cat > android/app/src/main/java/ir/parsis/app/widget/AgendaWidgetProvider.java <<'JAVA'
           cat > android/app/src/main/java/ir/parsis/app/widget/CalculatorWidgetProvider.java <<'JAVA'
           package ir.parsis.app.widget;
 
@@ -2679,6 +2678,8 @@ jobs:
               }
           }
           JAVA
+          cat > android/app/src/main/java/ir/parsis/app/widget/AgendaWidgetProvider.java <<'JAVA'
+
 
           package ir.parsis.app.widget;
 
@@ -4532,7 +4533,6 @@ jobs:
           JAVA
 
           mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml android/app/src/main/res/drawable
-          cat > android/app/src/main/res/layout/widget_cal.xml <<'XML'
           cat > android/app/src/main/res/layout/widget_calculator.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -4593,6 +4593,8 @@ jobs:
               </LinearLayout>
           </LinearLayout>
           XML
+          cat > android/app/src/main/res/layout/widget_cal.xml <<'XML'
+
 
           <?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.8.15 — فهرست رویدادهای هفته: همهٔ رویدادها + اسکرول
@@ -7369,7 +7371,6 @@ jobs:
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen"/>
           XML
-          cat > android/app/src/main/res/xml/parsis_cal_widget_info.xml <<'XML'
           cat > android/app/src/main/res/xml/parsis_calculator_widget_info.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -7382,6 +7383,8 @@ jobs:
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen"/>
           XML
+          cat > android/app/src/main/res/xml/parsis_cal_widget_info.xml <<'XML'
+
 
           <?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.7.4 — پیکربندی هنگام افزودن ویجت + دکمهٔ ویرایش لانچرهای اندروید ۱۲+
