@@ -487,8 +487,9 @@ function calcNativeClipboardPlugin() {
 }
 
 function calcCopyResult() {
-    var txt = String(CALC_PAGE.value !== undefined && CALC_PAGE.result ? CALC_PAGE.result
-               : (CALC_PAGE.value !== undefined ? calcFmt(CALC_PAGE.value) : ''));
+    /* نتیجهٔ فعلی اولویت دارد؛ مقدار value ممکن است از محاسبهٔ قبلی باقی مانده باشد. */
+    var txt = String(CALC_PAGE.result
+               || (!CALC_PAGE.expr && CALC_PAGE.value !== undefined ? calcFmt(CALC_PAGE.value) : ''));
     var latin = txt.replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
                    .replace(/,/g, '');
     if (!latin) return;
@@ -531,7 +532,9 @@ function calcPasteNumber() {
         return;
     }
     readPromise.then(function (raw) {
-        var value = (typeof normalizeDigits === 'function' ? normalizeDigits(String(raw || '')) : String(raw || ''))
+        var value = String(raw || '')
+            .replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+            .replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
             .replace(/[٬,\s]/g, '').trim();
         if (!value) {
             if (typeof showToast === 'function') showToast('کلیپ‌بورد خالی است');
