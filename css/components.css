@@ -1572,7 +1572,8 @@ body.resizing-cols .report-table th { user-select:none !important; }
   display:flex;
   flex-direction:column;
   gap:4px;
-  max-height:210px;
+  /* فهرست کامل رویدادها؛ در فضای کم اسکرول لمسی و در صفحهٔ بلندتر فضای بیشتر */
+  max-height:clamp(120px, 38vh, 420px);
   overflow-y:auto;
   overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
