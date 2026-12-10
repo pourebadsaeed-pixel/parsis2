@@ -478,16 +478,37 @@ function calcCurrent() {
     } catch (e) { return 0; }
 }
 
+function calcNativeClipboardPlugin() {
+    try {
+        if (!(window.__PARSIS_NATIVE__ && window.Capacitor && window.Capacitor.Plugins)) return null;
+        var P = window.Capacitor.Plugins.Parsis;
+        return P || null;
+    } catch (e) { return null; }
+}
+
 function calcCopyResult() {
     var txt = String(CALC_PAGE.value !== undefined && CALC_PAGE.result ? CALC_PAGE.result
                : (CALC_PAGE.value !== undefined ? calcFmt(CALC_PAGE.value) : ''));
     var latin = txt.replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
                    .replace(/,/g, '');
     if (!latin) return;
+
+    /* WebView اندروید از ClipboardManager نیتیو استفاده کند؛ مرورگر از API خودش. */
+    var native = calcNativeClipboardPlugin();
+    if (native && typeof native.writeClipboard === 'function') {
+        native.writeClipboard({ text: latin }).then(function () {
+            if (typeof showToast === 'function') showToast('📋 نتیجه کپی شد: ' + latin);
+        }).catch(function () {
+            if (typeof showToast === 'function') showToast('⚠️ کپی نتیجه ناموفق بود');
+        });
+        return;
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(latin).then(function () {
             if (typeof showToast === 'function') showToast('📋 نتیجه کپی شد: ' + latin);
-        }).catch(function () {});
+        }).catch(function () {
+            if (typeof showToast === 'function') showToast('⚠️ کپی نتیجه ناموفق بود');
+        });
     } else if (typeof writeClipboard === 'function') {
         writeClipboard(latin);
     }
@@ -495,11 +516,21 @@ function calcCopyResult() {
 
 /* چسباندن عدد از کلیپ‌بورد به انتهای عبارت جاری ماشین‌حساب */
 function calcPasteNumber() {
-    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
-        if (typeof showToast === 'function') showToast('⚠️ دسترسی چسباندن در این نسخه از اندروید در دسترس نیست');
+    var native = calcNativeClipboardPlugin();
+    var readPromise = null;
+    try {
+        if (native && typeof native.readClipboard === 'function') {
+            readPromise = native.readClipboard().then(function (res) { return String((res && res.text) || ''); });
+        } else if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+            readPromise = navigator.clipboard.readText();
+        }
+    } catch (e) { readPromise = null; }
+
+    if (!readPromise) {
+        if (typeof showToast === 'function') showToast('⚠️ دسترسی چسباندن در این نسخه در دسترس نیست');
         return;
     }
-    navigator.clipboard.readText().then(function (raw) {
+    readPromise.then(function (raw) {
         var value = (typeof normalizeDigits === 'function' ? normalizeDigits(String(raw || '')) : String(raw || ''))
             .replace(/[٬,\s]/g, '').trim();
         if (!value) {
