@@ -234,8 +234,9 @@ function initSidebarSearch() {
                را باز می‌کند؛ خوردن جزئیِ عنوان گروه دیگر همهٔ آیتم‌های
                نامربوط را نشان نمی‌دهد (درخواست کاربر: «فقط اون رو بیاره»). */
             var gTitle = _normFaSearch((group.querySelector('.nav-group-title .nav-item-label') || {}).textContent);
-            var gExact = !!(gTitle && gTitle === q);
-            var anyMatch = gExact;
+            /* فقط فرم/گزارش واقعی نتیجهٔ جستجو است؛ عنوان گروه نتیجه محسوب نمی‌شود. */
+            var gExact = false;
+            var anyMatch = false;
 
             var secExact = {};
             var secHasVisible = {};
@@ -246,7 +247,7 @@ function initSidebarSearch() {
                    برابر عنوان بخش باشد (مثلاً «گزارش‌ها»)؛ وقتی فقط کلمه‌ای
                    از عنوان بخش بخورد (مثلاً «گزارش»)، فقط آیتم‌هایی که
                    خودشان می‌خورند نشان داده می‌شوند تا موارد نامربوط نیایند */
-                secExact[key] = !!(t && t === q);
+                secExact[key] = false; /* عنوان بخش نباید همهٔ فرم‌های آن را نمایش دهد. */
             });
 
             var itemsBox = group.querySelector('.nav-group-items');
@@ -258,7 +259,7 @@ function initSidebarSearch() {
                 var rowLabel = _normFaSearch(labelEl ? labelEl.textContent : '');
                 var secId = row.getAttribute('data-sec') || '';
                 /* ✅ v2.8.2 — فقط برچسب خودِ آیتم (یا اسم دقیق بخش/گروه) */
-                var rowMatch = gExact || secExact[secId] || !!(rowLabel && rowLabel.indexOf(q) !== -1);
+                var rowMatch = !!(rowLabel && rowLabel.indexOf(q) !== -1);
 
                 if (row.classList.contains('nav-sub-tree')) {
                     /* ✅ v2.8.1 — فرزندان درخت «فردبه‌فرد» فیلتر می‌شوند؛
@@ -301,7 +302,7 @@ function initSidebarSearch() {
                باشد یا عبارت دقیقاً برابر اسم بخش باشد (مرور کل بخش) */
             group.querySelectorAll('.nav-sec-label').forEach(function (lb) {
                 var sid = lb.getAttribute('data-nav-sec') || '';
-                var vis = gExact || secExact[sid] || secHasVisible[sid];
+                var vis = !!secHasVisible[sid];
                 lb.style.display = vis ? '' : 'none';
                 if (vis) lb.classList.remove('sec-collapsed');
             });
