@@ -53,19 +53,21 @@ function openAdminPassSetup(mode) {
     var ov = document.createElement('div');
     ov.id = 'admin-setup-overlay';
     ov.className = 'overlay show';
-    ov.style.zIndex = '1000';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.72);opacity:1;visibility:visible;display:block;z-index:2147483000;';
     var m = document.createElement('div');
     m.id = 'admin-setup-modal';
     m.className = 'modal show';
-    m.style.maxWidth = '420px';
-    m.style.zIndex = '1005';
+    /* نمایش مستقل از قواعد پوسته/اورلی؛ مخصوصاً در WebView اندروید */
+    m.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;opacity:1;visibility:visible;z-index:2147483001;width:94%;max-width:420px;max-height:90vh;overflow:auto;background:#fff;color:#1e293b;border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.35);';
     m.innerHTML = ''
         + '<div class="modal-head"><h2>🔐 ' + (forced ? 'تغییر اجباری رمز سرپرست' : (_adminSetupMode === 'recovery' ? 'بازیابی رمز سرپرست' : 'تنظیم رمز سرپرست')) + '</h2></div>'
         + '<div class="modal-body">'
         +   '<div style="background:' + (forced ? '#fef2f2' : '#eff6ff') + ';border:1px solid ' + (forced ? '#fecaca' : '#bfdbfe') + ';border-radius:10px;padding:10px 12px;font-size:.74rem;color:#334155;line-height:1.9;margin-bottom:12px">'
         +     (forced
-        ?     '⚠️ حساب سرپرست این برنامه هنوز با رمز <b>پیش‌فرض قدیمی</b> کار می‌کند. این یعنی هر کسی که اپ یا لینک رله را داشته باشد می‌تواند به دیتای کامل دسترسی پیدا کند. لطفاً همین حالا یک رمز شخصی انتخاب کنید — بدون این کار وارد برنامه نمی‌شوید.'
-        :     'این اولین اجرای برنامه است. برای امنیت دیتای شما، حساب سرپرست هیچ رمز پیش‌فرضی ندارد. لطفاً همین حالا یک رمز شخصی تعیین کنید؛ بعد از آن با نام کاربری «سرپرست» و این رمز وارد می‌شوید.')
+        ?     '⚠️ حساب سرپرست هنوز از رمز پیش‌فرض استفاده می‌کند. لطفاً یک رمز شخصی انتخاب کنید.'
+        : (_adminSetupMode === 'recovery'
+          ? '🔑 رمز جدید برای حساب سرپرست همین دستگاه تعیین می‌شود. اگر اطلاعات برنامه قبلاً حذف شده باشد، بازیابی رمز اطلاعات قبلی را برنمی‌گرداند.'
+          : 'این اولین اجرای برنامه است. برای امنیت، یک رمز شخصی برای سرپرست تعیین کنید؛ سپس با نام کاربری «سرپرست» وارد شوید.'))
         +   '</div>'
         +   '<div style="margin-bottom:10px"><label style="font-size:.75rem;font-weight:800;color:#334155;display:block;margin-bottom:4px">رمز جدید (حداقل ۶ کاراکتر)</label>'
         +   '<input type="password" id="admin-new-pass" dir="ltr" autocomplete="new-password" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:.9rem;box-sizing:border-box"></div>'
@@ -101,12 +103,27 @@ function submitAdminPassSetup() {
     } catch (eC) {}
 
     var users = DB.load('users', []);
+    if (!Array.isArray(users)) users = [];
+    /* در بازیابی، اگر رکورد کاربر به هر دلیل وجود نداشت، حساب اصلی سرپرست را
+       با همان ساختار استاندارد برنامه دوباره می‌سازیم؛ سایر داده‌ها دست‌نخورده می‌مانند. */
     /* ✅ v2.7.8 — اولویت با رکوردی که نامش دقیقاً «سرپرست» است؛ چون idهای تکراری
        در runUserMigrations حذف شده‌اند، تغییر رمز همیشه روی حساب درست اعمال می‌شود. */
     var _adminMatches = users.filter(function (u) {
         return u.id === 'u_admin' || u.username === 'سرپرست' || normalizeFaLogin(u.username) === normalizeFaLogin('سرپرست');
     });
     var found = _adminMatches.find(function (u) { return normalizeFaLogin(u.username) === normalizeFaLogin('سرپرست'); }) || _adminMatches[0] || null;
+    if (!found && (_adminSetupMode === 'recovery' || _adminSetupMode === 'first')) {
+        try {
+            found = (typeof getDefaultUsers === 'function' && getDefaultUsers()[0]) || {
+                id: 'u_admin', username: 'سرپرست', personId: '', isAdmin: true, active: true
+            };
+            found.id = found.id || 'u_admin';
+            found.username = found.username || 'سرپرست';
+            found.isAdmin = true;
+            found.active = true;
+            users.unshift(found);
+        } catch (eCreate) { return _adminSetupError('ساخت حساب سرپرست انجام نشد. صفحه را تازه‌سازی کنید.'); }
+    }
     if (!found) return _adminSetupError('حساب سرپرست یافت نشد.');
 
     if (typeof parsisMakePasswordRecord === 'function') {
@@ -160,7 +177,19 @@ function checkAdminPassSetupOnLoginScreen() {
     } catch (e) {}
 }
 window.openAdminPassSetup = openAdminPassSetup;
-window.resetAdminPassword = function () { openAdminPassSetup('recovery'); };
+window.resetAdminPassword = function () {
+    try {
+        openAdminPassSetup('recovery');
+        var modal = document.getElementById('admin-setup-modal');
+        if (!modal) throw new Error('recovery modal was not created');
+        modal.style.display = 'flex';
+        modal.style.visibility = 'visible';
+        modal.style.opacity = '1';
+    } catch (err) {
+        console.error('[auth] resetAdminPassword failed', err);
+        alert('پنجره بازیابی رمز باز نشد. برنامه را کامل ببندید و دوباره اجرا کنید.');
+    }
+};
 
 function normalizeFaLogin(s) {
     return String(s || '').replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim().toLowerCase();
@@ -640,6 +669,20 @@ function bindAuthUI() {
 
     var loginBtn = document.getElementById('login-btn');
     if (loginBtn) loginBtn.onclick = function (e) { e.preventDefault(); login(); };
+
+    /* اتصال مستقیم دکمه بازیابی؛ به inline onclick وابسته نباشد. */
+    var resetBtn = document.getElementById('login-reset-pass-btn');
+    if (resetBtn) resetBtn.onclick = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+            if (typeof window.resetAdminPassword === 'function') window.resetAdminPassword();
+            else if (typeof openAdminPassSetup === 'function') openAdminPassSetup('recovery');
+            else alert('ماژول بازیابی رمز بارگذاری نشده است. برنامه را کامل ببندید و دوباره باز کنید.');
+        } catch (err) {
+            console.error('[auth] password recovery modal failed', err);
+            alert('باز کردن پنجره بازیابی رمز با خطا روبه‌رو شد.');
+        }
+    };
 
     var logoutBtn = document.getElementById('logout-btn');
     if (logoutBtn) {
