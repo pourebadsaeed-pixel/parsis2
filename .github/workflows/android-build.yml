@@ -2528,6 +2528,158 @@ jobs:
           JAVA
 
           cat > android/app/src/main/java/ir/parsis/app/widget/AgendaWidgetProvider.java <<'JAVA'
+          cat > android/app/src/main/java/ir/parsis/app/widget/CalculatorWidgetProvider.java <<'JAVA'
+          package ir.parsis.app.widget;
+
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.widget.RemoteViews;
+          import ir.parsis.app.R;
+          import java.text.DecimalFormat;
+          import java.util.Locale;
+
+          /** ماشین‌حساب سریع پارسیس برای صفحهٔ اصلی گوشی؛ وضعیت هر نمونه جداگانه ذخیره می‌شود. */
+          public class CalculatorWidgetProvider extends AppWidgetProvider {
+              private static final String ACTION_KEY = "ir.parsis.app.widget.CALC_KEY";
+              private static final String PREFS = "parsis_calc_widget";
+              private static final int[] BUTTONS = {
+                  R.id.calc_key_0,R.id.calc_key_1,R.id.calc_key_2,R.id.calc_key_3,
+                  R.id.calc_key_4,R.id.calc_key_5,R.id.calc_key_6,R.id.calc_key_7,
+                  R.id.calc_key_8,R.id.calc_key_9,R.id.calc_key_10,R.id.calc_key_11,
+                  R.id.calc_key_12,R.id.calc_key_13,R.id.calc_key_14,R.id.calc_key_15,
+                  R.id.calc_key_16,R.id.calc_key_17,R.id.calc_key_18,R.id.calc_key_19,
+                  R.id.calc_key_20,R.id.calc_key_21,R.id.calc_key_22,R.id.calc_key_23
+              };
+              private static final String[] KEYS = {
+                  "C","⌫","(",")","7","8","9","÷","4","5","6","×",
+                  "1","2","3","−","±","0",".","+","=","%","00",""
+              };
+
+              @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+                  for (int id : ids) render(c, m, id);
+              }
+
+              @Override public void onReceive(Context c, Intent i) {
+                  super.onReceive(c, i);
+                  if (i == null || !ACTION_KEY.equals(i.getAction())) return;
+                  int id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+                  String key = i.getStringExtra("key");
+                  if (id < 0 || key == null) return;
+                  SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                  String expr = p.getString("expr_" + id, "");
+                  try {
+                      if ("C".equals(key)) expr = "";
+                      else if ("⌫".equals(key)) { if (!expr.isEmpty()) expr = expr.substring(0, expr.length()-1); }
+                      else if ("=".equals(key)) {
+                          if (!expr.trim().isEmpty()) expr = format(new Parser(expr).parse());
+                      } else if ("±".equals(key)) {
+                          if (!expr.isEmpty()) expr = expr.startsWith("-") ? expr.substring(1) : "-(" + expr + ")";
+                      } else if ("%".equals(key)) expr += "%";
+                      else if ("00".equals(key)) expr += "00";
+                      else if (key.length() > 0) expr += key;
+                  } catch (Exception ex) { /* عبارت ناقص هنگام تایپ حفظ می‌شود */ }
+                  p.edit().putString("expr_" + id, expr).apply();
+                  render(c, AppWidgetManager.getInstance(c), id);
+              }
+
+              private static void render(Context c, AppWidgetManager m, int id) {
+                  SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                  String expr = p.getString("expr_" + id, "");
+                  RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_calculator);
+                  v.setTextViewText(R.id.calc_expression, expr.isEmpty() ? "۰" : fa(expr));
+                  String result = "";
+                  if (!expr.isEmpty()) {
+                      try { result = "＝ " + fa(format(new Parser(expr).parse())); }
+                      catch (Exception e) { result = ""; }
+                  }
+                  v.setTextViewText(R.id.calc_result, result);
+                  for (int n=0; n<BUTTONS.length; n++) {
+                      String key = KEYS[n];
+                      if (key.isEmpty()) continue;
+                      Intent it = new Intent(c, CalculatorWidgetProvider.class);
+                      it.setAction(ACTION_KEY);
+                      it.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+                      it.putExtra("key", key);
+                      PendingIntent pi = PendingIntent.getBroadcast(c, id*100+n, it,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      v.setOnClickPendingIntent(BUTTONS[n], pi);
+                  }
+                  m.updateAppWidget(id, v);
+              }
+
+              private static String fa(String s) {
+                  return s.replace('0','۰').replace('1','۱').replace('2','۲').replace('3','۳')
+                      .replace('4','۴').replace('5','۵').replace('6','۶').replace('7','۷')
+                      .replace('8','۸').replace('9','۹').replace('-', '−');
+              }
+              private static String format(double x) {
+                  if (Double.isNaN(x) || Double.isInfinite(x)) throw new IllegalArgumentException("نتیجه نامعتبر");
+                  DecimalFormat d = new DecimalFormat("#,##0.########");
+                  d.setGroupingUsed(false);
+                  return d.format(x);
+              }
+
+              /** پارسر بازگشتی امن برای چهار عمل اصلی، پرانتز و درصد؛ بدون eval یا اسکریپت‌انجین. */
+              private static final class Parser {
+                  final String s; int p=0;
+                  Parser(String in) {
+                      s = in.replace("۰","0").replace("۱","1").replace("۲","2").replace("۳","3")
+                          .replace("۴","4").replace("۵","5").replace("۶","6").replace("۷","7")
+                          .replace("۸","8").replace("۹","9").replace("−","-").replace("×","*")
+                          .replace("÷","/").replace("٬","").replace(",","").replace(" ","");
+                  }
+                  double parse() {
+                      double v=add();
+                      if (p != s.length() || !Double.isFinite(v)) throw new IllegalArgumentException("عبارت نامعتبر");
+                      return v;
+                  }
+                  double add() {
+                      double v=mul();
+                      while (p<s.length() && (s.charAt(p)=='+' || s.charAt(p)=='-')) {
+                          char op=s.charAt(p++); double r=mul(); v=op=='+'?v+r:v-r;
+                      }
+                      return v;
+                  }
+                  double mul() {
+                      double v=unary();
+                      while (p<s.length() && (s.charAt(p)=='*' || s.charAt(p)=='/')) {
+                          char op=s.charAt(p++); double r=unary();
+                          if (op=='/' && r==0) throw new ArithmeticException("تقسیم بر صفر");
+                          v=op=='*'?v*r:v/r;
+                      }
+                      return v;
+                  }
+                  double unary() {
+                      if (p<s.length() && s.charAt(p)=='+') { p++; return unary(); }
+                      if (p<s.length() && s.charAt(p)=='-') { p++; return -unary(); }
+                      double v=atom();
+                      while (p<s.length() && s.charAt(p)=='%') { p++; v/=100.0; }
+                      return v;
+                  }
+                  double atom() {
+                      if (p<s.length() && s.charAt(p)=='(') {
+                          p++; double v=add();
+                          if (p>=s.length() || s.charAt(p++)!=')') throw new IllegalArgumentException("پرانتز ناقص");
+                          return v;
+                      }
+                      int start=p; boolean dot=false;
+                      while (p<s.length()) {
+                          char ch=s.charAt(p);
+                          if (ch>='0' && ch<='9') p++;
+                          else if (ch=='.' && !dot) { dot=true; p++; }
+                          else break;
+                      }
+                      if (start==p) throw new IllegalArgumentException("عدد وارد نشده");
+                      return Double.parseDouble(s.substring(start,p));
+                  }
+              }
+          }
+          JAVA
+
           package ir.parsis.app.widget;
 
           import ir.parsis.app.R;
@@ -4381,6 +4533,67 @@ jobs:
 
           mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml android/app/src/main/res/drawable
           cat > android/app/src/main/res/layout/widget_cal.xml <<'XML'
+          cat > android/app/src/main/res/layout/widget_calculator.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent" android:layout_height="match_parent"
+              android:orientation="vertical" android:padding="10dp"
+              android:background="@drawable/widget_bg">
+              <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:text="🧮 ماشین‌حساب پارسیس" android:textColor="#6EE7B7"
+                  android:textSize="13sp" android:textStyle="bold" android:gravity="end"
+                  android:paddingBottom="5dp"/>
+              <TextView android:id="@+id/calc_expression" android:layout_width="match_parent"
+                  android:layout_height="wrap_content" android:minHeight="32dp"
+                  android:text="۰" android:textColor="#F1F5F9" android:textSize="20sp"
+                  android:gravity="end|center_vertical" android:singleLine="true"
+                  android:ellipsize="start"/>
+              <TextView android:id="@+id/calc_result" android:layout_width="match_parent"
+                  android:layout_height="wrap_content" android:minHeight="24dp"
+                  android:textColor="#6EE7B7" android:textSize="14sp"
+                  android:gravity="end|center_vertical" android:singleLine="true"/>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+                  android:layout_weight="1" android:orientation="vertical" android:paddingTop="5dp">
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_key_0" style="@style/Widget.AppCompat.Button" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="C" android:textSize="15sp" android:backgroundTint="#475569"/>
+                      <Button android:id="@+id/calc_key_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="⌫" android:textSize="15sp" android:backgroundTint="#475569"/>
+                      <Button android:id="@+id/calc_key_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="(" android:textSize="15sp"/>
+                      <Button android:id="@+id/calc_key_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text=")" android:textSize="15sp"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_key_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="7"/>
+                      <Button android:id="@+id/calc_key_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="8"/>
+                      <Button android:id="@+id/calc_key_6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="9"/>
+                      <Button android:id="@+id/calc_key_7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="÷" android:backgroundTint="#334155"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_key_8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="4"/>
+                      <Button android:id="@+id/calc_key_9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="5"/>
+                      <Button android:id="@+id/calc_key_10" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="6"/>
+                      <Button android:id="@+id/calc_key_11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="×" android:backgroundTint="#334155"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_key_12" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="1"/>
+                      <Button android:id="@+id/calc_key_13" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="2"/>
+                      <Button android:id="@+id/calc_key_14" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="3"/>
+                      <Button android:id="@+id/calc_key_15" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="−" android:backgroundTint="#334155"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_key_16" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="±"/>
+                      <Button android:id="@+id/calc_key_17" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="0"/>
+                      <Button android:id="@+id/calc_key_18" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="."/>
+                      <Button android:id="@+id/calc_key_19" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="+" android:backgroundTint="#334155"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_key_20" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="=" android:textColor="#FFFFFF" android:backgroundTint="#059669"/>
+                      <Button android:id="@+id/calc_key_21" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="٪"/>
+                      <Button android:id="@+id/calc_key_22" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="۰۰"/>
+                      <Space android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+                  </LinearLayout>
+              </LinearLayout>
+          </LinearLayout>
+          XML
+
           <?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.8.15 — فهرست رویدادهای هفته: همهٔ رویدادها + اسکرول
                حالت اصلی: ListView اسکرول‌پذیر با آداپتور CalendarWidgetViewsService —
@@ -7157,6 +7370,19 @@ jobs:
               android:widgetCategory="home_screen"/>
           XML
           cat > android/app/src/main/res/xml/parsis_cal_widget_info.xml <<'XML'
+          cat > android/app/src/main/res/xml/parsis_calculator_widget_info.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="230dp" android:minHeight="280dp"
+              android:targetCellWidth="4" android:targetCellHeight="5"
+              android:updatePeriodMillis="0"
+              android:initialLayout="@layout/widget_calculator"
+              android:previewImage="@mipmap/ic_launcher"
+              android:description="@string/app_name"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen"/>
+          XML
+
           <?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.7.4 — پیکربندی هنگام افزودن ویجت + دکمهٔ ویرایش لانچرهای اندروید ۱۲+
                + پیش‌نمایش واقعی (previewLayout) — تنظیمات هر نمونه ویجت جداگانه است
@@ -8247,6 +8473,19 @@ jobs:
                       android:foregroundServiceType="dataSync" />
 
                   <!-- ویجت‌های صفحه اصلی گوشی -->
+                  <receiver
+                      android:name=".widget.CalculatorWidgetProvider"
+                      android:exported="true"
+                      android:label="ماشین‌حساب — پارسیس">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/parsis_calculator_widget_info" />
+                  </receiver>
+
+
                   <receiver
                       android:name=".widget.BankWidgetProvider"
                       android:exported="true"
