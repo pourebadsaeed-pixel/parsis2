@@ -507,7 +507,7 @@ function calcPasteNumber() {
             return;
         }
         /* فقط عدد معتبر پذیرفته شود؛ متن یا کد ناخواسته وارد عبارت نشود. */
-        if (!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(value)) {
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) {
             if (typeof showToast === 'function') showToast('⚠️ محتوای کلیپ‌بورد یک عدد معتبر نیست');
             return;
         }
