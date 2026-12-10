@@ -6,6 +6,81 @@
 
 var estimateItems = [];
 
+var DEFAULT_ESTIMATE_TYPES = [
+    { id: 'asset_purchase', name: 'خرید اموال' },
+    { id: 'daily_expense', name: 'هزینه‌های روزانه' },
+    { id: 'repairs', name: 'تعمیرات' }
+];
+
+function getEstimateTypes() {
+    var types = DB.load('estimateTypes', []);
+    if (!Array.isArray(types) || types.length === 0) {
+        types = DEFAULT_ESTIMATE_TYPES.map(function (x) { return { id: x.id, name: x.name }; });
+        DB.save('estimateTypes', types);
+    }
+    return types;
+}
+
+function getEstimateTypeName(typeId) {
+    var found = getEstimateTypes().find(function (x) { return x.id === typeId; });
+    return found ? found.name : 'هزینه‌های روزانه';
+}
+
+function refreshEstimateTypeSelect(selectedId) {
+    var sel = document.getElementById('est-type');
+    if (!sel) return;
+    var selected = selectedId || sel.value || 'daily_expense';
+    var types = getEstimateTypes();
+    sel.innerHTML = '';
+    types.forEach(function (type) {
+        var opt = document.createElement('option');
+        opt.value = type.id;
+        opt.textContent = type.name;
+        sel.appendChild(opt);
+    });
+    sel.value = types.some(function (x) { return x.id === selected; }) ? selected : (types[0] ? types[0].id : '');
+}
+
+function manageEstimateTypes() {
+    var types = getEstimateTypes();
+    var action = prompt('مدیریت انواع برآورد هزینه:\n1 - افزودن نوع جدید\n2 - ویرایش نوع انتخاب‌شده\n3 - حذف نوع انتخاب‌شده', '1');
+    if (!action) return;
+    var sel = document.getElementById('est-type');
+    var selectedId = sel ? sel.value : 'daily_expense';
+    if (action.trim() === '1') {
+        var name = prompt('نام نوع جدید را وارد کنید:');
+        if (!name || !name.trim()) return;
+        name = name.trim();
+        if (types.some(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })) { alert('این نوع قبلاً ثبت شده است.'); return; }
+        types.push({ id: uid(), name: name });
+        DB.save('estimateTypes', types);
+        refreshEstimateTypeSelect(types[types.length - 1].id);
+        showToast('نوع جدید اضافه شد.');
+    } else if (action.trim() === '2') {
+        var current = types.find(function (x) { return x.id === selectedId; });
+        if (!current) return;
+        var edited = prompt('نام جدید نوع:', current.name);
+        if (!edited || !edited.trim()) return;
+        edited = edited.trim();
+        if (types.some(function (x) { return x.id !== selectedId && x.name.toLowerCase() === edited.toLowerCase(); })) { alert('این نام قبلاً استفاده شده است.'); return; }
+        current.name = edited;
+        DB.save('estimateTypes', types);
+        refreshEstimateTypeSelect(selectedId);
+        showToast('نوع برآورد ویرایش شد.');
+    } else if (action.trim() === '3') {
+        var used = DB.load('dailyEstimates', []).some(function (x) { return x.typeId === selectedId; });
+        if (used) { alert('این نوع در برآوردهای ثبت‌شده استفاده شده و قابل حذف نیست. ابتدا برآوردهای مرتبط را به نوع دیگری منتقل کنید.'); return; }
+        if (!confirm('نوع انتخاب‌شده حذف شود؟')) return;
+        types = types.filter(function (x) { return x.id !== selectedId; });
+        if (!types.length) types = DEFAULT_ESTIMATE_TYPES.map(function (x) { return { id: x.id, name: x.name }; });
+        DB.save('estimateTypes', types);
+        refreshEstimateTypeSelect('daily_expense');
+        showToast('نوع برآورد حذف شد.');
+    } else {
+        alert('گزینه نامعتبر است.');
+    }
+}
+
 function refreshEstPeriodSelect() {
     var sel = document.getElementById('est-period');
     if (!sel) return;
@@ -213,6 +288,7 @@ function renderEstimateList() {
                 document.getElementById('est-id').value = est.id;
                 document.getElementById('est-title').value = est.title || '';
                 document.getElementById('est-period').value = est.periodId || '';
+                refreshEstimateTypeSelect(est.typeId || 'daily_expense');
                 document.getElementById('est-from').value = est.from || '';
                 document.getElementById('est-to').value = est.to || '';
                 document.getElementById('est-total').value = est.total ? formatRaw(est.total) : '';
@@ -245,6 +321,7 @@ function clearEstForm() {
         if (el) el.value = '';
     });
     estimateItems = [];
+    refreshEstimateTypeSelect('daily_expense');
     renderEstimateItems();
 }
 
@@ -252,6 +329,7 @@ function saveEstimate() {
     var id = document.getElementById('est-id').value;
     var title = document.getElementById('est-title').value.trim();
     var periodId = document.getElementById('est-period').value;
+    var typeId = document.getElementById('est-type').value || 'daily_expense';
     var from = normalizeDigits(document.getElementById('est-from').value.trim());
     var to = normalizeDigits(document.getElementById('est-to').value.trim());
     var total = parseMoney(normalizeDigits(document.getElementById('est-total').value));
@@ -262,7 +340,7 @@ function saveEstimate() {
     if (!total) { alert('مبلغ تخمینی اجباری است.'); return; }
 
     var o = {
-        id: id || uid(), title: title, periodId: periodId, from: from, to: to, total: total, desc: desc,
+        id: id || uid(), title: title, periodId: periodId, typeId: typeId, from: from, to: to, total: total, desc: desc,
         items: estimateItems.map(function (it) { return { id: it.id, date: it.date, amount: Number(it.amount) || 0 }; })
     };
 
@@ -283,6 +361,9 @@ function saveEstimate() {
 }
 
 function bindEstimatesForm() {
+    refreshEstimateTypeSelect('daily_expense');
+    var typeManageBtn = document.getElementById('est-type-manage');
+    if (typeManageBtn && !typeManageBtn.dataset.bound) { typeManageBtn.dataset.bound = '1'; typeManageBtn.addEventListener('click', manageEstimateTypes); }
     var addItemBtn = document.getElementById('est-add-item');
     if (addItemBtn) addItemBtn.addEventListener('click', function () {
         estimateItems.push({ id: uid(), date: '', amount: 0 });
@@ -304,6 +385,9 @@ function bindEstimatesForm() {
     attachMoneyInput(document.getElementById('est-total'));
 }
 
+window.getEstimateTypes      = getEstimateTypes;
+window.getEstimateTypeName   = getEstimateTypeName;
+window.refreshEstimateTypeSelect = refreshEstimateTypeSelect;
 window.estimateItems         = estimateItems;
 window.refreshEstPeriodSelect = refreshEstPeriodSelect;
 window.renderEstimateItems   = renderEstimateItems;
