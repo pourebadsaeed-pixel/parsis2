@@ -2539,6 +2539,7 @@ jobs:
           import android.widget.RemoteViews;
           import ir.parsis.app.R;
           import java.text.DecimalFormat;
+          import java.text.DecimalFormatSymbols;
           import java.util.Locale;
 
           /** ماشین‌حساب سریع پارسیس برای صفحهٔ اصلی گوشی؛ وضعیت هر نمونه جداگانه ذخیره می‌شود. */
@@ -2551,11 +2552,11 @@ jobs:
                   R.id.calc_key_8,R.id.calc_key_9,R.id.calc_key_10,R.id.calc_key_11,
                   R.id.calc_key_12,R.id.calc_key_13,R.id.calc_key_14,R.id.calc_key_15,
                   R.id.calc_key_16,R.id.calc_key_17,R.id.calc_key_18,R.id.calc_key_19,
-                  R.id.calc_key_20,R.id.calc_key_21,R.id.calc_key_22,R.id.calc_key_23
+                  R.id.calc_key_20,R.id.calc_key_21,R.id.calc_key_22
               };
               private static final String[] KEYS = {
                   "C","⌫","(",")","7","8","9","÷","4","5","6","×",
-                  "1","2","3","−","±","0",".","+","=","%","00",""
+                  "1","2","3","−","±","0",".","+","=","%","00"
               };
 
               @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -2617,7 +2618,7 @@ jobs:
               }
               private static String format(double x) {
                   if (Double.isNaN(x) || Double.isInfinite(x)) throw new IllegalArgumentException("نتیجه نامعتبر");
-                  DecimalFormat d = new DecimalFormat("#,##0.########");
+                  DecimalFormat d = new DecimalFormat("#,##0.########", DecimalFormatSymbols.getInstance(Locale.US));
                   d.setGroupingUsed(false);
                   return d.format(x);
               }
@@ -2633,7 +2634,7 @@ jobs:
                   }
                   double parse() {
                       double v=add();
-                      if (p != s.length() || !Double.isFinite(v)) throw new IllegalArgumentException("عبارت نامعتبر");
+                      if (p != s.length() || Double.isNaN(v) || Double.isInfinite(v)) throw new IllegalArgumentException("عبارت نامعتبر");
                       return v;
                   }
                   double add() {
