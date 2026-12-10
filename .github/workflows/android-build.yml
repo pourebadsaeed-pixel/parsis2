@@ -25,6 +25,7 @@ on:
     branches:
       - 'main'
       - 'fix/android-password-recovery-2.8.17'
+      - 'fix/password-recovery-modal-2.8.18'
     tags:
       - 'v*'
 
