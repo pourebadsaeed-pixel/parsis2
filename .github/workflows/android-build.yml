@@ -23,6 +23,7 @@ on:
       - 'main'
   push:
     branches:
+      - 'main'
       - 'fix/android-password-recovery-2.8.17'
     tags:
       - 'v*'
