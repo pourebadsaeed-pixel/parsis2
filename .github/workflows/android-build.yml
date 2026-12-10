@@ -3269,9 +3269,9 @@ jobs:
                       /* ظرفیت = ردیف‌هایی که در ارتفاع ویجت جا می‌شوند (نه فقط ۴ تا) */
                       int fit = Math.min(staticCapacity(ctx, appWidgetId, scale), ROW_IDS.length);
                       int shown = Math.min(evCount, fit);
-                      boolean overflow = evCount > shown;
-                      if (overflow && shown >= ROW_IDS.length) shown = ROW_IDS.length - 1;
 
+                      /* هیچ ردیف «و N رویداد دیگر» ساخته نمی‌شود؛ ظرفیت بیشتر با
+                         افزایش ارتفاع ویجت بالا می‌رود و حالت ListView اسکرول‌پذیر است. */
                       for (int r = 0; r < ROW_IDS.length; r++) {
                           if (r < shown) {
                               JSONObject ev = evs.optJSONObject(r);
@@ -3292,16 +3292,6 @@ jobs:
                                       : (light ? LIGHT_ROW_TITLE : DARK_ROW_TITLE));
                               rv.setTextViewTextSize(ROW_DATE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
                               rv.setTextViewTextSize(ROW_TITLE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (11 * scale));
-                              rv.setOnClickPendingIntent(ROW_IDS[r], openApp(ctx));
-                          } else if (r == ROW_IDS.length - 1 && overflow) {
-                              /* ردیف آخر: «و N رویداد دیگر…» — فقط در حالت سرریز */
-                              rv.setViewVisibility(ROW_IDS[r], View.VISIBLE);
-                              rv.setViewVisibility(ROW_DATE_IDS[r], View.GONE);
-                              rv.setViewVisibility(ROW_TITLE_IDS[r], View.VISIBLE);
-                              rv.setInt(ROW_IDS[r], "setBackgroundResource", light ? R.drawable.wdg_row_light : R.drawable.wdg_row);
-                              rv.setTextViewText(ROW_TITLE_IDS[r], "و " + toFaDigits(evCount - shown) + " رویداد دیگر…");
-                              rv.setTextColor(ROW_TITLE_IDS[r], light ? 0xFF0369A1 : 0xFF7DD3FC);
-                              rv.setTextViewTextSize(ROW_TITLE_IDS[r], TypedValue.COMPLEX_UNIT_SP, (float) (10 * scale));
                               rv.setOnClickPendingIntent(ROW_IDS[r], openApp(ctx));
                           } else {
                               rv.setViewVisibility(ROW_IDS[r], View.GONE);
