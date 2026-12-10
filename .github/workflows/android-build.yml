@@ -4556,7 +4556,7 @@ jobs:
               <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
                   android:layout_weight="1" android:orientation="vertical" android:paddingTop="5dp">
                   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
-                      <Button android:id="@+id/calc_key_0" style="@style/Widget.AppCompat.Button" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="C" android:textSize="15sp" android:backgroundTint="#475569"/>
+                      <Button android:id="@+id/calc_key_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="C" android:textSize="15sp" android:backgroundTint="#475569"/>
                       <Button android:id="@+id/calc_key_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="⌫" android:textSize="15sp" android:backgroundTint="#475569"/>
                       <Button android:id="@+id/calc_key_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="(" android:textSize="15sp"/>
                       <Button android:id="@+id/calc_key_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text=")" android:textSize="15sp"/>
@@ -4589,7 +4589,7 @@ jobs:
                       <Button android:id="@+id/calc_key_20" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="=" android:textColor="#FFFFFF" android:backgroundTint="#059669"/>
                       <Button android:id="@+id/calc_key_21" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="٪"/>
                       <Button android:id="@+id/calc_key_22" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="۰۰"/>
-                      <Space android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+                      <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text=""/>
                   </LinearLayout>
               </LinearLayout>
           </LinearLayout>
