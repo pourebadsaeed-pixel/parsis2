@@ -4596,7 +4596,7 @@ jobs:
           </LinearLayout>
           XML
           cat > android/app/src/main/res/layout/widget_cal.xml <<'XML'
-<?xml version="1.0" encoding="utf-8"?>
+          <?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.8.15 — فهرست رویدادهای هفته: همهٔ رویدادها + اسکرول
                حالت اصلی: ListView اسکرول‌پذیر با آداپتور CalendarWidgetViewsService —
                «همهٔ» رویدادهای هفتهٔ انتخابی دیده می‌شوند (مثل طراحی اصلی v2.7.3).
@@ -7384,7 +7384,7 @@ jobs:
               android:widgetCategory="home_screen"/>
           XML
           cat > android/app/src/main/res/xml/parsis_cal_widget_info.xml <<'XML'
-<?xml version="1.0" encoding="utf-8"?>
+          <?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.7.4 — پیکربندی هنگام افزودن ویجت + دکمهٔ ویرایش لانچرهای اندروید ۱۲+
                + پیش‌نمایش واقعی (previewLayout) — تنظیمات هر نمونه ویجت جداگانه است
                ✅ v2.7.5 — widgetCategory شامل keyguard شد: در رام‌ها/لانچرهایی که
