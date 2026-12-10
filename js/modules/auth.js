@@ -60,7 +60,7 @@ function openAdminPassSetup(mode) {
     m.style.maxWidth = '420px';
     m.style.zIndex = '1005';
     m.innerHTML = ''
-        + '<div class="modal-head"><h2>🔐 ' + (forced ? 'تغییر اجباری رمز سرپرست' : 'تنظیم رمز سرپرست') + '</h2></div>'
+        + '<div class="modal-head"><h2>🔐 ' + (forced ? 'تغییر اجباری رمز سرپرست' : (_adminSetupMode === 'recovery' ? 'بازیابی رمز سرپرست' : 'تنظیم رمز سرپرست')) + '</h2></div>'
         + '<div class="modal-body">'
         +   '<div style="background:' + (forced ? '#fef2f2' : '#eff6ff') + ';border:1px solid ' + (forced ? '#fecaca' : '#bfdbfe') + ';border-radius:10px;padding:10px 12px;font-size:.74rem;color:#334155;line-height:1.9;margin-bottom:12px">'
         +     (forced
@@ -160,6 +160,7 @@ function checkAdminPassSetupOnLoginScreen() {
     } catch (e) {}
 }
 window.openAdminPassSetup = openAdminPassSetup;
+window.resetAdminPassword = function () { openAdminPassSetup('recovery'); };
 
 function normalizeFaLogin(s) {
     return String(s || '').replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim().toLowerCase();
