@@ -110,13 +110,11 @@ function runPageRenderer(name) {
         'dashboard':            function () { if (typeof renderDashboard === 'function') renderDashboard(); },
         'report-cashflow': function () {
             var fromEl = document.getElementById('cf-from');
-            if (fromEl && !fromEl.value) {
-                var start = getActiveFiscalYearStart();
-                var t = todayJalaliStr();
-                fromEl.value = start || t;
-                var toEl = document.getElementById('cf-to');
-                if (toEl) toEl.value = addJalaliDays(t, 30);
-            }
+            var toEl = document.getElementById('cf-to');
+            var t = todayJalaliStr();
+            var active = DB.load('fiscalPeriods', []).find(function (p) { return p.id === state.activePeriodId; });
+            if (fromEl) fromEl.value = t;
+            if (toEl) toEl.value = active && active.to ? active.to : t;
             if (typeof runCashFlowReport === 'function') setTimeout(runCashFlowReport, 50);
         },
         'report-cashflow-desc': function () {
