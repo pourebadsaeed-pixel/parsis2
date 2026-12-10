@@ -4595,15 +4595,13 @@ jobs:
           </LinearLayout>
           XML
           cat > android/app/src/main/res/layout/widget_cal.xml <<'XML'
-
-
-          <?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.8.15 — فهرست رویدادهای هفته: همهٔ رویدادها + اسکرول
                حالت اصلی: ListView اسکرول‌پذیر با آداپتور CalendarWidgetViewsService —
                «همهٔ» رویدادهای هفتهٔ انتخابی دیده می‌شوند (مثل طراحی اصلی v2.7.3).
                حالت پشتیبان خودکار: اگر لانچر (MIUI/HyperOS و…) آداپتور را نبندد،
                ویجت خودش تشخیص می‌دهد و ردیف‌های استاتیک (تا ۱۶ ردیف — به اندازهٔ
-               ارتفاع واقعی ویجت) را نشان می‌دهد؛ ردیف «و N رویداد دیگر…» فقط در سرریز. -->
+               ارتفاع واقعی ویجت) را نشان می‌دهد و هرگز ردیف «و N رویداد دیگر…» نمایش نمی‌دهد. -->
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/cw_root"
               android:layout_width="match_parent"
@@ -7385,9 +7383,7 @@ jobs:
               android:widgetCategory="home_screen"/>
           XML
           cat > android/app/src/main/res/xml/parsis_cal_widget_info.xml <<'XML'
-
-
-          <?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
           <!-- ✅ v2.7.4 — پیکربندی هنگام افزودن ویجت + دکمهٔ ویرایش لانچرهای اندروید ۱۲+
                + پیش‌نمایش واقعی (previewLayout) — تنظیمات هر نمونه ویجت جداگانه است
                ✅ v2.7.5 — widgetCategory شامل keyguard شد: در رام‌ها/لانچرهایی که
