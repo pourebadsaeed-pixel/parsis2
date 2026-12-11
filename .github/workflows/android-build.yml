@@ -8574,6 +8574,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          # Use Google's Maven Central mirror first to avoid transient 429 responses.
+          for f in settings.gradle build.gradle app/build.gradle; do
+            if [ -f "$f" ]; then
+              sed -i "/mavenCentral()/i\\    maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }" "$f"
+            fi
+          done
           if [ -f app/release.keystore ]; then
             ./gradlew assembleRelease \
               -Pandroid.injected.signing.store.file=$PWD/app/release.keystore \
