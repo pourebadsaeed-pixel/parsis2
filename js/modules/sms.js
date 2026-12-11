@@ -3413,6 +3413,21 @@ function smsRegisterFromNotification(payload) {
 }
 window.smsRegisterFromNotification = smsRegisterFromNotification;
 window.smsOpenPendingTab = smsOpenPendingTab;
+/* intent اعلان ممکن است پیش از آماده‌شدن ماژول SMS برسد؛ پس از تعریف توابع
+   آن را دقیقاً یک‌بار تحویل می‌گیریم. */
+setTimeout(function () {
+    try {
+        var pendingIntent = window.__PARSIS_PENDING_SMS_INTENT;
+        if (pendingIntent) {
+            window.__PARSIS_PENDING_SMS_INTENT = null;
+            smsRegisterFromNotification(pendingIntent);
+        }
+        if (window.__PARSIS_PENDING_SMS_OPEN) {
+            window.__PARSIS_PENDING_SMS_OPEN = false;
+            smsOpenPendingTab();
+        }
+    } catch (e) { console.warn('[sms notification intent]', e); }
+}, 0);
 
 window.matchBankAccountByBankName = matchBankAccountByBankName;
 window.findMatchingBankAccount = findMatchingBankAccount;
