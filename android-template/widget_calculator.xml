@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="7dp"
+    android:background="@drawable/widget_bg">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="🧮 ماشین‌حساب علمی پارسیس" android:textColor="#6EE7B7"
+        android:textSize="12sp" android:textStyle="bold" android:gravity="end"
+        android:paddingBottom="2dp"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/calc_expression" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="27dp"
+            android:text="۰" android:textColor="#F1F5F9" android:textSize="18sp"
+            android:gravity="end|center_vertical" android:singleLine="true" android:ellipsize="start"/>
+        <Button android:id="@+id/calc_paste" android:layout_width="38dp" android:layout_height="34dp"
+            android:minWidth="0dp" android:text="📥" android:textSize="11sp"/>
+        <Button android:id="@+id/calc_copy" android:layout_width="38dp" android:layout_height="34dp"
+            android:minWidth="0dp" android:text="📋" android:textSize="11sp"/>
+    </LinearLayout>
+    <TextView android:id="@+id/calc_result" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:minHeight="22dp"
+        android:textColor="#6EE7B7" android:textSize="14sp" android:gravity="end|center_vertical"/>
+    <TextView android:id="@+id/calc_history" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="start"
+        android:text="تاریخچه محاسبات" android:textColor="#94A3B8" android:textSize="9sp"
+        android:gravity="end" android:paddingBottom="2dp"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/calc_memory_label" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="M: —" android:textColor="#6EE7B7" android:textSize="10sp"/>
+        <Button android:id="@+id/calc_mem_0" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="MC" android:textSize="10sp"/>
+        <Button android:id="@+id/calc_mem_1" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="MR" android:textSize="10sp"/>
+        <Button android:id="@+id/calc_mem_2" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="M+" android:textSize="10sp"/>
+        <Button android:id="@+id/calc_mem_3" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="M−" android:textSize="10sp"/>
+        <Button android:id="@+id/calc_angle" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="DEG" android:textSize="10sp"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_sci_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="sin" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="cos" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="tan" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="√" android:textSize="11sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_sci_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="ln" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="log" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="|x|" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="x²" android:textSize="11sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_sci_8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="xʸ" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="n!" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_10" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="π" android:textSize="11sp"/>
+            <Button android:id="@+id/calc_sci_11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="e" android:textSize="11sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_sci_12" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="sin⁻¹" android:textSize="10sp"/>
+            <Button android:id="@+id/calc_sci_13" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="cos⁻¹" android:textSize="10sp"/>
+            <Button android:id="@+id/calc_sci_14" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="tan⁻¹" android:textSize="10sp"/>
+            <Button android:id="@+id/calc_sci_15" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="۱/x" android:textSize="10sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_key_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="C" android:textSize="12sp"/>
+            <Button android:id="@+id/calc_key_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="⌫" android:textSize="12sp"/>
+            <Button android:id="@+id/calc_key_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="(" android:textSize="12sp"/>
+            <Button android:id="@+id/calc_key_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text=")" android:textSize="12sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_key_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="7"/>
+            <Button android:id="@+id/calc_key_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="8"/>
+            <Button android:id="@+id/calc_key_6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="9"/>
+            <Button android:id="@+id/calc_key_7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="÷"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_key_8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="4"/>
+            <Button android:id="@+id/calc_key_9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="5"/>
+            <Button android:id="@+id/calc_key_10" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="6"/>
+            <Button android:id="@+id/calc_key_11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="×"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_key_12" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="1"/>
+            <Button android:id="@+id/calc_key_13" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="2"/>
+            <Button android:id="@+id/calc_key_14" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="3"/>
+            <Button android:id="@+id/calc_key_15" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="−"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_key_16" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="±"/>
+            <Button android:id="@+id/calc_key_17" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="0"/>
+            <Button android:id="@+id/calc_key_18" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="."/>
+            <Button android:id="@+id/calc_key_19" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="+"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <Button android:id="@+id/calc_key_20" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="=" android:textColor="#FFFFFF" android:backgroundTint="#059669"/>
+            <Button android:id="@+id/calc_key_21" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="٪"/>
+            <Button android:id="@+id/calc_key_22" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="۰۰"/>
+            <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text=""/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
