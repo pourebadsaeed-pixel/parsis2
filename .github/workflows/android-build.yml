@@ -227,21 +227,57 @@ jobs:
 
               @PluginMethod
               public void hasSmsPermission(PluginCall call) {
-                  JSObject res = new JSObject();
-                  Context ctx = getContext();
-                  res.put("granted", ctx != null && hasSms(ctx));
-                  call.resolve(res);
+                   JSObject res = new JSObject();
+                   Context ctx = getContext();
+                   res.put("granted", ctx != null && hasSms(ctx));
+                   boolean notifGranted = Build.VERSION.SDK_INT < 33;
+                   boolean notifEnabled = false;
+                   if (ctx != null) {
+                       notifGranted = Build.VERSION.SDK_INT < 33
+                               || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                                  == PackageManager.PERMISSION_GRANTED;
+                       try {
+                           NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                           notifEnabled = nm != null && nm.areNotificationsEnabled();
+                       } catch (Exception e) { notifEnabled = false; }
+                   }
+                   res.put("notificationsGranted", notifGranted);
+                   res.put("notificationsEnabled", notifEnabled);
+                   call.resolve(res);
               }
 
               @PluginMethod
               public void requestSmsPermissions(PluginCall call) {
-                  Context ctx = getContext();
-                  if (ctx == null) { call.reject("no context"); return; }
-                  JSObject res = new JSObject();
-                  if (hasSms(ctx)) {
-                      res.put("granted", true);
-                      call.resolve(res);
-                      return;
+                   Context ctx = getContext();
+                   if (ctx == null) { call.reject("no context"); return; }
+                   JSObject res = new JSObject();
+                   if (getActivity() != null) {
+                       /* هر بار فقط مجوزهای واقعاً مفقود درخواست می‌شوند.
+                          قبلاً اگر SMS مجاز بود، متد زودتر برمی‌گشت و هرگز
+                          مجوز اعلانِ ردشده را دوباره درخواست نمی‌کرد. */
+                       java.util.ArrayList<String> missing = new java.util.ArrayList<>();
+                       if (ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.RECEIVE_SMS)
+                               != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.RECEIVE_SMS);
+                       if (ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.READ_SMS)
+                               != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.READ_SMS);
+                       if (Build.VERSION.SDK_INT >= 33
+                               && ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.POST_NOTIFICATIONS)
+                                  != PackageManager.PERMISSION_GRANTED) {
+                           missing.add(Manifest.permission.POST_NOTIFICATIONS);
+                       }
+                       if (missing.isEmpty()) {
+                           res.put("granted", true);
+                           res.put("requested", false);
+                       } else {
+                           ActivityCompat.requestPermissions(getActivity(), missing.toArray(new String[0]), SMS_PERM_REQ);
+                           res.put("granted", false);
+                           res.put("requested", true);
+                       }
+                   } else {
+                       res.put("granted", hasSms(ctx));
+                       res.put("requested", false);
+                   }
+                   call.resolve(res);
                   }
                   if (getActivity() != null) {
                       /* ✅ v2.8.16 — POST_NOTIFICATIONS هم همراه پیامک درخواست می‌شود (اندروید ۱۳+)
@@ -2368,7 +2404,8 @@ jobs:
                   try {
                       if (sender != null) {
                           String s = sender.replace("+", "").trim();
-                          if (s.length() >= 3 && s.length() <= 9) {
+                          /* بعضی سرشماره‌های خدماتی/بانکی ۱۰ تا ۱۵ رقم دارند. */
+                           if (s.length() >= 3 && s.length() <= 15) {
                               boolean digits = true;
                               for (int i = 0; i < s.length(); i++) {
                                   char c = s.charAt(i);
