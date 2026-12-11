@@ -201,12 +201,15 @@
             try { live = DB.load('androidSmsLive', true) !== false; } catch (e0) {}
             if (!live) return;
             if (typeof window.handleMultipleIncomingSms === 'function') {
-                /* ✅ v2.7.5 — سرشمارهٔ فرستنده هم ارسال می‌شود (فیلتر الگو) */
+                /* سرشمارهٔ فرستنده هم ارسال می‌شود تا فیلتر الگو دقیق کار کند. */
                 window.handleMultipleIncomingSms(body, 'android', false, sender);
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
             } else if (typeof window.addSmsToInbox === 'function') {
                 window.addSmsToInbox(body, 'android');
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
+            } else {
+                window.__PARSIS_QUEUED_SMS_EVENTS = window.__PARSIS_QUEUED_SMS_EVENTS || [];
+                window.__PARSIS_QUEUED_SMS_EVENTS.push({body:body,sender:sender});
             }
         });
     } catch (e) { /* غیرفعال */ }
@@ -275,6 +278,8 @@
         } catch (e) {}
     }
     setTimeout(pullSmsBuffer, 6000);
+    /* اگر ماژول SMS دیرتر آماده شود، بافر را دوره‌ای دوباره بررسی کن. */
+    setInterval(pullSmsBuffer, 10000);
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') setTimeout(pullSmsBuffer, 1500);
     });
