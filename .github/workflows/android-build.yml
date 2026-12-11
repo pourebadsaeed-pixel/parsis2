@@ -2644,8 +2644,14 @@ jobs:
                               else Toast.makeText(c, "محتوای کلیپ‌بورد عدد معتبر نیست", Toast.LENGTH_SHORT).show();
                           }
                       } else if ("HIST".equals(key)) {
-                          String last = p.getString("lastExpr_" + id, "");
-                          if (!last.isEmpty()) expr = last;
+                          String hist = p.getString("history_" + id, "");
+                          String[] entries = hist.isEmpty() ? new String[0] : hist.split("\\n");
+                          if (entries.length > 0) {
+                              int hi = (p.getInt("historyIndex_" + id, -1) + 1) % entries.length;
+                              p.edit().putInt("historyIndex_" + id, hi).apply();
+                              int sep = entries[hi].indexOf(" = ");
+                              if (sep > 0) expr = entries[hi].substring(0, sep);
+                          }
                       } else if ("C".equals(key)) expr = "";
                       else if ("⌫".equals(key)) { if (!expr.isEmpty()) expr = expr.substring(0, expr.length()-1); }
                       else if ("±".equals(key)) { if (!expr.isEmpty()) expr = expr.startsWith("-") ? expr.substring(1) : "-(" + expr + ")"; }
@@ -2664,15 +2670,15 @@ jobs:
                               String formatted = format(value);
                               String line = fa(original) + " = " + fa(formatted);
                               String hist = p.getString("history_" + id, "");
-                              hist = line + (hist.isEmpty() ? "" : "\\n" + hist);
-                              String[] lines = hist.split("\\n");
+                              hist = line + (hist.isEmpty() ? "" : "\n" + hist);
+                              String[] lines = hist.split("\n");
                               StringBuilder keep = new StringBuilder();
-                              for (int n=0; n<Math.min(3,lines.length); n++) {
-                                  if (n>0) keep.append('\\n');
+                              for (int n=0; n<Math.min(30,lines.length); n++) {
+                                  if (n>0) keep.append('\n');
                                   keep.append(lines[n]);
                               }
                               p.edit().putString("history_" + id, keep.toString())
-                                  .putString("lastExpr_" + id, original).apply();
+                                  .putString("lastExpr_" + id, original).putInt("historyIndex_" + id, -1).apply();
                               expr = formatted;
                           }
                       } else if ("00".equals(key)) expr += "00";
