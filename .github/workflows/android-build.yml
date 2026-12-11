@@ -249,56 +249,32 @@ jobs:
 
               @PluginMethod
               public void requestSmsPermissions(PluginCall call) {
-                   Context ctx = getContext();
-                   if (ctx == null) { call.reject("no context"); return; }
-                   JSObject res = new JSObject();
-                   if (getActivity() != null) {
-                       /* هر بار فقط مجوزهای واقعاً مفقود درخواست می‌شوند.
-                          قبلاً اگر SMS مجاز بود، متد زودتر برمی‌گشت و هرگز
-                          مجوز اعلانِ ردشده را دوباره درخواست نمی‌کرد. */
-                       java.util.ArrayList<String> missing = new java.util.ArrayList<>();
-                       if (ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.RECEIVE_SMS)
-                               != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.RECEIVE_SMS);
-                       if (ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.READ_SMS)
-                               != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.READ_SMS);
-                       if (Build.VERSION.SDK_INT >= 33
-                               && ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.POST_NOTIFICATIONS)
-                                  != PackageManager.PERMISSION_GRANTED) {
-                           missing.add(Manifest.permission.POST_NOTIFICATIONS);
-                       }
-                       if (missing.isEmpty()) {
-                           res.put("granted", true);
-                           res.put("requested", false);
-                       } else {
-                           ActivityCompat.requestPermissions(getActivity(), missing.toArray(new String[0]), SMS_PERM_REQ);
-                           res.put("granted", false);
-                           res.put("requested", true);
-                       }
-                   } else {
-                       res.put("granted", hasSms(ctx));
-                       res.put("requested", false);
-                   }
-                   call.resolve(res);
-                  }
+                  Context ctx = getContext();
+                  if (ctx == null) { call.reject("no context"); return; }
+                  JSObject res = new JSObject();
                   if (getActivity() != null) {
-                      /* ✅ v2.8.16 — POST_NOTIFICATIONS هم همراه پیامک درخواست می‌شود (اندروید ۱۳+)
-                         تا نوتیف «ثبت سند» فوراً بعد از فعال‌سازی کار کند */
-                      java.util.ArrayList<String> smsPerms = new java.util.ArrayList<>();
-                      smsPerms.add(Manifest.permission.RECEIVE_SMS);
-                      smsPerms.add(Manifest.permission.READ_SMS);
+                      /* هر بار فقط مجوزهای واقعاً مفقود درخواست می‌شوند.
+                         اگر SMS مجاز باشد اما اعلان رد شده باشد، مجوز اعلان نیز دوباره درخواست می‌شود. */
+                      java.util.ArrayList<String> missing = new java.util.ArrayList<>();
+                      if (ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.RECEIVE_SMS)
+                              != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.RECEIVE_SMS);
+                      if (ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.READ_SMS)
+                              != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.READ_SMS);
                       if (Build.VERSION.SDK_INT >= 33
                               && ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.POST_NOTIFICATIONS)
                                  != PackageManager.PERMISSION_GRANTED) {
-                          smsPerms.add(Manifest.permission.POST_NOTIFICATIONS);
+                          missing.add(Manifest.permission.POST_NOTIFICATIONS);
                       }
-                      ActivityCompat.requestPermissions(
-                              getActivity(),
-                              smsPerms.toArray(new String[0]),
-                              SMS_PERM_REQ);
-                      res.put("granted", false);
-                      res.put("requested", true);
+                      if (missing.isEmpty()) {
+                          res.put("granted", true);
+                          res.put("requested", false);
+                      } else {
+                          ActivityCompat.requestPermissions(getActivity(), missing.toArray(new String[0]), SMS_PERM_REQ);
+                          res.put("granted", false);
+                          res.put("requested", true);
+                      }
                   } else {
-                      res.put("granted", false);
+                      res.put("granted", hasSms(ctx));
                       res.put("requested", false);
                   }
                   call.resolve(res);
