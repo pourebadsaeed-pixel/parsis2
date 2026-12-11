@@ -216,8 +216,12 @@
 
     /* ---------- کلیک روی اعلان پیامک بانکی ----------
        هم مسیر اپِ باز (event) و هم cold-start (smsConsumeIntent) را پوشش بده. */
+    var smsIntentEventSeen = false;
     function deliverSmsNotificationIntent(payload) {
         var d = payload || {};
+        if (typeof d === 'string') {
+            try { d = JSON.parse(d); } catch (e) { d = { body: d }; }
+        }
         var body = String(d.body || '');
         var sender = String(d.sender || '');
         if (d.action === 'open') {
@@ -235,10 +239,12 @@
         }
     }
     window.addEventListener('parsisSmsRegister', function (e) {
+        smsIntentEventSeen = true;
         var d = (e && e.detail) ? e.detail : (e || {});
         deliverSmsNotificationIntent(d);
     });
     function consumeSmsNotificationIntent() {
+        if (smsIntentEventSeen) return; /* اعلان زنده قبلاً تحویل شده؛ از ثبت تکراری جلوگیری کن */
         try {
             var P = Plugins.Parsis;
             if (!P || !P.smsConsumeIntent) return;
