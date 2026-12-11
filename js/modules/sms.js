@@ -3413,6 +3413,17 @@ function smsRegisterFromNotification(payload) {
 }
 window.smsRegisterFromNotification = smsRegisterFromNotification;
 window.smsOpenPendingTab = smsOpenPendingTab;
+/* رویداد زنده‌ای که پیش از آماده‌شدن ماژول رسیده بود، اکنون پردازش شود. */
+setTimeout(function () {
+    try {
+        var queued = window.__PARSIS_QUEUED_SMS_EVENTS || [];
+        window.__PARSIS_QUEUED_SMS_EVENTS = [];
+        queued.forEach(function (item) {
+            handleMultipleIncomingSms(String(item.body || ''), 'android-queued', false, String(item.sender || ''));
+        });
+        if (queued.length) updateSmsBadge();
+    } catch (e) { console.warn('[sms queued events]', e); }
+}, 0);
 /* intent اعلان ممکن است پیش از آماده‌شدن ماژول SMS برسد؛ پس از تعریف توابع
    آن را دقیقاً یک‌بار تحویل می‌گیریم. */
 setTimeout(function () {
