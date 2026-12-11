@@ -27,6 +27,7 @@ on:
       - 'fix/android-password-recovery-2.8.17'
       - 'fix/password-recovery-modal-2.8.18'
       - 'feature/home-widgets-calculator-nav-fixes'
+      - 'fix/android-widgets-sms-reliability'
     tags:
       - 'v*'
 
