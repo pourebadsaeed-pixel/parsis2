@@ -2571,16 +2571,20 @@ jobs:
           import android.app.PendingIntent;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
+          import android.content.ClipData;
+          import android.content.ClipboardManager;
           import android.content.Context;
           import android.content.Intent;
           import android.content.SharedPreferences;
           import android.widget.RemoteViews;
+          import android.widget.Toast;
           import ir.parsis.app.R;
           import java.text.DecimalFormat;
           import java.text.DecimalFormatSymbols;
+          import java.util.ArrayList;
           import java.util.Locale;
 
-          /** ماشین‌حساب سریع پارسیس برای صفحهٔ اصلی گوشی؛ وضعیت هر نمونه جداگانه ذخیره می‌شود. */
+          /** ویجت علمی پارسیس؛ موتور محاسبه، حافظه، زاویه و تاریخچه در هر نمونه مستقل است. */
           public class CalculatorWidgetProvider extends AppWidgetProvider {
               private static final String ACTION_KEY = "ir.parsis.app.widget.CALC_KEY";
               private static final String PREFS = "parsis_calc_widget";
@@ -2590,11 +2594,19 @@ jobs:
                   R.id.calc_key_8,R.id.calc_key_9,R.id.calc_key_10,R.id.calc_key_11,
                   R.id.calc_key_12,R.id.calc_key_13,R.id.calc_key_14,R.id.calc_key_15,
                   R.id.calc_key_16,R.id.calc_key_17,R.id.calc_key_18,R.id.calc_key_19,
-                  R.id.calc_key_20,R.id.calc_key_21,R.id.calc_key_22
+                  R.id.calc_key_20,R.id.calc_key_21,R.id.calc_key_22,
+                  R.id.calc_mem_0,R.id.calc_mem_1,R.id.calc_mem_2,R.id.calc_mem_3,R.id.calc_angle,
+                  R.id.calc_sci_0,R.id.calc_sci_1,R.id.calc_sci_2,R.id.calc_sci_3,
+                  R.id.calc_sci_4,R.id.calc_sci_5,R.id.calc_sci_6,R.id.calc_sci_7,
+                  R.id.calc_sci_8,R.id.calc_sci_9,R.id.calc_sci_10,R.id.calc_sci_11,
+                  R.id.calc_sci_12,R.id.calc_sci_13,R.id.calc_sci_14,R.id.calc_sci_15
               };
               private static final String[] KEYS = {
                   "C","⌫","(",")","7","8","9","÷","4","5","6","×",
-                  "1","2","3","−","±","0",".","+","=","%","00"
+                  "1","2","3","−","±","0",".","+","=","%","00",
+                  "MC","MR","M+","M-","ANGLE",
+                  "sin(","cos(","tan(","sqrt(","ln(","log(","abs(","^2",
+                  "^","!","pi","e","asin(","acos(","atan(","1/("
               };
 
               @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -2608,45 +2620,110 @@ jobs:
                   String key = i.getStringExtra("key");
                   if (id < 0 || key == null) return;
                   SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                  String expr = p.getString("expr_" + id, "");
+                  String ek = "expr_" + id;
+                  String expr = p.getString(ek, "");
+                  double memory = p.getFloat("memory_" + id, 0f);
+                  boolean rad = p.getBoolean("rad_" + id, false);
                   try {
-                      if ("C".equals(key)) expr = "";
+                      if ("COPY".equals(key)) {
+                          String value = expr.isEmpty() ? "" : format(new Parser(expr, rad).parse());
+                          if (!value.isEmpty()) {
+                              ClipboardManager cm = (ClipboardManager)c.getSystemService(Context.CLIPBOARD_SERVICE);
+                              if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Parsis result", value));
+                              Toast.makeText(c, "نتیجه کپی شد", Toast.LENGTH_SHORT).show();
+                          }
+                      } else if ("PASTE".equals(key)) {
+                          ClipboardManager cm = (ClipboardManager)c.getSystemService(Context.CLIPBOARD_SERVICE);
+                          if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                              CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(c);
+                              String v = cs == null ? "" : cs.toString().trim();
+                              v = v.replace("۰","0").replace("۱","1").replace("۲","2").replace("۳","3")
+                                  .replace("۴","4").replace("۵","5").replace("۶","6").replace("۷","7")
+                                  .replace("۸","8").replace("۹","9").replace("٬","").replace(",","").replace("٫",".");
+                              if (v.matches("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)")) expr += v;
+                              else Toast.makeText(c, "محتوای کلیپ‌بورد عدد معتبر نیست", Toast.LENGTH_SHORT).show();
+                          }
+                      } else if ("HIST".equals(key)) {
+                          String last = p.getString("lastExpr_" + id, "");
+                          if (!last.isEmpty()) expr = last;
+                      } else if ("C".equals(key)) expr = "";
                       else if ("⌫".equals(key)) { if (!expr.isEmpty()) expr = expr.substring(0, expr.length()-1); }
-                      else if ("=".equals(key)) {
-                          if (!expr.trim().isEmpty()) expr = format(new Parser(expr).parse());
-                      } else if ("±".equals(key)) {
-                          if (!expr.isEmpty()) expr = expr.startsWith("-") ? expr.substring(1) : "-(" + expr + ")";
-                      } else if ("%".equals(key)) expr += "%";
-                      else if ("00".equals(key)) expr += "00";
-                      else if (key.length() > 0) expr += key;
-                  } catch (Exception ex) { /* عبارت ناقص هنگام تایپ حفظ می‌شود */ }
-                  p.edit().putString("expr_" + id, expr).apply();
+                      else if ("±".equals(key)) { if (!expr.isEmpty()) expr = expr.startsWith("-") ? expr.substring(1) : "-(" + expr + ")"; }
+                      else if ("ANGLE".equals(key)) rad = !rad;
+                      else if ("MC".equals(key)) memory = 0;
+                      else if ("MR".equals(key)) expr += format(memory);
+                      else if ("M+".equals(key) || "M-".equals(key)) {
+                          if (!expr.trim().isEmpty()) {
+                              double val = new Parser(expr, rad).parse();
+                              memory += "M+".equals(key) ? val : -val;
+                          }
+                      } else if ("=".equals(key)) {
+                          if (!expr.trim().isEmpty()) {
+                              String original = expr;
+                              double value = new Parser(expr, rad).parse();
+                              String formatted = format(value);
+                              String line = fa(original) + " = " + fa(formatted);
+                              String hist = p.getString("history_" + id, "");
+                              hist = line + (hist.isEmpty() ? "" : "\\n" + hist);
+                              String[] lines = hist.split("\\n");
+                              StringBuilder keep = new StringBuilder();
+                              for (int n=0; n<Math.min(3,lines.length); n++) {
+                                  if (n>0) keep.append('\\n');
+                                  keep.append(lines[n]);
+                              }
+                              p.edit().putString("history_" + id, keep.toString())
+                                  .putString("lastExpr_" + id, original).apply();
+                              expr = formatted;
+                          }
+                      } else if ("00".equals(key)) expr += "00";
+                      else if ("%".equals(key)) expr += "%";
+                      else if (!key.isEmpty()) expr += key;
+                  } catch (Exception ex) {
+                      Toast.makeText(c, "عبارت نامعتبر است", Toast.LENGTH_SHORT).show();
+                  }
+                  p.edit().putString(ek, expr).putFloat("memory_" + id, (float)memory)
+                      .putBoolean("rad_" + id, rad).apply();
                   render(c, AppWidgetManager.getInstance(c), id);
               }
 
               private static void render(Context c, AppWidgetManager m, int id) {
                   SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
                   String expr = p.getString("expr_" + id, "");
+                  boolean rad = p.getBoolean("rad_" + id, false);
+                  float memory = p.getFloat("memory_" + id, 0f);
                   RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_calculator);
                   v.setTextViewText(R.id.calc_expression, expr.isEmpty() ? "۰" : fa(expr));
                   String result = "";
                   if (!expr.isEmpty()) {
-                      try { result = "＝ " + fa(format(new Parser(expr).parse())); }
+                      try { result = "＝ " + fa(format(new Parser(expr, rad).parse())); }
                       catch (Exception e) { result = ""; }
                   }
                   v.setTextViewText(R.id.calc_result, result);
+                  v.setTextViewText(R.id.calc_memory_label, memory == 0 ? "M: —" : "M: " + fa(format(memory)));
+                  v.setTextViewText(R.id.calc_angle, rad ? "RAD" : "DEG");
+                  v.setTextViewText(R.id.calc_history, p.getString("history_" + id, "تاریخچه محاسبات"));
                   for (int n=0; n<BUTTONS.length; n++) {
-                      String key = KEYS[n];
-                      if (key.isEmpty()) continue;
                       Intent it = new Intent(c, CalculatorWidgetProvider.class);
                       it.setAction(ACTION_KEY);
                       it.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-                      it.putExtra("key", key);
+                      it.putExtra("key", KEYS[n]);
                       PendingIntent pi = PendingIntent.getBroadcast(c, id*100+n, it,
                           PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                       v.setOnClickPendingIntent(BUTTONS[n], pi);
                   }
+                  setSpecialIntent(c, v, id, R.id.calc_copy, "COPY", 81);
+                  setSpecialIntent(c, v, id, R.id.calc_paste, "PASTE", 82);
+                  setSpecialIntent(c, v, id, R.id.calc_history, "HIST", 83);
                   m.updateAppWidget(id, v);
+              }
+
+              private static void setSpecialIntent(Context c, RemoteViews v, int id, int viewId, String key, int slot) {
+                  Intent it = new Intent(c, CalculatorWidgetProvider.class);
+                  it.setAction(ACTION_KEY);
+                  it.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+                  it.putExtra("key", key);
+                  v.setOnClickPendingIntent(viewId, PendingIntent.getBroadcast(c, id*100+slot, it,
+                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
               }
 
               private static String fa(String s) {
@@ -2657,66 +2734,76 @@ jobs:
               private static String format(double x) {
                   if (Double.isNaN(x) || Double.isInfinite(x)) throw new IllegalArgumentException("نتیجه نامعتبر");
                   DecimalFormat d = new DecimalFormat("#,##0.########", DecimalFormatSymbols.getInstance(Locale.US));
-                  d.setGroupingUsed(false);
+                  d.setGroupingUsed(true);
                   return d.format(x);
               }
 
-              /** پارسر بازگشتی امن برای چهار عمل اصلی، پرانتز و درصد؛ بدون eval یا اسکریپت‌انجین. */
+              /** پارسر امن هم‌سطح موتور ماشین‌حساب داخل پارسیس: علمی، توان، فاکتوریل و درصد. */
               private static final class Parser {
-                  final String s; int p=0;
-                  Parser(String in) {
+                  final String s; int p=0; final double toRad, fromRad;
+                  Parser(String in, boolean rad) {
                       s = in.replace("۰","0").replace("۱","1").replace("۲","2").replace("۳","3")
                           .replace("۴","4").replace("۵","5").replace("۶","6").replace("۷","7")
-                          .replace("۸","8").replace("۹","9").replace("−","-").replace("×","*")
-                          .replace("÷","/").replace("٬","").replace(",","").replace(" ","");
+                          .replace("۸","8").replace("۹","9").replace("٠","0").replace("١","1")
+                          .replace("٢","2").replace("٣","3").replace("٤","4").replace("٥","5")
+                          .replace("٦","6").replace("٧","7").replace("٨","8").replace("٩","9")
+                          .replace("π","pi").replace("×","*").replace("÷","/").replace("−","-")
+                          .replace("٬","").replace(",","").replace(" ","");
+                      toRad = rad ? 1.0 : Math.PI/180.0;
+                      fromRad = rad ? 1.0 : 180.0/Math.PI;
                   }
                   double parse() {
-                      double v=add();
-                      if (p != s.length() || Double.isNaN(v) || Double.isInfinite(v)) throw new IllegalArgumentException("عبارت نامعتبر");
+                      double v=expr();
+                      if (p!=s.length() || Double.isNaN(v) || Double.isInfinite(v)) throw new IllegalArgumentException("عبارت نامعتبر");
                       return v;
                   }
-                  double add() {
-                      double v=mul();
-                      while (p<s.length() && (s.charAt(p)=='+' || s.charAt(p)=='-')) {
-                          char op=s.charAt(p++); double r=mul(); v=op=='+'?v+r:v-r;
+                  boolean eat(char ch) { if (p<s.length() && s.charAt(p)==ch) { p++; return true; } return false; }
+                  double expr() { double v=term(); while (true) { if(eat('+')) v+=term(); else if(eat('-')) v-=term(); else return v; } }
+                  double term() { double v=unary(); while (true) { if(eat('*')) v*=unary(); else if(eat('/')) { double r=unary(); if(r==0) throw new ArithmeticException("تقسیم بر صفر"); v/=r; } else return v; } }
+                  double unary() { if(eat('+')) return unary(); if(eat('-')) return -unary(); return power(); }
+                  double power() { double b=postfix(); if(eat('^')) return Math.pow(b,unary()); return b; }
+                  double postfix() {
+                      double v=primary();
+                      while (true) {
+                          if(eat('%')) v/=100.0;
+                          else if(eat('!')) { if(v<0 || v!=Math.floor(v) || v>170) throw new IllegalArgumentException("فاکتوریل فقط عدد صحیح نامنفی تا ۱۷۰"); double f=1; for(int n=2;n<=((int)v);n++) f*=n; v=f; }
+                          else return v;
                       }
-                      return v;
                   }
-                  double mul() {
-                      double v=unary();
-                      while (p<s.length() && (s.charAt(p)=='*' || s.charAt(p)=='/')) {
-                          char op=s.charAt(p++); double r=unary();
-                          if (op=='/' && r==0) throw new ArithmeticException("تقسیم بر صفر");
-                          v=op=='*'?v*r:v/r;
+                  double primary() {
+                      if (eat('(')) { double v=expr(); if(!eat(')')) throw new IllegalArgumentException("پرانتز ناقص"); return v; }
+                      if (p>=s.length()) throw new IllegalArgumentException("عبارت ناقص");
+                      if (Character.isDigit(s.charAt(p)) || s.charAt(p)=='.') {
+                          int st=p; boolean dot=false;
+                          while(p<s.length()) { char ch=s.charAt(p); if(Character.isDigit(ch)) p++; else if(ch=='.'&&!dot){dot=true;p++;} else break; }
+                          return Double.parseDouble(s.substring(st,p));
                       }
-                      return v;
+                      int st=p;
+                      while(p<s.length() && Character.isLetter(s.charAt(p))) p++;
+                      if(st==p) throw new IllegalArgumentException("کاراکتر نامعتبر");
+                      String name=s.substring(st,p).toLowerCase(Locale.US);
+                      if("pi".equals(name)) return Math.PI;
+                      if("e".equals(name)) return Math.E;
+                      double a;
+                      if(eat('(')) { a=expr(); if(!eat(')')) throw new IllegalArgumentException("پرانتز ناقص"); }
+                      else a=primary();
+                      if("sin".equals(name)) return roundFix(Math.sin(a*toRad));
+                      if("cos".equals(name)) return roundFix(Math.cos(a*toRad));
+                      if("tan".equals(name)) return roundFix(Math.tan(a*toRad));
+                      if("asin".equals(name)) return Math.asin(a)*fromRad;
+                      if("acos".equals(name)) return Math.acos(a)*fromRad;
+                      if("atan".equals(name)) return Math.atan(a)*fromRad;
+                      if("ln".equals(name)) return Math.log(a);
+                      if("log".equals(name)) return Math.log10(a);
+                      if("sqrt".equals(name)) { if(a<0) throw new IllegalArgumentException("جذر عدد منفی ممکن نیست"); return Math.sqrt(a); }
+                      if("abs".equals(name)) return Math.abs(a);
+                      throw new IllegalArgumentException("تابع ناشناخته: "+name);
                   }
-                  double unary() {
-                      if (p<s.length() && s.charAt(p)=='+') { p++; return unary(); }
-                      if (p<s.length() && s.charAt(p)=='-') { p++; return -unary(); }
-                      double v=atom();
-                      while (p<s.length() && s.charAt(p)=='%') { p++; v/=100.0; }
-                      return v;
-                  }
-                  double atom() {
-                      if (p<s.length() && s.charAt(p)=='(') {
-                          p++; double v=add();
-                          if (p>=s.length() || s.charAt(p++)!=')') throw new IllegalArgumentException("پرانتز ناقص");
-                          return v;
-                      }
-                      int start=p; boolean dot=false;
-                      while (p<s.length()) {
-                          char ch=s.charAt(p);
-                          if (ch>='0' && ch<='9') p++;
-                          else if (ch=='.' && !dot) { dot=true; p++; }
-                          else break;
-                      }
-                      if (start==p) throw new IllegalArgumentException("عدد وارد نشده");
-                      return Double.parseDouble(s.substring(start,p));
-                  }
+                  double roundFix(double v) { double r=Math.rint(v); return Math.abs(v-r)<1e-12?r:v; }
               }
           }
           JAVA
+
           cat > android/app/src/main/java/ir/parsis/app/widget/AgendaWidgetProvider.java <<'JAVA'
 
 
@@ -3132,10 +3219,10 @@ jobs:
               private static int staticCapacity(Context ctx, int appWidgetId, double scale) {
                   float d = ctx.getResources().getDisplayMetrics().density;
                   int hPx = widgetHeightPx(ctx, appWidgetId);
-                  int headerPx = (int) (206 * d);                  /* سربرگ + ناوبری + نوار ۷ روز */
-                  int rowPx = (int) Math.max(1, 36 * scale * d);   /* ارتفاع تقریبی هر ردیف */
+                  int headerPx = (int) (158 * d);                  /* سربرگ فشرده + ناوبری + نوار ۷ روز */
+                  int rowPx = (int) Math.max(1, 30 * scale * d);   /* ردیف فشرده برای نمایش رویدادهای بیشتر */
                   int cap = (hPx - headerPx) / rowPx;
-                  if (cap < 3) cap = 3;
+                  if (cap < 4) cap = 4;
                   if (cap > ROW_IDS.length) cap = ROW_IDS.length;
                   return cap;
               }
@@ -4576,52 +4663,94 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:layout_width="match_parent" android:layout_height="match_parent"
-              android:orientation="vertical" android:padding="10dp"
+              android:orientation="vertical" android:padding="7dp"
               android:background="@drawable/widget_bg">
               <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                  android:text="🧮 ماشین‌حساب پارسیس" android:textColor="#6EE7B7"
-                  android:textSize="13sp" android:textStyle="bold" android:gravity="end"
-                  android:paddingBottom="5dp"/>
-              <TextView android:id="@+id/calc_expression" android:layout_width="match_parent"
-                  android:layout_height="wrap_content" android:minHeight="32dp"
-                  android:text="۰" android:textColor="#F1F5F9" android:textSize="20sp"
-                  android:gravity="end|center_vertical" android:singleLine="true"
-                  android:ellipsize="start"/>
+                  android:text="🧮 ماشین‌حساب علمی پارسیس" android:textColor="#6EE7B7"
+                  android:textSize="12sp" android:textStyle="bold" android:gravity="end"
+                  android:paddingBottom="2dp"/>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:orientation="horizontal" android:gravity="center_vertical">
+                  <TextView android:id="@+id/calc_expression" android:layout_width="0dp"
+                      android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="27dp"
+                      android:text="۰" android:textColor="#F1F5F9" android:textSize="18sp"
+                      android:gravity="end|center_vertical" android:singleLine="true" android:ellipsize="start"/>
+                  <Button android:id="@+id/calc_paste" android:layout_width="38dp" android:layout_height="34dp"
+                      android:minWidth="0dp" android:text="📥" android:textSize="11sp"/>
+                  <Button android:id="@+id/calc_copy" android:layout_width="38dp" android:layout_height="34dp"
+                      android:minWidth="0dp" android:text="📋" android:textSize="11sp"/>
+              </LinearLayout>
               <TextView android:id="@+id/calc_result" android:layout_width="match_parent"
-                  android:layout_height="wrap_content" android:minHeight="24dp"
-                  android:textColor="#6EE7B7" android:textSize="14sp"
-                  android:gravity="end|center_vertical" android:singleLine="true"/>
-              <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
-                  android:layout_weight="1" android:orientation="vertical" android:paddingTop="5dp">
+                  android:layout_height="wrap_content" android:minHeight="22dp"
+                  android:textColor="#6EE7B7" android:textSize="14sp" android:gravity="end|center_vertical"/>
+              <TextView android:id="@+id/calc_history" android:layout_width="match_parent"
+                  android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="start"
+                  android:text="تاریخچه محاسبات" android:textColor="#94A3B8" android:textSize="9sp"
+                  android:gravity="end" android:paddingBottom="2dp"/>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:orientation="horizontal" android:gravity="center_vertical">
+                  <TextView android:id="@+id/calc_memory_label" android:layout_width="0dp" android:layout_height="wrap_content"
+                      android:layout_weight="1" android:text="M: —" android:textColor="#6EE7B7" android:textSize="10sp"/>
+                  <Button android:id="@+id/calc_mem_0" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="MC" android:textSize="10sp"/>
+                  <Button android:id="@+id/calc_mem_1" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="MR" android:textSize="10sp"/>
+                  <Button android:id="@+id/calc_mem_2" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="M+" android:textSize="10sp"/>
+                  <Button android:id="@+id/calc_mem_3" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="M−" android:textSize="10sp"/>
+                  <Button android:id="@+id/calc_angle" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:minWidth="0dp" android:text="DEG" android:textSize="10sp"/>
+              </LinearLayout>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
                   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
-                      <Button android:id="@+id/calc_key_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="C" android:textSize="15sp" android:backgroundTint="#475569"/>
-                      <Button android:id="@+id/calc_key_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="⌫" android:textSize="15sp" android:backgroundTint="#475569"/>
-                      <Button android:id="@+id/calc_key_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="(" android:textSize="15sp"/>
-                      <Button android:id="@+id/calc_key_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text=")" android:textSize="15sp"/>
+                      <Button android:id="@+id/calc_sci_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="sin" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="cos" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="tan" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="√" android:textSize="11sp"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_sci_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="ln" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="log" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="|x|" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="x²" android:textSize="11sp"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_sci_8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="xʸ" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="n!" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_10" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="π" android:textSize="11sp"/>
+                      <Button android:id="@+id/calc_sci_11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="e" android:textSize="11sp"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_sci_12" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="sin⁻¹" android:textSize="10sp"/>
+                      <Button android:id="@+id/calc_sci_13" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="cos⁻¹" android:textSize="10sp"/>
+                      <Button android:id="@+id/calc_sci_14" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="tan⁻¹" android:textSize="10sp"/>
+                      <Button android:id="@+id/calc_sci_15" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="۱/x" android:textSize="10sp"/>
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <Button android:id="@+id/calc_key_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="C" android:textSize="12sp"/>
+                      <Button android:id="@+id/calc_key_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="⌫" android:textSize="12sp"/>
+                      <Button android:id="@+id/calc_key_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="(" android:textSize="12sp"/>
+                      <Button android:id="@+id/calc_key_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text=")" android:textSize="12sp"/>
                   </LinearLayout>
                   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
                       <Button android:id="@+id/calc_key_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="7"/>
                       <Button android:id="@+id/calc_key_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="8"/>
                       <Button android:id="@+id/calc_key_6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="9"/>
-                      <Button android:id="@+id/calc_key_7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="÷" android:backgroundTint="#334155"/>
+                      <Button android:id="@+id/calc_key_7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="÷"/>
                   </LinearLayout>
                   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
                       <Button android:id="@+id/calc_key_8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="4"/>
                       <Button android:id="@+id/calc_key_9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="5"/>
                       <Button android:id="@+id/calc_key_10" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="6"/>
-                      <Button android:id="@+id/calc_key_11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="×" android:backgroundTint="#334155"/>
+                      <Button android:id="@+id/calc_key_11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="×"/>
                   </LinearLayout>
                   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
                       <Button android:id="@+id/calc_key_12" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="1"/>
                       <Button android:id="@+id/calc_key_13" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="2"/>
                       <Button android:id="@+id/calc_key_14" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="3"/>
-                      <Button android:id="@+id/calc_key_15" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="−" android:backgroundTint="#334155"/>
+                      <Button android:id="@+id/calc_key_15" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="−"/>
                   </LinearLayout>
                   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
                       <Button android:id="@+id/calc_key_16" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="±"/>
                       <Button android:id="@+id/calc_key_17" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="0"/>
                       <Button android:id="@+id/calc_key_18" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="."/>
-                      <Button android:id="@+id/calc_key_19" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="+" android:backgroundTint="#334155"/>
+                      <Button android:id="@+id/calc_key_19" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="+"/>
                   </LinearLayout>
                   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
                       <Button android:id="@+id/calc_key_20" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="=" android:textColor="#FFFFFF" android:backgroundTint="#059669"/>
@@ -7411,8 +7540,8 @@ jobs:
           cat > android/app/src/main/res/xml/parsis_calculator_widget_info.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:minWidth="230dp" android:minHeight="280dp"
-              android:targetCellWidth="4" android:targetCellHeight="5"
+              android:minWidth="280dp" android:minHeight="500dp"
+              android:targetCellWidth="5" android:targetCellHeight="7"
               android:updatePeriodMillis="0"
               android:initialLayout="@layout/widget_calculator"
               android:previewImage="@mipmap/ic_launcher"
