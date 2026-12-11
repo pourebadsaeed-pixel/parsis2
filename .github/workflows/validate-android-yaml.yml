@@ -14,4 +14,5 @@ jobs:
       - name: Install actionlint
         run: go install github.com/rhysd/actionlint/cmd/actionlint@latest
       - name: Validate Android workflow semantics
-        run: "$(go env GOPATH)/bin/actionlint" .github/workflows/android-build.yml
+        run: |
+          "$(go env GOPATH)/bin/actionlint" .github/workflows/android-build.yml
