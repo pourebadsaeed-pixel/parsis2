@@ -8,5 +8,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Parse Android workflow YAML
-        run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/android-build.yml"); puts "YAML syntax OK"'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Install actionlint
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@latest
+      - name: Validate Android workflow semantics
+        run: "$(go env GOPATH)/bin/actionlint" .github/workflows/android-build.yml
