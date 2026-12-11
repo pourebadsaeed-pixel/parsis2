@@ -282,24 +282,9 @@ function runSmsMigrations() {
         if (changed) saveSmsPatterns(patterns);
     } catch (e) { console.warn('[sms migrations]', e); }
 
-    try {
-        var inbox = getSmsInbox();
-        var inboxChanged = false;
-        var pendingRaws = {};
-        getPendingSms().forEach(function (p) { pendingRaws[p.raw] = true; });
-
-        inbox.forEach(function (s) {
-            if (s.status !== 'new') return;
-            if (pendingRaws[s.rawText]) s.status = '_delete_';
-            else s.status = 'ignored';
-            inboxChanged = true;
-        });
-
-        if (inboxChanged) {
-            var cleaned = inbox.filter(function (s) { return s.status !== '_delete_'; });
-            saveSmsInbox(cleaned);
-        }
-    } catch (e) { console.warn('[sms inbox migration]', e); }
+    /* پیامک‌های جدیدِ صندوق ورودی دادهٔ کاربر هستند؛ در شروع برنامه
+       نباید به‌صورت خودکار ignored شوند یا حذف شوند. پاک‌سازی قبلی باعث
+       ناپدیدشدن پیامک‌های تازه پس از راه‌اندازی مجدد می‌شد. */
 }
 
 function parseSignNumber(str) {
@@ -3428,6 +3413,32 @@ function smsRegisterFromNotification(payload) {
 }
 window.smsRegisterFromNotification = smsRegisterFromNotification;
 window.smsOpenPendingTab = smsOpenPendingTab;
+/* رویداد زنده‌ای که پیش از آماده‌شدن ماژول رسیده بود، اکنون پردازش شود. */
+setTimeout(function () {
+    try {
+        var queued = window.__PARSIS_QUEUED_SMS_EVENTS || [];
+        window.__PARSIS_QUEUED_SMS_EVENTS = [];
+        queued.forEach(function (item) {
+            handleMultipleIncomingSms(String(item.body || ''), 'android-queued', false, String(item.sender || ''));
+        });
+        if (queued.length) updateSmsBadge();
+    } catch (e) { console.warn('[sms queued events]', e); }
+}, 0);
+/* intent اعلان ممکن است پیش از آماده‌شدن ماژول SMS برسد؛ پس از تعریف توابع
+   آن را دقیقاً یک‌بار تحویل می‌گیریم. */
+setTimeout(function () {
+    try {
+        var pendingIntent = window.__PARSIS_PENDING_SMS_INTENT;
+        if (pendingIntent) {
+            window.__PARSIS_PENDING_SMS_INTENT = null;
+            smsRegisterFromNotification(pendingIntent);
+        }
+        if (window.__PARSIS_PENDING_SMS_OPEN) {
+            window.__PARSIS_PENDING_SMS_OPEN = false;
+            smsOpenPendingTab();
+        }
+    } catch (e) { console.warn('[sms notification intent]', e); }
+}, 0);
 
 window.matchBankAccountByBankName = matchBankAccountByBankName;
 window.findMatchingBankAccount = findMatchingBankAccount;

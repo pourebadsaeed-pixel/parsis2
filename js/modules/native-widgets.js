@@ -914,9 +914,22 @@
         if (!el) return;
         var P = getParsis();
         if (!P) { el.textContent = '— فقط در اپ اندروید'; el.style.color = '#64748b'; return; }
-        checkSmsPerm().then(function (st) {
-            if (st === 'granted') { el.textContent = '✅ دسترسی پیامک فعال است'; el.style.color = '#166534'; }
-            else { el.textContent = '⛔ دسترسی پیامک داده نشده'; el.style.color = '#b91c1c'; }
+        P.hasSmsPermission().then(function (r) {
+            var smsOk = !!(r && r.granted);
+            var notifOk = !!(r && r.notificationsGranted && r.notificationsEnabled);
+            if (!smsOk) {
+                el.textContent = '⛔ دسترسی دریافت/خواندن پیامک فعال نیست';
+                el.style.color = '#b91c1c';
+            } else if (!notifOk) {
+                el.textContent = '⚠️ دریافت پیامک فعال است؛ اعلان‌ها مجوز یا اجازه نمایش ندارند';
+                el.style.color = '#b45309';
+            } else {
+                el.textContent = '✅ دریافت پیامک و اعلان بانکی فعال است';
+                el.style.color = '#166534';
+            }
+        }).catch(function () {
+            el.textContent = '⚠️ وضعیت دسترسی پیامک قابل بررسی نیست';
+            el.style.color = '#b45309';
         });
     }
 

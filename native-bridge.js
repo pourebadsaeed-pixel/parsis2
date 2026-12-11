@@ -201,42 +201,85 @@
             try { live = DB.load('androidSmsLive', true) !== false; } catch (e0) {}
             if (!live) return;
             if (typeof window.handleMultipleIncomingSms === 'function') {
-                /* ✅ v2.7.5 — سرشمارهٔ فرستنده هم ارسال می‌شود (فیلتر الگو) */
+                /* سرشمارهٔ فرستنده هم ارسال می‌شود تا فیلتر الگو دقیق کار کند. */
                 window.handleMultipleIncomingSms(body, 'android', false, sender);
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
             } else if (typeof window.addSmsToInbox === 'function') {
                 window.addSmsToInbox(body, 'android');
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
+            } else {
+                window.__PARSIS_QUEUED_SMS_EVENTS = window.__PARSIS_QUEUED_SMS_EVENTS || [];
+                window.__PARSIS_QUEUED_SMS_EVENTS.push({body:body,sender:sender});
             }
         });
     } catch (e) { /* غیرفعال */ }
+
+    /* ---------- کلیک روی اعلان پیامک بانکی ----------
+       هم مسیر اپِ باز (event) و هم cold-start (smsConsumeIntent) را پوشش بده. */
+    function deliverSmsNotificationIntent(payload) {
+        var d = payload || {};
+        var body = String(d.body || '');
+        var sender = String(d.sender || '');
+        if (d.action === 'open') {
+            if (body && typeof window.handleMultipleIncomingSms === 'function') {
+                window.handleMultipleIncomingSms(body, 'notification-open', false, sender);
+            }
+            if (typeof window.smsOpenPendingTab === 'function') window.smsOpenPendingTab();
+            else window.__PARSIS_PENDING_SMS_OPEN = true;
+            return;
+        }
+        if (typeof window.smsRegisterFromNotification === 'function') {
+            window.smsRegisterFromNotification(d);
+        } else {
+            window.__PARSIS_PENDING_SMS_INTENT = d;
+        }
+    }
+    window.addEventListener('parsisSmsRegister', function (e) {
+        var d = (e && e.detail) ? e.detail : (e || {});
+        deliverSmsNotificationIntent(d);
+    });
+    function consumeSmsNotificationIntent() {
+        try {
+            var P = Plugins.Parsis;
+            if (!P || !P.smsConsumeIntent) return;
+            P.smsConsumeIntent().then(function (r) {
+                if (r && r.ok) deliverSmsNotificationIntent(r);
+            }).catch(function () {});
+        } catch (e) {}
+    }
+    setTimeout(consumeSmsNotificationIntent, 1800);
+    setTimeout(consumeSmsNotificationIntent, 5500);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') setTimeout(consumeSmsNotificationIntent, 700);
+    });
 
     /* کشیدن پیامک‌های ذخیره‌شده هنگام خاموشی اپ (بافر نیتیو) از دل حافظه */
     function pullSmsBuffer() {
         try {
             var P = Plugins.Parsis;
-            if (!P || !P.getSmsBuffer) return;
+            /* تا وقتی ماژول SMS آماده نشده بافر را پاک نکن؛ پیامک نباید گم شود. */
+            if (!P || !P.getSmsBuffer || typeof window.handleMultipleIncomingSms !== 'function') return;
             P.getSmsBuffer().then(function (res) {
                 var items = (res && res.items) || [];
                 if (!items.length) return;
+                var live = true;
+                try { live = DB.load('androidSmsLive', true) !== false; } catch (e0) {}
+                if (!live) return; /* بافر برای بعد از فعال‌سازی باقی بماند */
                 var added = 0;
                 for (var i = 0; i < items.length; i++) {
-                    var live = true;
-                    try { live = DB.load('androidSmsLive', true) !== false; } catch (e1) {}
-                    if (!live) break;
-                    if (typeof window.handleMultipleIncomingSms === 'function') {
-                        /* ✅ v2.7.5 — سرشمارهٔ بافر نیتیو هم پاس داده می‌شود */
-                        var r2 = window.handleMultipleIncomingSms(String(items[i].body || ''), 'android-buffer', false, String(items[i].sender || ''));
-                        if (r2 && r2.ok && (r2.matched + r2.unmatched) > 0) added++;
-                    } else if (typeof window.addSmsToInbox === 'function' && window.addSmsToInbox(String(items[i].body || ''), 'android-buffer').ok) added++;
+                    var r2 = window.handleMultipleIncomingSms(String(items[i].body || ''), 'android-buffer', false, String(items[i].sender || ''));
+                    if (r2 && (r2.ok || r2.duplicate || r2.notBank || r2.senderBlocked || r2.silentBlocked)) added++;
                 }
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
-                if (added > 0 && typeof showToast === 'function') showToast('📱 ' + 'پیامک بانکی جدید از حافظه اضافه شد (' + toFa(added) + ')');
+                if (added > 0 && typeof showToast === 'function') showToast('📱 پیامک‌های دریافتی از حافظه بررسی شدند (' + toFa(added) + ')');
+                /* فقط پس از پردازش توسط ماژول کامل SMS بافر پاک شود. */
                 try { P.clearSmsBuffer(); } catch (e2) {}
             }).catch(function () {});
         } catch (e) {}
     }
     setTimeout(pullSmsBuffer, 6000);
+    /* اگر ماژول SMS دیرتر آماده شود، بافر را دوره‌ای دوباره بررسی کن. */
+    setInterval(pullSmsBuffer, 10000);
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') setTimeout(pullSmsBuffer, 1500);
     });
