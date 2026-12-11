@@ -282,24 +282,9 @@ function runSmsMigrations() {
         if (changed) saveSmsPatterns(patterns);
     } catch (e) { console.warn('[sms migrations]', e); }
 
-    try {
-        var inbox = getSmsInbox();
-        var inboxChanged = false;
-        var pendingRaws = {};
-        getPendingSms().forEach(function (p) { pendingRaws[p.raw] = true; });
-
-        inbox.forEach(function (s) {
-            if (s.status !== 'new') return;
-            if (pendingRaws[s.rawText]) s.status = '_delete_';
-            else s.status = 'ignored';
-            inboxChanged = true;
-        });
-
-        if (inboxChanged) {
-            var cleaned = inbox.filter(function (s) { return s.status !== '_delete_'; });
-            saveSmsInbox(cleaned);
-        }
-    } catch (e) { console.warn('[sms inbox migration]', e); }
+    /* پیامک‌های جدیدِ صندوق ورودی دادهٔ کاربر هستند؛ در شروع برنامه
+       نباید به‌صورت خودکار ignored شوند یا حذف شوند. پاک‌سازی قبلی باعث
+       ناپدیدشدن پیامک‌های تازه پس از راه‌اندازی مجدد می‌شد. */
 }
 
 function parseSignNumber(str) {
