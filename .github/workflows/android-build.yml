@@ -2379,26 +2379,26 @@ jobs:
                  ------------------------------------------------------------ */
               private static boolean looksLikeBankSms(String sender, String body) {
                   try {
-                      if (sender != null) {
-                          String s = sender.replace("+", "").trim();
-                          /* بعضی سرشماره‌های خدماتی/بانکی ۱۰ تا ۱۵ رقم دارند. */
-                           if (s.length() >= 3 && s.length() <= 15) {
-                              boolean digits = true;
-                              for (int i = 0; i < s.length(); i++) {
-                                  char c = s.charAt(i);
-                                  if (c < '0' || c > '9') { digits = false; break; }
-                              }
-                              if (digits) return true;
-                          }
-                      }
-                      if (body == null || body.length() == 0) return false;
+                      if (body == null || body.trim().length() == 0) return false;
                       String norm = normalizeFa(body);
-                      String[] keys = {
-                          "ریال", "مبلغ", "مانده", "موجودی", "واریز", "برداشت", "تراکنش",
-                          "انتقال", "کارت به کارت", "سپرده", "شبا", "عابربانک", "بانک",
-                          "پرداخت", "دریافت", "شماره کارت", "خرید", "فروش"
+                      /* شرط اول: واژه «مانده» باید صریحاً در متن باشد؛ سرشماره به‌تنهایی کافی نیست. */
+                      if (!norm.contains("مانده")) return false;
+
+                      /* شرط دوم: نام بانک یا شناسه حساب/کارت/شبای برچسب‌دار در خود متن. */
+                      String[] banks = {
+                          "بانک ملی", "بانک سپه", "بانک صادرات", "بانک تجارت", "بانک ملت",
+                          "بانک کشاورزی", "بانک مسکن", "بانک پارسیان", "بانک سامان", "بانک رفاه",
+                          "بانک اقتصاد نوین", "بانک آینده", "بانک شهر", "بانک دی", "بانک سینا",
+                          "بانک گردشگری", "بانک صنعت و معدن", "بانک توسعه صادرات", "بانک ایران زمین",
+                          "بانک مهر ایران", "بانک خاورمیانه", "بانک کارآفرین", "پست بانک",
+                          "بانک رسالت", "بانک سرمایه", "بانک پاسارگاد", "بانک سپه"
                       };
-                      for (String k : keys) if (norm.contains(k)) return true;
+                      for (String bank : banks) if (norm.contains(bank)) return true;
+
+                      return java.util.regex.Pattern.compile(
+                          "(?:شماره\\s*حساب|شماره\\s*کارت|شماره\\s*شبا|حساب|کارت|شبا|\\bIR)\\s*[:：ـ-]?\\s*(?:IR)?[0-9۰-۹٠-٩][0-9۰-۹٠-٩\\s*.\\-]{3,}",
+                          java.util.regex.Pattern.CASE_INSENSITIVE
+                      ).matcher(norm).find();
                   } catch (Exception e) { /* بی‌اثر */ }
                   return false;
               }
