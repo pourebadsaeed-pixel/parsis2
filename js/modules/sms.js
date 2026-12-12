@@ -238,7 +238,7 @@ function addSmsToInbox(rawText, source) {
     var list = getSmsInbox();
     if (list.some(function (s) { return s.rawText === text; })) return { ok: false, reason: 'duplicate' };
     var parsed = parseBankSms(text);
-    if (!parsed.bankName && !parsed.amount && parsed.accountCandidates.length === 0) return { ok: false, reason: 'not-bank' };
+    if (!isBankSms(text)) return { ok: false, reason: 'not-bank' };
     var item = {
         id: uid(), rawText: text, source: source || 'manual', receivedAt: Date.now(),
         parsed: {
@@ -571,43 +571,44 @@ function bankAccountDigitsPresent(text) {
    پس هر پیامکی که «مانده/موجودی» ندارد، فارغ از فرستنده/الگو/ساختار،
    غیربانکی است و هیچ‌جای اپ (نه ثبت‌نشده، نه ردشده، نه مسدود) نمی‌رود.
    ============================================================ */
+/* پیامک فقط وقتی بانکی است که هم «مانده» داشته باشد و هم هویت حساب/بانک در متن مشخص باشد.
+   فرستنده، کد پیگیری، مبلغ یا الگوی ذخیره‌شده به‌تنهایی مجوز شناسایی نیست. */
+function hasBankAccountIdentity(text) {
+    var t = String(text || '').replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک');
+    if (!t) return false;
+
+    /* نام صریح بانک در متن */
+    var bankNames = 'ملی|سپهر|صادرات|تجارت|ملت|سپه|کشاورزی|مسکن|پارسیان|سامان|رفاه|اقتصاد\\s*نوین|آینده|شهر|دی|سینا|گردشگری|صنعت\\s*و\\s*معدن|توسعه\\s*صادرات|قوامین|حکمت|ایران\\s*زمین|مهر\\s*ایران|خاورمیانه|کارآفرین|پست\\s*بانک|رسالت|بلو|سرمایه';
+    if (new RegExp('بانک[\\s‌]?(?:' + bankNames + ')').test(t)) return true;
+
+    /* شماره/شناسهٔ حساب بانکی با برچسب مشخص؛ کد پیگیری بدون برچسب حساب پذیرفته نیست */
+    if (/(?:شماره[\s‌]*حساب|شماره[\s‌]*کارت|شماره[\s‌]*شبا|حساب|کارت|شبا|\bIR)\s*[:：ـ-]?\s*(?:IR)?[\d۰-۹٠-٩][\d۰-۹٠-٩\s*.\-]{3,}/i.test(t)) return true;
+
+    /* شمارهٔ حساب/کارت/شبای ثبت‌شده در تنظیمات کاربر */
+    try { if (typeof bankAccountDigitsPresent === 'function' && bankAccountDigitsPresent(t)) return true; } catch (e) {}
+    try { if (typeof matchBankAccountByBankName === 'function' && matchBankAccountByBankName(t)) return true; } catch (e2) {}
+    try { if (typeof findMatchingBankAccount === 'function' && findMatchingBankAccount(t)) return true; } catch (e3) {}
+    return false;
+}
+
 function isBankSms(text, sender) {
     if (!text) return false;
     var t = String(text).replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim();
-    if (t.length < 15) return false;
+    if (t.length < 8) return false;
     var num = normalizeDigits(t);
 
-    /* ---------- ۱) پیامک‌هایی که قطعاً بانکی نیستند ---------- */
+    /* پیام‌های خدماتی/تبلیغاتی/رمز یکبارمصرف هرگز پیامک بانکی تراکنشی نیستند */
     if (/کد\s*(ورود|تایید|تأیید|فعال\s*سازی|فعالسازی|احراز|ثبت\s*نام|امنیت)/.test(num)) return false;
     if (/رمز\s*(یک\s*بار|یکبار|پویا|دوم|موقت)/.test(num)) return false;
-    if (/\bOTP\b/i.test(num)) return false;
-    if (/one[\s-]?time\s*(password|code)/i.test(num)) return false;
+    if (/\bOTP\b/i.test(num) || /one[\s-]?time\s*(password|code)/i.test(num)) return false;
     if (/کد\s*(تخفیف|معرف|هدیه|پنل|سفارش|اشتراک|بازاریابی|ویژه)/.test(num)) return false;
     if (/قرعه\s*کشی|جایزه|هدیه|تخفیف|حراج|فروش\s*ویژه|پیشنهاد\s*ویژه|تبلیغ/.test(num)) return false;
     if (/نصب\s*اپلیکیشن|دانلود\s*اپلیکیشن|اپلیکیشن\s*را\s*دریافت|لینک\s*زیر|دانلود\s*از/.test(num)) return false;
-    if (/^\s*\D*\d{4,6}\D*\s*$/.test(num) && !/ریال|تومان|مبلغ|برداشت|واریز/.test(num)) return false;
 
-    /* ---------- ۲) شرط لازم شمارهٔ ۱: کلمهٔ «مانده/موجودی» ----------
-       بدون آن، پیامک بانکی نیست — حتی اگر الگو/سرشماره/شمارهٔ حساب بخورد */
-    if (!/مانده|موجودی/.test(num)) return false;
-
-    /* ---------- ۳) شرط لازم شمارهٔ ۲: سیگنال تراکنش ----------
-       واژه‌های تراکنش یا نشانهٔ +/− چسبیده به عدد (یا ترکیب هر دو) */
-    var numSign = num.replace(/[−–—ـ]/g, '-');
-    var hasDirWord = /واریز|برداشت|انتقالی|انتقال|پرداخت|دریافت|خرید|کسر|بستانکار|بدهکار|قسط/.test(numSign);
-    var hasSign = /[+]\s*[\d]|[\d]\s*[+]|[–-]\s*[\d]|[\d]\s*[–-]/.test(numSign);
-    if (!hasDirWord && !hasSign) return false;
-
-    /* ---------- ۴) تأیید نهایی: مبلغ (رقم سه‌رقمی به بالا) ---------- */
-    if (/\d{3,}/.test(num)) return true;
-
-    /* الگو/سرشمارهٔ ثبت‌شده/شمارهٔ حساب ذخیره‌شده (همگی بعد از عبور از
-       دو شرط «مانده» و «سیگنال تراکنش») */
-    try { if (typeof findMatchingSmsPattern === 'function' && findMatchingSmsPattern(t)) return true; } catch (e) {}
-    try { if (sender && typeof smsSenderRegistered === 'function' && smsSenderRegistered(loadSmsPatterns(), sender)) return true; } catch (e2) {}
-    try { if (bankAccountDigitsPresent(num)) return true; } catch (e3) {}
-
-    return false;
+    /* دو شرط لازم و مستقل: وجود «مانده» و هویت مشخص بانک/حساب */
+    if (!/مانده/.test(num)) return false;
+    if (!hasBankAccountIdentity(t)) return false;
+    return true;
 }
 
 function suggestAmount(text) {
@@ -2332,7 +2333,7 @@ function handleIncomingSms(text, source, force, sender) {
 
     /* ✅ v2.8.1 — سرشمارهٔ ثبت‌شده به isBankSms پاس داده می‌شود تا
        پیامک فرستندهٔ معتبر حتی اگر ساختار متنش کامل نبود، رد نشود */
-    if (!force && !isBankSms(t, snd)) return { ok: false, reason: 'not-bank' };
+    if (!isBankSms(t, snd)) return { ok: false, reason: 'not-bank' };
 
     /* ✅ v2.7.5 — فیلتر سرشماره: وقتی حداقل یک الگو سرشمارهٔ ثبت‌شده دارد،
        فقط پیامک‌های فرستنده‌همان سرشماره‌ها وارد می‌شوند؛ بقیه در
