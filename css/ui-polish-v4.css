@@ -317,3 +317,249 @@ select.period-badge {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ============================================================
+   UI Polish v4.1 — داشبورد مالی و نمودارها
+   فقط ظاهر و واکنش‌گرایی؛ بدون دستکاری محاسبات یا داده‌ها
+   ============================================================ */
+
+#page-dashboard .kpi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+#page-dashboard .kpi-card {
+  min-width: 0;
+  min-height: 132px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 18px 19px 17px 22px;
+  border-radius: 18px;
+  background:
+    linear-gradient(145deg, var(--card-solid), var(--card-alt));
+}
+#page-dashboard .kpi-card::before {
+  width: 4px;
+  background: var(--dash-kpi-accent, var(--gradient-accent));
+  opacity: .95;
+}
+#page-dashboard .kpi-card:nth-child(1) { --dash-kpi-accent: linear-gradient(180deg,#34b6a0,#0f766e); }
+#page-dashboard .kpi-card:nth-child(2) { --dash-kpi-accent: linear-gradient(180deg,#34d399,#059669); }
+#page-dashboard .kpi-card:nth-child(3) { --dash-kpi-accent: linear-gradient(180deg,#fb7185,#dc2626); }
+#page-dashboard .kpi-card:nth-child(4) { --dash-kpi-accent: linear-gradient(180deg,#60a5fa,#2563eb); }
+#page-dashboard .kpi-card .kpi-lbl {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  margin-bottom: 5px;
+  font-size: .79rem;
+  line-height: 1.65;
+}
+#page-dashboard .kpi-card .kpi-val {
+  min-width: 0;
+  font-size: clamp(1.02rem, 1.6vw, 1.42rem);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#page-dashboard .kpi-card .kpi-sub {
+  min-height: 22px;
+  font-size: .72rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* کارت‌های تحلیلی با ارتفاع و سربرگ یکپارچه */
+#page-dashboard .dash-cards-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+#page-dashboard .dash-card {
+  min-width: 0;
+  min-height: 190px;
+  padding: 19px;
+  border-radius: 19px;
+  overflow: hidden;
+}
+#page-dashboard .dash-card.dash-wide { grid-column: 1 / -1; }
+#page-dashboard .dash-card h3 {
+  min-height: 38px;
+  padding-bottom: 11px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--border);
+  font-size: .91rem;
+  line-height: 1.7;
+}
+#page-dashboard .dash-card > div[id] { min-width: 0; }
+
+/* دونات: نمودار در یک سمت و راهنمای خوانا در سمت دیگر */
+#page-dashboard .donut-wrap {
+  display: grid;
+  grid-template-columns: minmax(150px, 205px) minmax(0, 1fr);
+  align-items: center;
+  justify-content: stretch;
+  gap: 18px;
+  min-width: 0;
+}
+#page-dashboard .donut-wrap > svg {
+  display: block;
+  width: 100%;
+  max-width: 205px;
+  height: auto;
+  margin-inline: auto;
+  overflow: visible;
+}
+#page-dashboard .donut-legend {
+  width: 100%;
+  min-width: 0;
+  max-height: 245px;
+  gap: 7px;
+  overflow-y: auto;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+#page-dashboard .donut-legend .lg-item {
+  min-width: 0;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+}
+#page-dashboard .donut-legend .lg-item .lbl {
+  min-width: 0;
+  font-size: .78rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#page-dashboard .donut-legend .lg-item .val {
+  max-width: 54%;
+  font-size: .73rem;
+  line-height: 1.55;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* نمودارهای میله‌ای و روند شش‌ماهه */
+#page-dashboard .bar-chart {
+  min-width: 0;
+  gap: 10px;
+  height: 224px;
+  padding: 13px 8px 34px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+#page-dashboard .bar-group { min-width: 54px; }
+#page-dashboard .bar-pair { height: 168px; gap: 4px; }
+#page-dashboard .bar { width: 22px; border-radius: 7px 7px 3px 3px; }
+#page-dashboard .bar-lbl { font-size: .69rem; }
+#page-dashboard .mini-trend {
+  gap: 12px;
+  height: 174px;
+  padding: 14px 8px 32px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+#page-dashboard .mini-bar { min-width: 34px; }
+#page-dashboard .mini-bar-fill { max-width: 46px; border-radius: 8px 8px 3px 3px; }
+#page-dashboard .mini-lbl { font-size: .68rem; }
+#page-dashboard .mini-val { font-size: .64rem; }
+
+/* ردیف‌های فهرستی: جلوگیری از بیرون‌زدگی شرح و مبلغ */
+#page-dashboard .top-exp-list { gap: 7px; min-width: 0; }
+#page-dashboard .top-exp-item {
+  min-width: 0;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  line-height: 1.65;
+}
+#page-dashboard .top-exp-item .name {
+  min-width: 0;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+#page-dashboard .top-exp-item .amt {
+  flex: 0 0 auto;
+  max-width: 48%;
+  font-size: .78rem;
+  line-height: 1.55;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#page-dashboard .top-exp-item .muted {
+  flex: 0 0 auto;
+  max-width: 100%;
+  line-height: 1.5;
+}
+#page-dashboard .widget-empty {
+  min-height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 13px;
+  background: var(--card-alt);
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.8;
+}
+
+/* تبلت */
+@media (max-width: 900px) {
+  #page-dashboard .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #page-dashboard .donut-wrap {
+    grid-template-columns: minmax(130px, 175px) minmax(0, 1fr);
+    gap: 12px;
+  }
+  #page-dashboard .donut-wrap > svg { max-width: 175px; }
+  #page-dashboard .dash-cards-grid { gap: 13px; }
+}
+
+/* موبایل: دو شاخص در هر ردیف و نمودارهای تمام‌عرض */
+@media (max-width: 620px) {
+  #page-dashboard .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  #page-dashboard .kpi-card {
+    min-height: 118px;
+    padding: 14px 13px 13px 16px;
+    border-radius: 15px;
+  }
+  #page-dashboard .kpi-card .kpi-lbl { font-size: .72rem; }
+  #page-dashboard .kpi-card .kpi-val { font-size: clamp(.92rem, 4vw, 1.2rem); }
+  #page-dashboard .kpi-card .kpi-sub { font-size: .66rem; }
+  #page-dashboard .dash-cards-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #page-dashboard .dash-card,
+  #page-dashboard .dash-card.dash-wide { grid-column: 1; padding: 15px; min-height: 0; }
+  #page-dashboard .donut-wrap {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 12px;
+  }
+  #page-dashboard .donut-wrap > svg { max-width: 190px; }
+  #page-dashboard .donut-legend {
+    max-height: 220px;
+    width: 100%;
+  }
+  #page-dashboard .donut-legend .lg-item { padding: 8px 9px; }
+  #page-dashboard .bar-chart { height: 210px; padding-bottom: 32px; }
+  #page-dashboard .mini-trend { height: 164px; gap: 8px; }
+  #page-dashboard .top-exp-item { gap: 8px; padding: 9px 10px; }
+}
+
+/* موبایل خیلی کوچک */
+@media (max-width: 360px) {
+  #page-dashboard .kpi-card { padding: 12px 10px 11px 13px; }
+  #page-dashboard .kpi-card .kpi-lbl { font-size: .67rem; }
+  #page-dashboard .kpi-card .kpi-val { font-size: .9rem; }
+  #page-dashboard .top-exp-item .amt { max-width: 44%; font-size: .7rem; }
+  #page-dashboard .donut-legend .lg-item .val { max-width: 48%; font-size: .68rem; }
+}
