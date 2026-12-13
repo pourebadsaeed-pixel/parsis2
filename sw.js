@@ -1,7 +1,7 @@
 /* ============================================================
    پارسیس — Service Worker
    مسیر: sw.js
-   نسخه: v50
+   نسخه: v81
 
    استراتژی کش:
      • HTML       → Network-First (فوری به‌روز، آفلاین fallback)
@@ -19,7 +19,7 @@
    ============================================================ */
 'use strict';
 
-const CACHE_VERSION = 'v80';
+const CACHE_VERSION = 'v81';
 const CACHE_NAME    = 'parsis-' + CACHE_VERSION;
 const OFFLINE_URL   = './offline.html';
 
@@ -34,6 +34,7 @@ const PRECACHE_ASSETS = [
     './css/components.css',
     './css/calendar.css',
     './css/theme-v3.css',
+    './css/ui-polish-v4.css',
     './fonts/vazirmatn-arabic.woff2',
     './fonts/vazirmatn-latin.woff2',
     './js/app.js',

@@ -1,0 +1,319 @@
+/* ============================================================
+   پارسیس — پرداخت رابط کاربری (UI Polish v4)
+   لایهٔ ظاهری مستقل؛ بدون تغییر در منطق فرم‌ها و حسابداری
+   ============================================================ */
+
+:root {
+  --ui-radius-sm: 10px;
+  --ui-radius-md: 14px;
+  --ui-radius-lg: 20px;
+  --ui-shadow-card: 0 3px 14px rgba(15, 23, 42, 0.055), 0 1px 3px rgba(15, 23, 42, 0.035);
+  --ui-shadow-card-hover: 0 10px 28px rgba(15, 23, 42, 0.085), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --ui-focus-ring: 0 0 0 3px var(--primary-soft);
+}
+
+body {
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+}
+
+#app { min-height: 100vh; }
+
+/* نوار بالایی: فشرده‌تر، مرتب‌تر و با کنترل‌های هم‌ارتفاع */
+.topbar {
+  min-height: 72px;
+  padding: 12px 20px;
+  gap: 12px;
+  box-shadow: 0 5px 22px rgba(15, 23, 42, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+.topbar::before { opacity: 0.55; }
+.icon-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.icon-btn:hover { transform: translateY(-1px); }
+.date-info {
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+select.period-badge {
+  min-height: 42px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+/* منوی کناری: فاصله‌گذاری منظم و حالت انتخاب واضح‌تر */
+.sidebar {
+  border-left: 1px solid var(--border);
+  box-shadow: -16px 0 42px rgba(15, 23, 42, 0.16);
+}
+.sidebar-head { padding: 18px 20px; }
+.sidebar-search { padding: 14px 12px; }
+.sidebar-search input {
+  min-height: 44px;
+  border-radius: 13px;
+  background: var(--card-alt);
+}
+.sidebar-actions { gap: 6px; flex-wrap: wrap; }
+.sidebar-actions .mini-btn { min-height: 36px; border: 1px solid var(--border); }
+.nav-group { margin-bottom: 8px; }
+.nav-group-title {
+  min-height: 46px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+.nav-group-items { gap: 3px; padding: 7px 2px; }
+.nav-group-items button {
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+}
+.nav-group-items button.active {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset -3px 0 0 rgba(255, 255, 255, 0.58);
+}
+
+/* فضای اصلی و عنوان صفحه */
+.content {
+  width: 100%;
+  max-width: 1440px;
+  padding: clamp(16px, 2.2vw, 28px);
+}
+.page > h2 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  -webkit-text-fill-color: currentColor;
+  font-size: clamp(1.15rem, 1.8vw, 1.45rem);
+  line-height: 1.55;
+  letter-spacing: 0;
+  margin: 0 0 22px;
+  padding: 0 2px 13px;
+}
+.page > h2::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  width: 56px;
+  height: 3px;
+  border-radius: 4px;
+  background: var(--gradient-accent);
+}
+
+/* کارت‌ها: یکدست، سبک و با عمق بصری کنترل‌شده */
+.card {
+  padding: 20px;
+  border-radius: var(--ui-radius-lg);
+  border: 1px solid var(--border);
+  box-shadow: var(--ui-shadow-card);
+  transition: box-shadow 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+.card:hover {
+  box-shadow: var(--ui-shadow-card-hover);
+  border-color: var(--border-strong);
+}
+.home-grid { gap: 16px; }
+.home-grid .widget-card {
+  padding: 20px;
+  border-radius: var(--ui-radius-lg);
+  min-width: 0;
+}
+.home-grid .widget-card:hover { transform: translateY(-2px); }
+.home-grid .widget-card h3,
+.dash-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding-bottom: 12px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--border);
+  color: var(--primary-dark);
+  font-size: 0.94rem;
+  font-weight: 850;
+  line-height: 1.6;
+}
+.kpi-grid { gap: 16px; }
+.kpi-card {
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--ui-shadow-card);
+}
+.kpi-card:hover { box-shadow: var(--ui-shadow-card-hover); }
+.kpi-card .kpi-val { line-height: 1.5; }
+
+/* تب‌های فرم و صفحهٔ خانه */
+.tabs {
+  gap: 6px;
+  padding: 5px;
+  border-radius: 15px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab-btn {
+  flex: 0 0 auto;
+  min-height: 42px;
+  min-width: 104px;
+  padding: 9px 15px;
+  border-radius: 11px;
+  white-space: nowrap;
+}
+.home-page-tabs {
+  gap: 7px;
+  padding: 5px;
+  margin-bottom: 18px;
+  border-radius: 16px;
+}
+.home-page-tab {
+  max-width: none;
+  min-height: 42px;
+  border-radius: 12px;
+}
+.home-page-tab.active { box-shadow: 0 4px 12px rgba(15, 23, 42, 0.13); }
+
+/* ورودی‌ها: خواناتر با سطح فوکوس مشترک */
+.field { margin-bottom: 16px; }
+.field > label {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 800;
+  margin-bottom: 7px;
+}
+.field input,
+.field select,
+.field textarea,
+.sidebar-search input,
+.filter-input {
+  border-radius: 12px;
+}
+.field input,
+.field select,
+.field textarea {
+  min-height: 44px;
+  border-width: 1px;
+  border-color: var(--border-strong);
+  box-shadow: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+.field textarea { min-height: 96px; }
+.field input:hover,
+.field select:hover,
+.field textarea:hover { border-color: var(--primary); }
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.sidebar-search input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: var(--ui-focus-ring);
+}
+.field input[readonly] {
+  border-color: var(--border);
+  background: var(--primary-soft);
+}
+
+/* دکمه‌ها: اندازهٔ لمسی مناسب و بازخورد آرام */
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  min-height: 42px;
+  border-radius: 12px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.btn-primary { box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); }
+.btn-primary:hover { box-shadow: 0 7px 18px rgba(15, 23, 42, 0.16); }
+.btn-secondary { border: 1px solid var(--border-strong); }
+.icon-btn:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-danger:focus-visible,
+.tab-btn:focus-visible,
+.home-page-tab:focus-visible,
+.nav-group-items button:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* جدول‌ها: خطوط ملایم‌تر و خوانایی بهتر در صفحات پرتراکنش */
+.table-wrap {
+  border-radius: 15px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.035);
+}
+.data-table,
+.report-table { font-size: 0.84rem; }
+.data-table th,
+.report-table thead th {
+  padding: 13px 15px;
+  letter-spacing: 0;
+}
+.data-table td,
+.report-table td {
+  padding: 12px 15px;
+  line-height: 1.65;
+}
+.data-table tbody tr,
+.report-table tbody tr { transition: background-color 140ms ease; }
+
+/* پنجره‌ها و اعلان‌ها */
+.modal {
+  border-radius: 22px;
+  box-shadow: 0 22px 65px rgba(15, 23, 42, 0.2);
+}
+.modal-head { border-radius: 21px 21px 0 0; }
+.toast { border-radius: 14px; }
+
+/* نمایشگرهای کوچک */
+@media (max-width: 760px) {
+  .content { padding: 14px 12px 22px; }
+  .card { padding: 16px; }
+  .home-grid { gap: 12px; }
+  .home-grid .widget-card { padding: 16px; }
+  .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; }
+  .kpi-card { padding: 15px; }
+}
+@media (max-width: 520px) {
+  .topbar { min-height: 62px; padding: 8px 9px; gap: 7px; }
+  .icon-btn { width: 39px; height: 39px; border-radius: 12px; }
+  .date-info { min-height: 40px; padding: 5px 7px; gap: 5px; border-radius: 11px; }
+  .date-line.jalali { font-size: 0.72rem; }
+  .date-line.greg { font-size: 0.62rem; }
+  select.period-badge { min-height: 39px; border-radius: 11px; }
+  .content { padding: 12px 10px 20px; }
+  .page > h2 { margin-bottom: 17px; padding-bottom: 10px; }
+  .tabs { margin-bottom: 13px; }
+  .tab-btn { min-height: 40px; min-width: 94px; padding: 8px 12px; font-size: 0.8rem; }
+  .home-page-tabs { margin-bottom: 13px; }
+  .home-page-tab { min-height: 40px; padding: 7px 9px; font-size: 0.76rem; }
+  .data-table th, .data-table td,
+  .report-table th, .report-table td { padding: 10px 11px; }
+}
+@media (max-width: 360px) {
+  .topbar { gap: 5px; padding-inline: 6px; }
+  .icon-btn { width: 36px; height: 36px; }
+  .date-info { padding-inline: 5px; }
+  .date-line.jalali { font-size: 0.67rem; }
+  .date-line.greg { font-size: 0.58rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
