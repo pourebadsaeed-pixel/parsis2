@@ -587,43 +587,26 @@ function bankAccountDigitsPresent(text) {
    غیربانکی است و هیچ‌جای اپ (نه ثبت‌نشده، نه ردشده، نه مسدود) نمی‌رود.
    ============================================================ */
 function isBankSms(text, sender) {
-    if (!text) return false;
-    var t = String(text).replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim();
-    if (t.length < 15) return false;
-    var num = normalizeDigits(t);
+    if (text == null) return false;
+    /* قانون قطعی شناسایی پیامک بانکی: وجود «مانده» در متن.
+       نویسه‌های نامرئی و شکل عربی حروف/اعداد پیش از بررسی یکسان‌سازی می‌شوند. */
+    var raw = String(text)
+        .replace(/[يى]/g, 'ی')
+        .replace(/[ك]/g, 'ک')
+        .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C\uFEFF\u00AD\u0640]/g, '');
+    var num = normalizeDigits(raw);
+    if (!num || !/مانده/.test(num)) return false;
 
-    /* ---------- ۱) پیامک‌هایی که قطعاً بانکی نیستند ---------- */
+    /* پیامک‌های رمز، ورود، تبلیغات و پیام‌های غیرتراکنشی همچنان رد می‌شوند. */
     if (/کد\s*(ورود|تایید|تأیید|فعال\s*سازی|فعالسازی|احراز|ثبت\s*نام|امنیت)/.test(num)) return false;
     if (/رمز\s*(یک\s*بار|یکبار|پویا|دوم|موقت)/.test(num)) return false;
-    if (/\bOTP\b/i.test(num)) return false;
-    if (/one[\s-]?time\s*(password|code)/i.test(num)) return false;
+    if (/\bOTP\b/i.test(num) || /one[\s-]?time\s*(password|code)/i.test(num)) return false;
     if (/کد\s*(تخفیف|معرف|هدیه|پنل|سفارش|اشتراک|بازاریابی|ویژه)/.test(num)) return false;
     if (/قرعه\s*کشی|جایزه|هدیه|تخفیف|حراج|فروش\s*ویژه|پیشنهاد\s*ویژه|تبلیغ/.test(num)) return false;
     if (/نصب\s*اپلیکیشن|دانلود\s*اپلیکیشن|اپلیکیشن\s*را\s*دریافت|لینک\s*زیر|دانلود\s*از/.test(num)) return false;
-    if (/^\s*\D*\d{4,6}\D*\s*$/.test(num) && !/ریال|تومان|مبلغ|برداشت|واریز/.test(num)) return false;
-
-    /* ---------- ۲) شرط لازم شمارهٔ ۱: کلمهٔ «مانده/موجودی» ----------
-       بدون آن، پیامک بانکی نیست — حتی اگر الگو/سرشماره/شمارهٔ حساب بخورد */
-    if (!/مانده|موجودی/.test(num)) return false;
-
-    /* ---------- ۳) شرط لازم شمارهٔ ۲: سیگنال تراکنش ----------
-       واژه‌های تراکنش یا نشانهٔ +/− چسبیده به عدد (یا ترکیب هر دو) */
-    var numSign = num.replace(/[−–—ـ]/g, '-');
-    var hasDirWord = /واریز|برداشت|انتقالی|انتقال|پرداخت|دریافت|خرید|کسر|بستانکار|بدهکار|قسط/.test(numSign);
-    var hasSign = /[+]\s*[\d]|[\d]\s*[+]|[–-]\s*[\d]|[\d]\s*[–-]/.test(numSign);
-    if (!hasDirWord && !hasSign) return false;
-
-    /* ---------- ۴) تأیید نهایی: مبلغ (رقم سه‌رقمی به بالا) ---------- */
-    if (/\d{3,}/.test(num)) return true;
-
-    /* الگو/سرشمارهٔ ثبت‌شده/شمارهٔ حساب ذخیره‌شده (همگی بعد از عبور از
-       دو شرط «مانده» و «سیگنال تراکنش») */
-    try { if (typeof findMatchingSmsPattern === 'function' && findMatchingSmsPattern(t)) return true; } catch (e) {}
-    try { if (sender && typeof smsSenderRegistered === 'function' && smsSenderRegistered(loadSmsPatterns(), sender)) return true; } catch (e2) {}
-    try { if (bankAccountDigitsPresent(num)) return true; } catch (e3) {}
-
-    return false;
+    return true;
 }
+
 
 function suggestAmount(text) {
     var t = normalizeDigits(String(text || ''));

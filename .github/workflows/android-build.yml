@@ -188,34 +188,43 @@ jobs:
               private static final String SMS_PREFS = "parsis_sms";
               private static final String SMS_BUFFER = "buffer";
 
-              /* ✅ v2.8.16 — درخواست یک‌بارهٔ مجوز نوتیفیکیشن (اندروید ۱۳+) چند لحظه بعد از بالا آمدن اپ؛
-                 بدون این مجوز نوتیف پیامک‌های بانکی (و آلارم‌ها) بی‌صدا حذف می‌شوند */
+              /* مجوز اعلان اندروید ۱۳+: اگر Activity هنوز آماده نباشد، درخواست برای اجرای بعدی حفظ می‌شود. */
               @Override
               public void load() {
                   super.load();
                   try {
                       final Context ctx0 = getContext();
-                      if (ctx0 != null && Build.VERSION.SDK_INT >= 33
-                              && ContextCompat.checkSelfPermission(ctx0, Manifest.permission.POST_NOTIFICATIONS)
-                                 != PackageManager.PERMISSION_GRANTED) {
-                          final SharedPreferences sp0 = ctx0.getSharedPreferences(SMS_PREFS, Context.MODE_PRIVATE);
-                          if (!sp0.getBoolean("notifPermAsked", false)) {
-                              sp0.edit().putBoolean("notifPermAsked", true).apply();
-                              new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
-                                  @Override
-                                  public void run() {
-                                      try {
-                                          android.app.Activity act0 = getActivity();
-                                          if (act0 != null && ContextCompat.checkSelfPermission(act0,
-                                                  Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                                              ActivityCompat.requestPermissions(act0,
-                                                      new String[]{Manifest.permission.POST_NOTIFICATIONS}, SMS_NOTIF_REQ);
-                                          }
-                                      } catch (Exception e) { /* بی‌اثر */ }
-                                  }
-                              }, 3500);
-                          }
+                      if (ctx0 == null || Build.VERSION.SDK_INT < 33) return;
+                      final SharedPreferences sp0 = ctx0.getSharedPreferences(SMS_PREFS, Context.MODE_PRIVATE);
+                      if (ContextCompat.checkSelfPermission(ctx0, Manifest.permission.POST_NOTIFICATIONS)
+                              == PackageManager.PERMISSION_GRANTED) {
+                          sp0.edit().putBoolean("notifPermAsked", true).apply();
+                          return;
                       }
+                      if (sp0.getBoolean("notifPermAsked", false)) return;
+
+                      new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                          @Override
+                          public void run() {
+                              try {
+                                  android.app.Activity act0 = getActivity();
+                                  /* در نبود Activity چیزی ثبت نکن؛ load در اجرای بعدی دوباره تلاش می‌کند. */
+                                  if (act0 == null) return;
+                                  if (ContextCompat.checkSelfPermission(act0, Manifest.permission.POST_NOTIFICATIONS)
+                                          == PackageManager.PERMISSION_GRANTED) {
+                                      act0.getSharedPreferences(SMS_PREFS, Context.MODE_PRIVATE)
+                                              .edit().putBoolean("notifPermAsked", true).apply();
+                                      return;
+                                  }
+                                  SharedPreferences prefs = act0.getSharedPreferences(SMS_PREFS, Context.MODE_PRIVATE);
+                                  if (prefs.getBoolean("notifPermAsked", false)) return;
+                                  ActivityCompat.requestPermissions(act0,
+                                          new String[]{Manifest.permission.POST_NOTIFICATIONS}, SMS_NOTIF_REQ);
+                                  /* فقط بعد از فرستادن واقعی درخواست، پرچم ثبت می‌شود. */
+                                  prefs.edit().putBoolean("notifPermAsked", true).apply();
+                              } catch (Exception e) { /* بی‌اثر؛ در اجرای بعدی دوباره تلاش می‌شود */ }
+                          }
+                      }, 3500);
                   } catch (Exception e) { /* بی‌اثر */ }
               }
 
@@ -2379,28 +2388,51 @@ jobs:
                  ------------------------------------------------------------ */
               private static boolean looksLikeBankSms(String sender, String body) {
                   try {
-                      if (body == null || body.trim().length() == 0) return false;
-                      String norm = normalizeFa(body);
-                      /* شرط اول: واژه «مانده» باید صریحاً در متن باشد؛ سرشماره به‌تنهایی کافی نیست. */
-                      if (!norm.contains("مانده")) return false;
+                      String norm = normalizeSmsBody(body);
+                      if (norm.length() == 0 || !norm.contains("مانده")) return false;
 
-                      /* شرط دوم: نام بانک یا شناسه حساب/کارت/شبای برچسب‌دار در خود متن. */
-                      String[] banks = {
-                          "بانک ملی", "بانک سپه", "بانک صادرات", "بانک تجارت", "بانک ملت",
-                          "بانک کشاورزی", "بانک مسکن", "بانک پارسیان", "بانک سامان", "بانک رفاه",
-                          "بانک اقتصاد نوین", "بانک آینده", "بانک شهر", "بانک دی", "بانک سینا",
-                          "بانک گردشگری", "بانک صنعت و معدن", "بانک توسعه صادرات", "بانک ایران زمین",
-                          "بانک مهر ایران", "بانک خاورمیانه", "بانک کارآفرین", "پست بانک",
-                          "بانک رسالت", "بانک سرمایه", "بانک پاسارگاد", "بانک سپه"
+                      /* فیلترهای صریحِ پیامک‌های غیرتراکنشی؛ نام بانک/شماره حساب اجباری نیست. */
+                      String[] excluded = {
+                          "کد\\s*(ورود|تایید|تأیید|فعال\\s*سازی|فعالسازی|احراز|ثبت\\s*نام|امنیت)",
+                          "رمز\\s*(یک\\s*بار|یکبار|پویا|دوم|موقت)",
+                          "\\bOTP\\b",
+                          "one[\\s-]?time\\s*(password|code)",
+                          "کد\\s*(تخفیف|معرف|هدیه|پنل|سفارش|اشتراک|بازاریابی|ویژه)",
+                          "قرعه\\s*کشی|جایزه|هدیه|تخفیف|حراج|فروش\\s*ویژه|پیشنهاد\\s*ویژه|تبلیغ",
+                          "نصب\\s*اپلیکیشن|دانلود\\s*اپلیکیشن|اپلیکیشن\\s*را\\s*دریافت|لینک\\s*زیر|دانلود\\s*از"
                       };
-                      for (String bank : banks) if (norm.contains(bank)) return true;
-
-                      return java.util.regex.Pattern.compile(
-                          "(?:شماره\\s*حساب|شماره\\s*کارت|شماره\\s*شبا|حساب|کارت|شبا|\\bIR)\\s*[:：ـ-]?\\s*(?:IR)?[0-9۰-۹٠-٩][0-9۰-۹٠-٩\\s*.\\-]{3,}",
-                          java.util.regex.Pattern.CASE_INSENSITIVE
-                      ).matcher(norm).find();
+                      for (String pattern : excluded) {
+                          if (java.util.regex.Pattern.compile(pattern, java.util.regex.Pattern.CASE_INSENSITIVE)
+                                  .matcher(norm).find()) return false;
+                      }
+                      return true;
                   } catch (Exception e) { /* بی‌اثر */ }
                   return false;
+              }
+
+              /* یکسان‌سازی حروف و ارقام فارسی/عربی و حذف کنترل‌کاراکترهای نامرئی */
+              private static String normalizeSmsBody(String s) {
+                  if (s == null) return "";
+                  StringBuilder out = new StringBuilder(s.length());
+                  for (int i = 0; i < s.length(); i++) {
+                      char ch = s.charAt(i);
+                      if ((ch >= '\u06F0' && ch <= '\u06F9') || (ch >= '\u0660' && ch <= '\u0669')) {
+                          int digit = (ch >= '\u06F0' && ch <= '\u06F9') ? ch - '\u06F0' : ch - '\u0660';
+                          ch = (char) ('0' + digit);
+                      } else if (ch == '\u064A' || ch == '\u0649') {
+                          ch = '\u06CC';
+                      } else if (ch == '\u0643') {
+                          ch = '\u06A9';
+                      }
+                      if ((ch >= '\u200B' && ch <= '\u200F') ||
+                          (ch >= '\u202A' && ch <= '\u202E') ||
+                          (ch >= '\u2066' && ch <= '\u2069') ||
+                          ch == '\u061C' || ch == '\uFEFF' || ch == '\u00AD' || ch == '\u0640') {
+                          continue;
+                      }
+                      out.append(ch);
+                  }
+                  return out.toString().trim();
               }
 
               /* نرمال‌سازی عربی→فارسی (ي→ی، ك→ک) */

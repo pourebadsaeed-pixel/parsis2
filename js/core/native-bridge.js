@@ -188,25 +188,27 @@
         });
     } catch (e) { /* App plugin در دسترس نیست */ }
 
-    /* ---------- ۵. پیامک‌های بانکی ورودی (اندروید) ----------
-       ✅ v2.0.6 — پیامک زنده مستقیماً به فهرست «ثبت نشده‌ها» می‌رود */
+    /* ---------- ۵. دریافت زندهٔ پیامک‌های ورودی ---------- */
     try {
         window.addEventListener('parsisSmsReceived', function (e) {
             var d = (e && e.detail) ? e.detail : {};
-            /* Capacitor داده رویداد را مستقیماً روی شیء رویداد هم می‌گذارد */
             var body = String(d.body || (e && e.body) || '');
             var sender = String(d.sender || (e && e.sender) || '').trim();
             if (!body) return;
             var live = true;
             try { live = DB.load('androidSmsLive', true) !== false; } catch (e0) {}
             if (!live) return;
+
             if (typeof window.handleMultipleIncomingSms === 'function') {
-                /* ✅ v2.7.5 — سرشمارهٔ فرستنده هم ارسال می‌شود (فیلتر الگو) */
                 window.handleMultipleIncomingSms(body, 'android', false, sender);
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
-            } else if (typeof window.addSmsToInbox === 'function') {
-                window.addSmsToInbox(body, 'android');
-                if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
+            } else {
+                /* رویداد تا آماده‌شدن ماژول SMS در حافظهٔ صف نگه داشته می‌شود. */
+                window.__PARSIS_QUEUED_SMS_EVENTS = window.__PARSIS_QUEUED_SMS_EVENTS || [];
+                window.__PARSIS_QUEUED_SMS_EVENTS.push({ body: body, sender: sender });
+                if (window.__PARSIS_QUEUED_SMS_EVENTS.length > 100) {
+                    window.__PARSIS_QUEUED_SMS_EVENTS.splice(0, window.__PARSIS_QUEUED_SMS_EVENTS.length - 100);
+                }
             }
         });
     } catch (e) { /* غیرفعال */ }
@@ -221,6 +223,8 @@
         try {
             if (d && d.action === 'register' && typeof window.smsRegisterFromNotification === 'function') {
                 window.smsRegisterFromNotification(d);
+            } else if (d && d.action === 'register') {
+                window.__PARSIS_PENDING_SMS_INTENT = d;
             } else if (d && d.action === 'open') {
                 /* لمس بدنهٔ نوتیف → صفحهٔ پیامک‌ها/«ثبت نشده‌ها» */
                 if (typeof window.smsOpenPendingTab === 'function') window.smsOpenPendingTab();
@@ -262,32 +266,55 @@
         if (document.visibilityState === 'visible') setTimeout(consumeSmsNotifIntent, 1500);
     });
 
-    /* کشیدن پیامک‌های ذخیره‌شده هنگام خاموشی اپ (بافر نیتیو) از دل حافظه */
+    /* پیامک‌های دریافت‌شده در زمان بسته/در حال راه‌اندازی بودن اپ */
+    var _smsBufferPulling = false;
     function pullSmsBuffer() {
         try {
             var P = Plugins.Parsis;
-            if (!P || !P.getSmsBuffer) return;
+            /* تا پردازشگر اصلی آماده نشده، بافر نیتیو را حتی نخوان/پاک نکن. */
+            if (!P || !P.getSmsBuffer || typeof window.handleMultipleIncomingSms !== 'function') return;
+            if (_smsBufferPulling) return;
+            _smsBufferPulling = true;
+
             P.getSmsBuffer().then(function (res) {
                 var items = (res && res.items) || [];
-                if (!items.length) return;
-                var added = 0;
+                if (!items.length) return null;
+
+                var live = true;
+                try { live = DB.load('androidSmsLive', true) !== false; } catch (e0) {}
+                if (!live) return null; /* بافر برای بعد از فعال‌سازی باقی بماند */
+
+                var processed = 0;
                 for (var i = 0; i < items.length; i++) {
-                    var live = true;
-                    try { live = DB.load('androidSmsLive', true) !== false; } catch (e1) {}
-                    if (!live) break;
-                    if (typeof window.handleMultipleIncomingSms === 'function') {
-                        /* ✅ v2.7.5 — سرشمارهٔ بافر نیتیو هم پاس داده می‌شود */
-                        var r2 = window.handleMultipleIncomingSms(String(items[i].body || ''), 'android-buffer', false, String(items[i].sender || ''));
-                        if (r2 && r2.ok && (r2.matched + r2.unmatched) > 0) added++;
-                    } else if (typeof window.addSmsToInbox === 'function' && window.addSmsToInbox(String(items[i].body || ''), 'android-buffer').ok) added++;
+                    var r = window.handleMultipleIncomingSms(
+                        String(items[i].body || ''),
+                        'android-buffer',
+                        false,
+                        String(items[i].sender || '')
+                    );
+                    if (r && (r.ok || r.duplicate || r.notBank || r.senderBlocked || r.silentBlocked ||
+                              r.reason === 'sender-not-registered' || r.reason === 'sender-blocked')) processed++;
                 }
+
                 if (typeof window.updateSmsBadge === 'function') window.updateSmsBadge();
-                if (added > 0 && typeof showToast === 'function') showToast('📱 ' + 'پیامک بانکی جدید از حافظه اضافه شد (' + toFa(added) + ')');
-                try { P.clearSmsBuffer(); } catch (e2) {}
-            }).catch(function () {});
-        } catch (e) {}
+                if (processed > 0 && typeof showToast === 'function') {
+                    showToast('📱 پیامک‌های دریافتی از حافظه بررسی شدند (' + toFa(processed) + ')');
+                }
+                /* فقط پس از پردازش موفق کل فهرست بافر پاک می‌شود. */
+                if (typeof P.clearSmsBuffer === 'function') return P.clearSmsBuffer();
+                return null;
+            }).catch(function (err) {
+                console.warn('[sms buffer] retry required', err);
+            }).then(function () {
+                _smsBufferPulling = false;
+            });
+        } catch (e) {
+            _smsBufferPulling = false;
+            console.warn('[sms buffer]', e);
+        }
     }
     setTimeout(pullSmsBuffer, 6000);
+    setInterval(pullSmsBuffer, 10000);
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') setTimeout(pullSmsBuffer, 1500);
     });

@@ -592,24 +592,26 @@ function hasBankAccountIdentity(text) {
 }
 
 function isBankSms(text, sender) {
-    if (!text) return false;
-    var t = String(text).replace(/[يى]/g, 'ی').replace(/[ك]/g, 'ک').trim();
-    if (t.length < 8) return false;
-    var num = normalizeDigits(t);
+    if (text == null) return false;
+    /* قانون قطعی شناسایی پیامک بانکی: وجود «مانده» در متن.
+       نویسه‌های نامرئی و شکل عربی حروف/اعداد پیش از بررسی یکسان‌سازی می‌شوند. */
+    var raw = String(text)
+        .replace(/[يى]/g, 'ی')
+        .replace(/[ك]/g, 'ک')
+        .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C\uFEFF\u00AD\u0640]/g, '');
+    var num = normalizeDigits(raw);
+    if (!num || !/مانده/.test(num)) return false;
 
-    /* پیام‌های خدماتی/تبلیغاتی/رمز یکبارمصرف هرگز پیامک بانکی تراکنشی نیستند */
+    /* پیامک‌های رمز، ورود، تبلیغات و پیام‌های غیرتراکنشی همچنان رد می‌شوند. */
     if (/کد\s*(ورود|تایید|تأیید|فعال\s*سازی|فعالسازی|احراز|ثبت\s*نام|امنیت)/.test(num)) return false;
     if (/رمز\s*(یک\s*بار|یکبار|پویا|دوم|موقت)/.test(num)) return false;
     if (/\bOTP\b/i.test(num) || /one[\s-]?time\s*(password|code)/i.test(num)) return false;
     if (/کد\s*(تخفیف|معرف|هدیه|پنل|سفارش|اشتراک|بازاریابی|ویژه)/.test(num)) return false;
     if (/قرعه\s*کشی|جایزه|هدیه|تخفیف|حراج|فروش\s*ویژه|پیشنهاد\s*ویژه|تبلیغ/.test(num)) return false;
     if (/نصب\s*اپلیکیشن|دانلود\s*اپلیکیشن|اپلیکیشن\s*را\s*دریافت|لینک\s*زیر|دانلود\s*از/.test(num)) return false;
-
-    /* دو شرط لازم و مستقل: وجود «مانده» و هویت مشخص بانک/حساب */
-    if (!/مانده/.test(num)) return false;
-    if (!hasBankAccountIdentity(t)) return false;
     return true;
 }
+
 
 function suggestAmount(text) {
     var t = normalizeDigits(String(text || ''));
