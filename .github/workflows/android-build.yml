@@ -2574,7 +2574,6 @@ jobs:
           }
           JAVA
 
-          cp android-template/CalculatorWidgetProvider.java android/app/src/main/java/ir/parsis/app/widget/CalculatorWidgetProvider.java
           cat > android/app/src/main/java/ir/parsis/app/widget/AgendaWidgetProvider.java <<'JAVA'
 
 
@@ -8309,93 +8308,7 @@ jobs:
                       android:exported="false"
                       android:foregroundServiceType="dataSync" />
 
-                  <!-- ویجت‌های صفحه اصلی گوشی -->
-                  <receiver
-                      android:name=".widget.CalculatorWidgetProvider"
-                      android:exported="true"
-                      android:label="ماشین‌حساب — پارسیس">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/parsis_calculator_widget_info" />
-                  </receiver>
-
-
-                  <receiver
-                      android:name=".widget.BankWidgetProvider"
-                      android:exported="true"
-                      android:label="بانک‌ها — پارسیس">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/parsis_bank_widget_info" />
-                  </receiver>
-
-                  <receiver
-                      android:name=".widget.CashWidgetProvider"
-                      android:exported="true"
-                      android:label="صندوق‌ها — پارسیس">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/parsis_cash_widget_info" />
-                  </receiver>
-
-                  <receiver
-                      android:name=".widget.AgendaWidgetProvider"
-                      android:exported="true"
-                      android:label="یادآورها — پارسیس">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/parsis_agenda_widget_info" />
-                  </receiver>
-
-                  <!-- ✅ v2.1.0 — ویجت‌های جدید -->
-                  <receiver
-                      android:name=".widget.SummaryWidgetProvider"
-                      android:exported="true"
-                      android:label="خلاصه داشبورد — پارسیس">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/parsis_summary_widget_info" />
-                  </receiver>
-
-                  <receiver
-                      android:name=".widget.NotesWidgetProvider"
-                      android:exported="true"
-                      android:label="یادداشت‌ها — پارسیس">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/parsis_notes_widget_info" />
-                  </receiver>
-
-                  <receiver
-                      android:name=".widget.FacilityWidgetProvider"
-                      android:exported="true"
-                      android:label="اقساط پیش‌رو — پارسیس">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/parsis_facility_widget_info" />
-                  </receiver>
-
+                  <!-- فقط ویجت تقویم هفتگی در لانچر قابل افزودن است. -->
                   <!-- ✅ v2.7.3 — ویجت نیتیو «تقویم هفتگی» (ساعت زنده + روزهای تعطیل قرمز + رویدادهای قابل اسکرول) -->
                   <!-- ✅ v2.7.7 — گردش روز/ساعت/بوت → نوسازی ویجت + نوتیفیکیشن «ویجت زندهٔ صفحهٔ قفل» -->
                   <receiver
