@@ -626,6 +626,7 @@ function persistVoucher(approve) {
         document.getElementById('v-id').value = vch.id; document.getElementById('v-number').value = vch.number;
         document.getElementById('v-date').value = vch.date; document.getElementById('v-time').value = vch.time; document.getElementById('v-desc').value = vch.desc;
         currentVoucherStatus = 'draft'; setVoucherStatusBar('draft', vch.id); window._voucherFormSavedAndClean = true;
+        try { if (typeof Hist !== 'undefined' && Hist.renderTab) Hist.renderTab('vouchers', '#v-id', '#hist-vouchers'); } catch (eH) {}
     }
     if (typeof updateHomeWidgets === 'function') updateHomeWidgets();
 }
