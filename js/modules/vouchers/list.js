@@ -399,6 +399,51 @@ function renderVoucherList() {
     }
 }
 
+function duplicateVoucherRecord(v, openAfterCopy) {
+    if (!v) { showToast('سند یافت نشد.'); return null; }
+    var srcLines = Array.isArray(v.lines) ? v.lines : [];
+    if (!srcLines.length) { showToast('⚠️ این سند ردیفی ندارد که کپی شود.'); return null; }
+    var clonedLines = srcLines.filter(function (line) { return line && typeof line === 'object'; }).map(function (L) {
+        return {
+            id: uid(), account: L.account || '', details: JSON.parse(JSON.stringify(L.details || {})),
+            debit: Number(L.debit) || 0, credit: Number(L.credit) || 0, description: L.description || '',
+            trackingNumber: L.trackingNumber || '', trackingDate: L.trackingDate || '', locked: !!L.locked
+        };
+    });
+    if (!clonedLines.length) { showToast('⚠️ خطا: ردیف‌ها قابل کپی نبودند.'); return null; }
+    var targetPeriod = state.activePeriodId || v.periodId || '';
+    var newV = {
+        id: uid(), number: getNextVoucherNumberForPeriod(targetPeriod), date: todayJalaliStr(),
+        time: v.time || '08:00', type: v.type || 'general', periodId: targetPeriod,
+        desc: v.desc || '', notes: v.notes || '', lines: clonedLines, status: 'draft',
+        attachments: JSON.parse(JSON.stringify(v.attachments || []))
+    };
+    var list = DB.load('vouchers', []);
+    list.push(newV);
+    DB.save('vouchers', list);
+    try {
+        if (typeof Hist !== 'undefined' && Hist.log) {
+            Hist.log('vouchers', newV.id, 'ایجاد (کپی سند)', null, newV, 'سند شماره ' + (newV.number || '—'));
+        }
+    } catch (eH) {}
+    showToast('📋 سند با ' + toFa(clonedLines.length) + ' ردیف کپی شد (پیش‌نویس)');
+    if (typeof renderVoucherList === 'function') renderVoucherList();
+    if (openAfterCopy) {
+        var wasInTurnover = document.body.classList.contains('vpreview-elevated');
+        if (typeof closeVoucherPreview === 'function') closeVoucherPreview();
+        document.body.classList.remove('vpreview-elevated');
+        if (wasInTurnover && typeof closeTurnover === 'function') closeTurnover();
+        setTimeout(function () { if (typeof loadVoucherForEdit === 'function') loadVoucherForEdit(newV); }, 80);
+    }
+    return newV;
+}
+
+function copyVoucherFromPreview() {
+    var v = window._currentPreviewVoucher;
+    if (!v) { showToast('سندی برای کپی انتخاب نشده است.'); return; }
+    duplicateVoucherRecord(v, true);
+}
+
 function handleVoucherRowAction() {
     var id = this.getAttribute('data-id');
     /* ✅ v2.4.0 — دکمه 🕘 تاریخچه سند */
@@ -414,20 +459,8 @@ function handleVoucherRowAction() {
     if (action === 'edit')    { loadVoucherForEdit(v); return; }
 
     if (action === 'copy') {
-        var srcLines = Array.isArray(v.lines) ? v.lines : [];
-        if (srcLines.length === 0) { showToast('⚠️ این سند ردیفی ندارد که کپی شود.'); return; }
-        var clonedLines = [];
-        for (var li = 0; li < srcLines.length; li++) {
-            var L = srcLines[li]; if (!L || typeof L !== 'object') continue;
-            clonedLines.push({ id: uid(), account: L.account || '', details: JSON.parse(JSON.stringify(L.details || {})), debit: Number(L.debit) || 0, credit: Number(L.credit) || 0, description: L.description || '', trackingNumber: L.trackingNumber || '', trackingDate: L.trackingDate || '', locked: !!L.locked });
-        }
-        if (clonedLines.length === 0) { showToast('⚠️ خطا: ردیف‌ها قابل کپی نبودند.'); return; }
-        var newV = { id: uid(), number: getNextVoucherNumberForPeriod(state.activePeriodId || ''), date: todayJalaliStr(), time: v.time || '08:00', type: v.type || 'general', periodId: state.activePeriodId || '', desc: v.desc || '', lines: clonedLines, status: 'draft' };
-        var list = DB.load('vouchers', []); list.push(newV); DB.save('vouchers', list);
-        /* ✅ v2.7.1 — ثبت کپی سند در تاریخچه تغییر وضعیت */
-        try { if (typeof Hist !== 'undefined' && Hist.log) Hist.log('vouchers', newV.id, 'ایجاد (کپی سند)', null, newV, 'سند شماره ' + (newV.number || '—')); } catch (eH) {}
-        showToast('📋 سند با ' + toFa(clonedLines.length) + ' ردیف کپی شد (پیش‌نویس)');
-        renderVoucherList(); return;
+        duplicateVoucherRecord(v, false);
+        return;
     }
 
     if (action === 'approve') {
@@ -503,6 +536,7 @@ function openVoucherPreview(v) {
     html += '<div><span class="lbl">نوع:</span> ' + voucherTypeName(v.type) + '</div>';
     html += '<div><span class="lbl">دوره:</span> ' + esc(period ? period.title : '—') + '</div>';
     html += '<div class="full"><span class="lbl">شرح:</span> <b>' + esc(v.desc || '') + '</b></div>';
+    if (v.notes) html += '<div class="full vp-note"><span class="lbl">یادداشت:</span> <span>' + esc(v.notes) + '</span></div>';
     html += '<div><span class="lbl">وضعیت:</span> ' + status + '</div></div></div>';
 
     html += '<div class="table-wrap"><table class="report-table"><thead><tr><th>#</th><th>معین</th><th>تفصیلی</th><th>شرح</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>';
