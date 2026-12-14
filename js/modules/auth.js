@@ -428,12 +428,28 @@ async function loginWithBiometric() {
     }
 }
 
+/* بررسی نشست معتبر برای جلوگیری از درخواست تکراری اثر انگشت پس از ورود */
+function _hasValidAuthenticatedSession() {
+    try {
+        var raw = sessionStorage.getItem('parsis.session');
+        if (!raw) return false;
+        var session = JSON.parse(raw);
+        if (!session || !session.id) return false;
+        var users = DB.load('users', []);
+        var user = Array.isArray(users) ? users.find(function (u) { return u && u.id === session.id; }) : null;
+        if (!user || user.active === false) return false;
+        if (typeof userPassNeedsSetup === 'function' && userPassNeedsSetup(user)) return false;
+        return true;
+    } catch (e) { return false; }
+}
+
 /* ✅ v2.0.5 — وضعیت قفل بیومتریک با پیام شفاف برای هر حالت */
 async function updateBiometricUI() {
     var mode = await getBiometricMode();
     var isEnabled = DB.load(LS_KEYS.BIOMETRIC_ENABLED, false);
 
-    var showBio = !!(mode.ok && isEnabled);
+    var authenticatedSession = _hasValidAuthenticatedSession();
+    var showBio = !!(mode.ok && isEnabled && !authenticatedSession);
     var useCredentials = window.__loginUseCredentials === true;
     var bioScreen = document.getElementById('login-biometric-screen');
     var credentials = document.getElementById('login-credentials');
@@ -471,11 +487,11 @@ async function updateBiometricUI() {
     }
     /* در اندروید، با نمایش صفحهٔ اثر انگشت فوراً BiometricPrompt سیستم باز می‌شود؛
        در صورت لغو، صفحه و راه ورود با نام کاربری همچنان در دسترس می‌ماند. */
-    if (showBio && mode.mode === 'native' && !window.__loginBioAutoStarted) {
+    if (showBio && !authenticatedSession && mode.mode === 'native' && !window.__loginBioAutoStarted) {
         window.__loginBioAutoStarted = true;
         setTimeout(function () {
             var screen = document.getElementById('login-biometric-screen');
-            if (screen && !screen.classList.contains('hidden') && window.__loginUseCredentials !== true) loginWithBiometric();
+            if (screen && !screen.classList.contains('hidden') && window.__loginUseCredentials !== true && !_hasValidAuthenticatedSession()) loginWithBiometric();
         }, 1100);
     }
 
