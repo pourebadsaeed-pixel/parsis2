@@ -246,6 +246,43 @@ body.theme-emerald {
   font-size: 0.72rem;
 }
 
+/* صفحهٔ ورود بیومتریک — الهام از نمای مرجع */
+#login-overlay.biometric-active { padding:0 !important; background:#fff !important; }
+#login-overlay.biometric-active .card.login-card {
+  width:100%; max-width:680px; min-height:100vh; min-height:100dvh;
+  max-height:100vh; max-height:100dvh; display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  padding:max(26px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom));
+  border:0; border-radius:0; background:#fff; box-shadow:none;
+}
+.login-biometric-screen { width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; }
+.login-biometric-screen.hidden, .login-credentials.hidden, .login-back-biometric.hidden { display:none !important; }
+.login-fingerprint-action {
+  display:block; width:min(78vw, 460px); max-width:100%; padding:0;
+  border:0; border-radius:50%; background:transparent; cursor:pointer; -webkit-tap-highlight-color:transparent;
+}
+.login-fingerprint-action:active { transform:scale(.985); }
+.login-fingerprint-art { display:block; width:100%; height:auto; }
+.login-bio-hint { margin:8px 0 28px; color:#262d29; font-size:clamp(1.05rem,3.8vw,1.35rem); font-weight:500; text-align:center; }
+.login-switch-password {
+  display:inline-flex; align-items:center; justify-content:center; gap:12px; padding:10px 14px;
+  border:0; background:transparent; color:#367c57; font-family:inherit;
+  font-size:clamp(1.05rem,4vw,1.35rem); font-weight:800; cursor:pointer;
+}
+.login-switch-password svg { width:28px; height:28px; flex:none; }
+.login-back-biometric {
+  width:100%; margin-top:10px; padding:10px; border:0; background:transparent;
+  color:#28764e; font-family:inherit; font-weight:800; cursor:pointer;
+}
+#login-overlay.biometric-active .login-foot { margin-top:24px; }
+@media (max-height:680px) {
+  #login-overlay.biometric-active .card.login-card { padding-top:16px; padding-bottom:14px; }
+  .login-biometric-screen { gap:8px; }
+  .login-fingerprint-action { width:min(62vw,330px); }
+  .login-bio-hint { margin:2px 0 10px; }
+  #login-overlay.biometric-active .login-foot { margin-top:8px; }
+}
+
 /* ============================================================
    بخش ۶ — چاپ گزارش‌ها: سیاه روی سفید، بدون سایه و رنگِ اضافی
    ============================================================ */
