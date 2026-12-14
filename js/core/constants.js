@@ -5,7 +5,7 @@
 'use strict';
 
 var APP_NAME    = 'پارسیس';
-var APP_VERSION = '2.8.24';
+var APP_VERSION = '2.8.25';
 
 var JALALI_MONTHS = [
     'فروردین', 'اردیبهشت', 'خرداد',
@@ -207,7 +207,7 @@ var CHECKLIST_CATEGORIES = [
     { key: 'work',     label: 'شغلی',   emoji: '💼', widget: 'todayChecklistWork',     elId: 'home-today-checklist-work' }
 ];
 
-var MAX_HOME_PAGES = 4;
+var MAX_HOME_PAGES = 1;
 
 window.APP_NAME             = APP_NAME;
 window.APP_VERSION          = APP_VERSION;
