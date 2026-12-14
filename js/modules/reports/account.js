@@ -1203,6 +1203,9 @@ document.addEventListener('click', function(e) {
     if (e.target.closest('#close-vpreview') || e.target.closest('#vpreview-close-btn') || e.target.closest('#vpreview-overlay')) {
         if (typeof closeVoucherPreview === 'function') closeVoucherPreview();
     }
+    if (e.target.closest('#vpreview-copy')) {
+        if (typeof copyVoucherFromPreview === 'function') copyVoucherFromPreview();
+    }
     if (e.target.closest('#vpreview-print')) {
         if (typeof printVoucherPreview === 'function') printVoucherPreview();
     }
