@@ -433,18 +433,49 @@ async function updateBiometricUI() {
     var mode = await getBiometricMode();
     var isEnabled = DB.load(LS_KEYS.BIOMETRIC_ENABLED, false);
 
+    var showBio = !!(mode.ok && isEnabled);
+    var useCredentials = window.__loginUseCredentials === true;
+    var bioScreen = document.getElementById('login-biometric-screen');
+    var credentials = document.getElementById('login-credentials');
+    var overlay = document.getElementById('login-overlay');
     var bioBtn = document.getElementById('login-bio-btn');
+    var usePasswordBtn = document.getElementById('login-use-password');
+    var backBioBtn = document.getElementById('login-back-biometric');
+
+    if (bioScreen) bioScreen.classList.toggle('hidden', !showBio || useCredentials);
+    if (credentials) credentials.classList.toggle('hidden', showBio && !useCredentials);
+    if (overlay) overlay.classList.toggle('biometric-active', showBio && !useCredentials);
     if (bioBtn) {
-        if (mode.ok && isEnabled) {
-            bioBtn.classList.remove('hidden');
-            /* ✅ v2.8.9 — درخواست کاربر: «عبارت ورود با اثر انگشت / چهره کافی است —
-               خط تیره و عبارت سرپرست رو پاک کن». نام کاربریِ آخرین ورود دیگر روی
-               دکمه نشان داده نمی‌شود (v2.7.8 آن را به شکل «— سرپرست» می‌چسباند). */
-            bioBtn.innerHTML = '👤 ورود با اثر انگشت / چهره';
-            bioBtn.onclick = loginWithBiometric;
-        } else {
-            bioBtn.classList.add('hidden');
-        }
+        bioBtn.classList.toggle('hidden', !showBio);
+        bioBtn.onclick = function (e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            loginWithBiometric();
+        };
+    }
+    if (usePasswordBtn) {
+        usePasswordBtn.onclick = function (e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            window.__loginUseCredentials = true;
+            updateBiometricUI();
+            setTimeout(function () { var u = document.getElementById('login-username'); if (u) u.focus(); }, 80);
+        };
+    }
+    if (backBioBtn) {
+        backBioBtn.classList.toggle('hidden', !showBio);
+        backBioBtn.onclick = function (e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            window.__loginUseCredentials = false;
+            updateBiometricUI();
+        };
+    }
+    /* در اندروید، با نمایش صفحهٔ اثر انگشت فوراً BiometricPrompt سیستم باز می‌شود؛
+       در صورت لغو، صفحه و راه ورود با نام کاربری همچنان در دسترس می‌ماند. */
+    if (showBio && mode.mode === 'native' && !window.__loginBioAutoStarted) {
+        window.__loginBioAutoStarted = true;
+        setTimeout(function () {
+            var screen = document.getElementById('login-biometric-screen');
+            if (screen && !screen.classList.contains('hidden') && window.__loginUseCredentials !== true) loginWithBiometric();
+        }, 1100);
     }
 
     var cb = document.getElementById('set-biometric');
@@ -479,6 +510,7 @@ async function updateBiometricUI() {
                 }
             } else {
                 DB.save(LS_KEYS.BIOMETRIC_ENABLED, false);
+                window.__loginUseCredentials = false;
                 DB.save(LS_KEYS.BIOMETRIC_CRED_ID, null);
                 DB.save(LS_KEYS.BIOMETRIC_METHOD, '');
                 if (status) status.innerHTML = '<span style="color:#64748b">غیرفعال</span>';
