@@ -467,6 +467,33 @@ function updateVoucherTotals() {
     }
 }
 
+function setVoucherFormTab(name, scope) {
+    scope = scope || document.querySelector('.page.active .voucher-form-tabs') || document.querySelector('#page-voucher-new .voucher-form-tabs');
+    if (!scope) return;
+    scope.querySelectorAll('[data-voucher-tab]').forEach(function (b) {
+        var active = b.getAttribute('data-voucher-tab') === name;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    scope.querySelectorAll('[data-voucher-panel]').forEach(function (p) {
+        var active = p.getAttribute('data-voucher-panel') === name;
+        p.classList.toggle('active', active);
+        p.hidden = !active;
+    });
+}
+(function bindVoucherFormTabs() {
+    if (window.__voucherFormTabsBound) return;
+    window.__voucherFormTabsBound = true;
+    document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-voucher-tab]') : null;
+        if (!btn) return;
+        var scope = btn.closest('.voucher-form-tabs');
+        if (!scope) return;
+        e.preventDefault();
+        setVoucherFormTab(btn.getAttribute('data-voucher-tab'), scope);
+    });
+})();
+
 function newVoucherForm() {
     document.getElementById('v-id').value = '';
     document.getElementById('v-number').value = getNextVoucherNumberForPeriod(state.activePeriodId || '');
@@ -474,6 +501,8 @@ function newVoucherForm() {
     document.getElementById('v-time').value = getCurrentTimeHHMM();
     document.getElementById('v-type').value = 'general';
     document.getElementById('v-desc').value = '';
+    var noteEl = document.getElementById('v-notes'); if (noteEl) noteEl.value = '';
+    setVoucherFormTab('main');
     currentVoucherStatus = 'draft';
     voucherLines = [{ id: uid(), account: '', details: {}, debit: 0, credit: 0, description: '' }];
     renderVoucherLines();
@@ -530,7 +559,8 @@ function loadVoucherForEdit(v) {
         if (renderedCount > 0) {
             var setVal = function(id, val) { var e = activePage.querySelector('#' + id); if (e) e.value = val; };
             setVal('v-id', v.id); setVal('v-number', v.number); setVal('v-date', v.date);
-            setVal('v-time', v.time || getCurrentTimeHHMM()); setVal('v-type', v.type || 'general'); setVal('v-desc', v.desc || '');
+            setVal('v-time', v.time || getCurrentTimeHHMM()); setVal('v-type', v.type || 'general'); setVal('v-desc', v.desc || ''); setVal('v-notes', v.notes || '');
+            setVoucherFormTab('main', activePage.querySelector('.voucher-form-tabs'));
 
             if (typeof bindVoucherForm === 'function') { activePage.dataset.rebound = '1'; bindVoucherForm(); }
             if (typeof setVoucherStatusBar === 'function') setVoucherStatusBar(v.status === 'approved' ? 'approved' : 'draft', v.id);
@@ -552,6 +582,7 @@ function persistVoucher(approve) {
     var t = document.getElementById('v-time').value.trim() || getCurrentTimeHHMM();
     var ty = document.getElementById('v-type').value;
     var ds = document.getElementById('v-desc').value.trim();
+    var notesText = (document.getElementById('v-notes') || {}).value || '';
     var pid = state.activePeriodId || '';
     if (!num || !d) { alert('شماره و تاریخ اجباری.'); return; }
     var dv = validateDateInActivePeriod(d);
@@ -563,7 +594,7 @@ function persistVoucher(approve) {
     var status = approve ? 'approved' : 'draft';
     if (!id) num = getNextVoucherNumberForPeriod(pid);
     var vch = { id: id || uid(), number: num, date: d, time: t, type: ty, periodId: pid, desc: ds, lines: valid, status: status,
-                attachments: (window.__getVoucherAttachments ? window.__getVoucherAttachments() : []) };
+                attachments: (window.__getVoucherAttachments ? window.__getVoucherAttachments() : []), notes: String(notesText).trim() };
     if (approve) {
         var issues = getVoucherIssues(vch);
         if (issues.length > 0) { alert('⚠️ سند قابل تأیید نیست:\n\n• ' + issues.join('\n• ')); return; }
@@ -647,6 +678,18 @@ function saveVoucherAsTemplate() {
     showToast('✅ الگو ذخیره شد.');
 }
 
+function copyVoucherDescriptionFallback(value) {
+    var area = document.createElement('textarea');
+    area.value = value;
+    area.setAttribute('readonly', 'readonly');
+    area.style.position = 'fixed'; area.style.opacity = '0'; area.style.pointerEvents = 'none';
+    document.body.appendChild(area); area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(area);
+    return ok;
+}
+
 function bindVoucherForm() {
     /* ✅ اطمینان اضافی: در بدنه bind هم datalist را پر کن */
     if (typeof refreshStdDescDatalist === 'function') {
@@ -663,6 +706,19 @@ function bindVoucherForm() {
     if (newBtn && !newBtn.dataset.bound) { newBtn.dataset.bound = '1'; newBtn.addEventListener('click', newVoucherForm); }
     var vDescClearBtn = document.getElementById('v-desc-clear');
     if (vDescClearBtn && !vDescClearBtn.dataset.bound) { vDescClearBtn.dataset.bound = '1'; vDescClearBtn.addEventListener('click', function () { document.getElementById('v-desc').value = ''; document.getElementById('v-desc').focus(); }); }
+    var vDescCopyBtn = document.getElementById('v-desc-copy');
+    if (vDescCopyBtn && !vDescCopyBtn.dataset.bound) {
+        vDescCopyBtn.dataset.bound = '1';
+        vDescCopyBtn.addEventListener('click', function () {
+            var input = document.getElementById('v-desc');
+            var value = input ? String(input.value || '') : '';
+            if (!value.trim()) { showToast('متن شرح سند خالی است.'); return; }
+            function copied(ok) { showToast(ok ? '📋 متن شرح سند کپی شد.' : 'کپی متن انجام نشد.'); }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(value).then(function () { copied(true); }).catch(function () { copied(copyVoucherDescriptionFallback(value)); });
+            } else copied(copyVoucherDescriptionFallback(value));
+        });
+    }
     var applyTplBtn = document.getElementById('apply-template');
     if (applyTplBtn && !applyTplBtn.dataset.bound) { applyTplBtn.dataset.bound = '1'; applyTplBtn.addEventListener('click', function () { var id = document.getElementById('v-template').value; if (!id) { alert('الگو انتخاب کن.'); return; } applyTemplate(id); }); }
     var saveAsTplBtn = document.getElementById('save-as-template');
