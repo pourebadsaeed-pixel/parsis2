@@ -274,7 +274,7 @@ body.theme-emerald {
   width:100%; margin-top:10px; padding:10px; border:0; background:transparent;
   color:#28764e; font-family:inherit; font-weight:800; cursor:pointer;
 }
-#login-overlay.biometric-active .login-foot { margin-top:24px; }
+#login-overlay.biometric-active .login-foot { display:none; }
 @media (max-height:680px) {
   #login-overlay.biometric-active .card.login-card { padding-top:16px; padding-bottom:14px; }
   .login-biometric-screen { gap:8px; }
