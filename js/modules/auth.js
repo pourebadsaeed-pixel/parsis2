@@ -456,8 +456,9 @@ async function updateBiometricUI() {
         usePasswordBtn.onclick = function (e) {
             if (e) { e.preventDefault(); e.stopPropagation(); }
             window.__loginUseCredentials = true;
-            updateBiometricUI();
-            setTimeout(function () { var u = document.getElementById('login-username'); if (u) u.focus(); }, 80);
+            updateBiometricUI().then(function () {
+                setTimeout(function () { var u = document.getElementById('login-username'); if (u) u.focus(); }, 80);
+            });
         };
     }
     if (backBioBtn) {
