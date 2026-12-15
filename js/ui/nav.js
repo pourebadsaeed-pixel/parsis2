@@ -312,11 +312,6 @@ function initSidebarSearch() {
         if (freqNow) freqNow.style.display = 'none';
 
         _filterNavByQuery(q);
-        /* در حالت جستجو فقط خود فرم/گزارش دیده شود؛ نه سرگروه و نه پوشهٔ والد. */
-        document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (group) {
-            var head = group.querySelector(':scope > .nav-group-head');
-            if (head) head.style.display = 'none';
-        });
     }
 
     /* ✅ v2.8.3 — جهانی شود تا buildNavMenu بعد از بازسازی منو صدا بزند */
