@@ -191,6 +191,9 @@ function initSidebarSearch() {
     }
 
     function restoreState(snap) {
+        var navRoot = document.getElementById('sidebar-nav');
+        if (navRoot) navRoot.classList.remove('search-results-only');
+
         document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (g) {
             var gid = g.getAttribute('data-nav-group') || g.id || '';
             g.classList.toggle('collapsed', !!snap.groups[gid]);
@@ -228,87 +231,66 @@ function initSidebarSearch() {
        در باکس می‌مانست ولی فیلتر از بین می‌رفت و «همهٔ همسایه‌ها» نمایش
        داده می‌شدند (گزارش کاربر روی v2.8.2) */
     function _filterNavByQuery(q) {
+        var navRoot = document.getElementById('sidebar-nav');
+        if (navRoot) navRoot.classList.add('search-results-only');
+
         document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (group) {
-            /* ✅ v2.8.2 — جستجوی سخت‌گیرانه: فقط خودِ آیتم‌ها (فرم/گزارش)
-               فیلتر می‌شوند. عنوان گروه فقط در حالت «دقیقاً برابر» کل گروه
-               را باز می‌کند؛ خوردن جزئیِ عنوان گروه دیگر همهٔ آیتم‌های
-               نامربوط را نشان نمی‌دهد (درخواست کاربر: «فقط اون رو بیاره»). */
-            var gTitle = _normFaSearch((group.querySelector('.nav-group-title .nav-item-label') || {}).textContent);
-            /* فقط فرم/گزارش واقعی نتیجهٔ جستجو است؛ عنوان گروه نتیجه محسوب نمی‌شود. */
-            var gExact = false;
+            group.classList.add('search-result-group');
+            var head = group.querySelector('.nav-group-head');
+            if (head) head.style.display = 'none';
             var anyMatch = false;
-
-            var secExact = {};
             var secHasVisible = {};
-            group.querySelectorAll('.nav-group-items .nav-sec-label').forEach(function (lb) {
-                var key = lb.getAttribute('data-nav-sec') || '';
-                var t = _normFaSearch((lb.querySelector('.nav-sec-txt') || {}).textContent);
-                /* ✅ v2.8.1 — «مرور کل بخش» فقط وقتی عبارت جستجو دقیقاً
-                   برابر عنوان بخش باشد (مثلاً «گزارش‌ها»)؛ وقتی فقط کلمه‌ای
-                   از عنوان بخش بخورد (مثلاً «گزارش»)، فقط آیتم‌هایی که
-                   خودشان می‌خورند نشان داده می‌شوند تا موارد نامربوط نیایند */
-                secExact[key] = false; /* عنوان بخش نباید همهٔ فرم‌های آن را نمایش دهد. */
-            });
-
             var itemsBox = group.querySelector('.nav-group-items');
             if (!itemsBox) { group.style.display = 'none'; return; }
 
             Array.prototype.slice.call(itemsBox.children).forEach(function (row) {
                 if (!row.classList || row.classList.contains('nav-sec-label')) return;
-                var labelEl = row.querySelector('.nav-item-label');
-                var rowLabel = _normFaSearch(labelEl ? labelEl.textContent : '');
                 var secId = row.getAttribute('data-sec') || '';
-                /* ✅ v2.8.2 — فقط برچسب خودِ آیتم (یا اسم دقیق بخش/گروه) */
-                var rowMatch = !!(rowLabel && rowLabel.indexOf(q) !== -1);
-
                 if (row.classList.contains('nav-sub-tree')) {
-                    /* ✅ v2.8.1 — فرزندان درخت «فردبه‌فرد» فیلتر می‌شوند؛
-                       فقط زیرمجموعه‌هایی که خودشان با جستجو بخورند دیده
-                       می‌شوند (قبلاً کل درخت با همهٔ موارد نامربوط باز می‌شد) */
+                    var parentLabel = _normFaSearch((row.querySelector('.nav-sub-btn .nav-item-label') || {}).textContent);
+                    var parentMatch = !!(parentLabel && parentLabel.indexOf(q) !== -1);
                     var childMatchAny = false;
                     row.querySelectorAll('.nav-sub-child').forEach(function (ch) {
-                        var cl = _normFaSearch((ch.querySelector('.nav-item-label') || {}).textContent);
-                        var chVis = !!(cl && cl.indexOf(q) !== -1);
-                        ch.style.display = chVis ? '' : 'none';
-                        ch.classList.remove('nav-sec-hidden');
-                        if (chVis) childMatchAny = true;
+                        var label = _normFaSearch((ch.querySelector('.nav-item-label') || {}).textContent);
+                        var matched = !!(label && label.indexOf(q) !== -1);
+                        ch.style.display = matched ? '' : 'none';
+                        if (matched) childMatchAny = true;
                     });
-                    var treeVisible = rowMatch || childMatchAny;
-                    row.style.display = treeVisible ? '' : 'none';
-                    row.classList.remove('nav-sec-hidden');
-                    if (treeVisible) {
+                    var kids = row.querySelector('.nav-sub-children');
+                    var subBtn = row.querySelector('.nav-sub-btn');
+                    if (childMatchAny) {
+                        row.style.display = '';
+                        if (kids) kids.classList.remove('sub-collapsed');
+                        if (subBtn) subBtn.style.display = 'none';
                         anyMatch = true;
                         if (secId) secHasVisible[secId] = true;
-                        var kids = row.querySelector('.nav-sub-children');
-                        var sbtn = row.querySelector('.nav-sub-btn');
-                        if (childMatchAny) {
-                            /* وقتی خودِ زیرمجموعه‌ها بخورند درخت باز می‌شود */
-                            if (kids) kids.classList.remove('sub-collapsed');
-                            if (sbtn) sbtn.classList.add('sub-open');
-                        }
-                        /* وقتی فقط عنوان درخت بخورد: درخت دیده می‌شود ولی
-                           باز نشده تا کاربر با کلیک خودش ببیند */
+                    } else if (parentMatch) {
+                        row.style.display = '';
+                        if (subBtn) subBtn.style.display = '';
+                        if (kids) kids.classList.add('sub-collapsed');
+                        anyMatch = true;
+                        if (secId) secHasVisible[secId] = true;
+                    } else {
+                        row.style.display = 'none';
                     }
-                } else {
-                    row.style.display = rowMatch ? '' : 'none';
-                    /* ✅ v2.8.1 — رفع «جستجو کار نمی‌کند وقتی بخش جمع است»:
-                       کلاس مخفی‌کنندهٔ بخش باید از آیتم‌های یافت‌شده برداشته شود */
                     row.classList.remove('nav-sec-hidden');
-                    if (rowMatch) { anyMatch = true; if (secId) secHasVisible[secId] = true; }
+                } else {
+                    var labelEl = row.querySelector('.nav-item-label');
+                    var label = _normFaSearch(labelEl ? labelEl.textContent : '');
+                    var matched = !!(label && label.indexOf(q) !== -1);
+                    row.style.display = matched ? '' : 'none';
+                    row.classList.remove('nav-sec-hidden');
+                    if (matched) {
+                        anyMatch = true;
+                        if (secId) secHasVisible[secId] = true;
+                    }
                 }
             });
 
-            /* برچسب بخش‌ها فقط وقتی دیده می‌شوند که آیتمی از آن بخش پیدا شده
-               باشد یا عبارت دقیقاً برابر اسم بخش باشد (مرور کل بخش) */
-            group.querySelectorAll('.nav-sec-label').forEach(function (lb) {
-                var sid = lb.getAttribute('data-nav-sec') || '';
-                var vis = !!secHasVisible[sid];
-                lb.style.display = vis ? '' : 'none';
-                if (vis) lb.classList.remove('sec-collapsed');
-            });
-
+            /* هنگام جستجو عنوان پوشه/بخش هرگز به‌عنوان نتیجه نشان داده نمی‌شود. */
+            group.querySelectorAll('.nav-sec-label').forEach(function (lb) { lb.style.display = 'none'; });
             group.style.display = anyMatch ? '' : 'none';
-            if (anyMatch) group.classList.remove('collapsed');
+            group.classList.remove('collapsed');
         });
     }
 
