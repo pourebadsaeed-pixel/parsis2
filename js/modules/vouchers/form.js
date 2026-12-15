@@ -305,7 +305,7 @@ function renderVoucherLines() {
 
         var wD = document.createElement('div'); wD.className = 'ln-amount-wrap';
         var iD = document.createElement('input');
-        iD.type = 'text'; iD.inputMode = 'numeric'; iD.dir = 'ltr'; iD.placeholder = 'بدهکار';
+        iD.type = 'text'; iD.inputMode = 'numeric'; iD.dir = 'ltr'; iD.placeholder = line.quickSide === 'debit' ? 'بدهکار — مبلغ' : 'بدهکار';
         iD.value = line.debit ? formatRaw(line.debit) : '';
         iD.addEventListener('input', function () {
             var v = normalizeDigits(this.value).replace(/[^\d]/g, ''); this.value = v;
@@ -327,7 +327,7 @@ function renderVoucherLines() {
 
         var wC = document.createElement('div'); wC.className = 'ln-amount-wrap';
         var iC = document.createElement('input');
-        iC.type = 'text'; iC.inputMode = 'numeric'; iC.dir = 'ltr'; iC.placeholder = 'بستانکار';
+        iC.type = 'text'; iC.inputMode = 'numeric'; iC.dir = 'ltr'; iC.placeholder = line.quickSide === 'credit' ? 'بستانکار — مبلغ' : 'بستانکار';
         iC.value = line.credit ? formatRaw(line.credit) : '';
         iC.addEventListener('input', function () {
             var v = normalizeDigits(this.value).replace(/[^\d]/g, ''); this.value = v;
