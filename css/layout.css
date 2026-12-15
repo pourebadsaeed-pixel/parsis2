@@ -634,25 +634,27 @@ select.period-badge option {
 
 /* v2.8.27 — عملیات سریع روی ردیف‌های بانک و صندوق */
 .balance-quick-actions {
-  display:flex;
+  display:inline-flex;
   align-items:center;
   justify-content:flex-start;
-  flex-wrap:wrap;
-  gap:6px;
-  width:100%;
-  margin-top:10px;
-  padding-top:8px;
-  border-top:1px dashed var(--border);
+  flex-wrap:nowrap;
+  gap:5px;
+  margin-top:6px;
+  max-width:100%;
 }
 .balance-action {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
   border:1px solid #cbd5e1;
   background:#f8fafc;
   color:#1e293b;
-  border-radius:9px;
-  padding:6px 10px;
-  min-height:32px;
+  border-radius:8px;
+  padding:4px 8px;
+  min-width:32px;
+  min-height:30px;
   font-family:inherit;
-  font-size:.72rem;
+  font-size:.68rem;
   font-weight:700;
   cursor:pointer;
   white-space:nowrap;
