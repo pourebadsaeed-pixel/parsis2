@@ -372,6 +372,11 @@ function renderBankBalancesWidget() {
              +    numLine
              +    '<div class="name">' + esc(b.bank || '—') + '</div>'
              +    (b.branchName ? '<div class="meta">' + esc(b.branchName) + '</div>' : '')
+             +  '<div class="balance-quick-actions">'
+             +    '<button type="button" class="balance-action withdraw" data-balance-action="withdraw" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="ایجاد سند برداشت">↘ برداشت</button>'
+             +    '<button type="button" class="balance-action deposit" data-balance-action="deposit" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="ایجاد سند واریز">↗ واریز</button>'
+             +    '<button type="button" class="balance-action turnover" data-balance-action="turnover" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="مشاهده گردش حساب">↔ گردش</button>'
+             +  '</div>'
              +  '</div>'
              +  '<div class="amounts-grid">'
              +    '<div class="amt-cell"><span class="amt-lbl">مانده</span>'
@@ -388,11 +393,6 @@ function renderBankBalancesWidget() {
              +      '<span class="cp-pair"><span class="amount ' + defCls + '">' + moneyHtml(deficit) + '</span> '
              +      _copyIcoBtn(Math.abs(deficit), 'کپی مبلغ (کسری) اضافی (متن خام — قابل پیست در باکس مبلغ همراه بانک)', 'cp-mini')
              +      '</span></div>'
-             +  '</div>'
-             +  '<div class="balance-quick-actions">'
-             +    '<button type="button" class="balance-action withdraw" data-balance-action="withdraw" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="ایجاد سند برداشت">↘ برداشت</button>'
-             +    '<button type="button" class="balance-action deposit" data-balance-action="deposit" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="ایجاد سند واریز">↗ واریز</button>'
-             +    '<button type="button" class="balance-action turnover" data-balance-action="turnover" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="مشاهده گردش حساب">↔ گردش</button>'
              +  '</div>'
              +  '</div>';
     }
@@ -502,13 +502,13 @@ function renderCashBalancesWidget() {
              +    '<div class="name">' + esc(c.title || '—') + '</div>'
              +    '<div class="meta">' + esc(c.type || '—')
              +      (c.unit ? ' — ' + esc(c.unit) : '') + '</div>'
-             +  '</div>'
-             +  '<div class="amount ' + cls + '">' + moneyHtml(bal) + ' ' + currencyLabel() + '</div>'
              +  '<div class="balance-quick-actions">'
              +    '<button type="button" class="balance-action withdraw" data-balance-action="withdraw" data-link-type="cashbox" data-detail-id="' + esc(c.id) + '" data-label="' + esc(c.title || 'صندوق') + '" title="ایجاد سند برداشت">↘ برداشت</button>'
              +    '<button type="button" class="balance-action deposit" data-balance-action="deposit" data-link-type="cashbox" data-detail-id="' + esc(c.id) + '" data-label="' + esc(c.title || 'صندوق') + '" title="ایجاد سند واریز">↗ واریز</button>'
              +    '<button type="button" class="balance-action turnover" data-balance-action="turnover" data-link-type="cashbox" data-detail-id="' + esc(c.id) + '" data-label="' + esc(c.title || 'صندوق') + '" title="مشاهده گردش حساب">↔ گردش</button>'
              +  '</div>'
+             +  '</div>'
+             +  '<div class="amount ' + cls + '">' + moneyHtml(bal) + ' ' + currencyLabel() + '</div>'
              +  '</div>';
     }
 
