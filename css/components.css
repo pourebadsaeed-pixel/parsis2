@@ -3800,7 +3800,7 @@ body.resizing-cols .report-table th { user-select:none !important; }
 /* گروه: کارت سفید با حاشیه — مثل منوی ERP */
 .nav-group[data-nav-group] {
   background:var(--card);
-  border:1px solid var(--border);
+  border:2px solid #111827;
   border-radius:14px;
   margin-bottom:8px;
   overflow:hidden;
@@ -3808,7 +3808,9 @@ body.resizing-cols .report-table th { user-select:none !important; }
 }
 .nav-group[data-nav-group] > .nav-group-head { padding:7px 8px 7px 10px; }
 .nav-group[data-nav-group] .nav-group-title {
-  background:none;
+  background:#f8fafc;
+  color:#172554;
+  border:2px solid #172554;
   padding:6px 8px;
   border-radius:10px;
 }
