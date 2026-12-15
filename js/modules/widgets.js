@@ -389,6 +389,11 @@ function renderBankBalancesWidget() {
              +      _copyIcoBtn(Math.abs(deficit), 'کپی مبلغ (کسری) اضافی (متن خام — قابل پیست در باکس مبلغ همراه بانک)', 'cp-mini')
              +      '</span></div>'
              +  '</div>'
+             +  '<div class="balance-quick-actions">'
+             +    '<button type="button" class="balance-action withdraw" data-balance-action="withdraw" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="ایجاد سند برداشت">↘ برداشت</button>'
+             +    '<button type="button" class="balance-action deposit" data-balance-action="deposit" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="ایجاد سند واریز">↗ واریز</button>'
+             +    '<button type="button" class="balance-action turnover" data-balance-action="turnover" data-link-type="bank" data-detail-id="' + esc(b.id) + '" data-label="' + esc(b.bank || 'حساب بانکی') + '" title="مشاهده گردش حساب">↔ گردش</button>'
+             +  '</div>'
              +  '</div>';
     }
 
@@ -404,6 +409,63 @@ function renderBankBalancesWidget() {
 
     el.innerHTML = html;
 }
+
+/* عملیات سریع از ویجت مانده بانک/صندوق */
+function startBalanceVoucherAction(action, linkType, detailId, label) {
+    var linked = (DB.load('accounts', []) || []).find(function (a) {
+        return a && Array.isArray(a.links) && a.links.indexOf(linkType) !== -1
+            && !(DB.load('accounts', []) || []).some(function (child) { return child.parent === a.id; });
+    });
+    if (!linked) {
+        showToast('برای ' + (linkType === 'bank' ? 'بانک' : 'صندوق') + ' ابتدا یک حساب معینِ دارای تفصیلی مرتبط تعریف کنید.');
+        return;
+    }
+    if (action === 'turnover') {
+        if (typeof openAccountTurnover !== 'function') { showToast('گزارش گردش حساب در دسترس نیست.'); return; }
+        openAccountTurnover(linked.id, { linkType: linkType, detailId: detailId });
+        return;
+    }
+    if (action !== 'withdraw' && action !== 'deposit') return;
+    if (typeof goToPage === 'function') goToPage('voucher-new');
+    setTimeout(function () {
+        if (typeof newVoucherForm === 'function') newVoucherForm();
+        var linkedLine = {
+            id: uid(), account: linked.id, details: {}, debit: 0, credit: 0,
+            description: '', quickSide: action === 'deposit' ? 'debit' : 'credit'
+        };
+        linkedLine.details[linkType] = detailId;
+        var emptyLine = {
+            id: uid(), account: '', details: {}, debit: 0, credit: 0,
+            description: '', quickSide: action === 'deposit' ? 'credit' : 'debit'
+        };
+        voucherLines = action === 'deposit' ? [linkedLine, emptyLine] : [emptyLine, linkedLine];
+        var desc = document.getElementById('v-desc');
+        if (desc) desc.value = (action === 'deposit' ? 'واریز به ' : 'برداشت از ') + label;
+        var note = document.getElementById('v-notes');
+        if (note) note.value = '';
+        if (typeof renderVoucherLines === 'function') renderVoucherLines();
+        var first = document.querySelector('#voucher-lines .voucher-line input');
+        if (first) first.focus();
+        showToast(action === 'deposit' ? 'سند واریز آمادهٔ تکمیل است.' : 'سند برداشت آمادهٔ تکمیل است.');
+    }, 350);
+}
+window.startBalanceVoucherAction = startBalanceVoucherAction;
+
+(function bindBalanceQuickActions() {
+    if (window.__balanceQuickActionsBound) return;
+    window.__balanceQuickActionsBound = true;
+    document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-balance-action]') : null;
+        if (!btn) return;
+        e.preventDefault(); e.stopPropagation();
+        startBalanceVoucherAction(
+            btn.getAttribute('data-balance-action'),
+            btn.getAttribute('data-link-type'),
+            btn.getAttribute('data-detail-id'),
+            btn.getAttribute('data-label') || ''
+        );
+    });
+})();
 
 function renderCashBalancesWidget() {
     var el = document.getElementById('home-cash-balances');
@@ -442,6 +504,11 @@ function renderCashBalancesWidget() {
              +      (c.unit ? ' — ' + esc(c.unit) : '') + '</div>'
              +  '</div>'
              +  '<div class="amount ' + cls + '">' + moneyHtml(bal) + ' ' + currencyLabel() + '</div>'
+             +  '<div class="balance-quick-actions">'
+             +    '<button type="button" class="balance-action withdraw" data-balance-action="withdraw" data-link-type="cashbox" data-detail-id="' + esc(c.id) + '" data-label="' + esc(c.title || 'صندوق') + '" title="ایجاد سند برداشت">↘ برداشت</button>'
+             +    '<button type="button" class="balance-action deposit" data-balance-action="deposit" data-link-type="cashbox" data-detail-id="' + esc(c.id) + '" data-label="' + esc(c.title || 'صندوق') + '" title="ایجاد سند واریز">↗ واریز</button>'
+             +    '<button type="button" class="balance-action turnover" data-balance-action="turnover" data-link-type="cashbox" data-detail-id="' + esc(c.id) + '" data-label="' + esc(c.title || 'صندوق') + '" title="مشاهده گردش حساب">↔ گردش</button>'
+             +  '</div>'
              +  '</div>';
     }
 
