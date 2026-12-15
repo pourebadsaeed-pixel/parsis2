@@ -195,6 +195,8 @@ function initSidebarSearch() {
         if (navRoot) navRoot.classList.remove('search-results-only');
 
         document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (g) {
+            g.classList.remove('nav-search-hidden');
+            g.querySelectorAll('.nav-search-hidden').forEach(function (el) { el.classList.remove('nav-search-hidden'); });
             var gid = g.getAttribute('data-nav-group') || g.id || '';
             g.classList.toggle('collapsed', !!snap.groups[gid]);
             g.style.display = '';
@@ -227,11 +229,20 @@ function initSidebarSearch() {
         _navReapplySecCollapse();
     }
 
-    /* ✅ v2.8.29 — فقط آیتم‌های واقعی/برگ جستجو می‌شوند؛ عنوان پوشه‌ها نتیجه نیستند.
+    /* ✅ v2.8.30 — فیلتر پایدار جستجو با MutationObserver و مخفی‌سازی قطعی؛ عنوان پوشه‌ها نتیجه نیستند.
        v2.8.3 — منطق فیلتر جدا شد تا بعد از «بازسازی منو» (buildNavMenu —
        مثلاً با هر بار باز شدن سایدبار) دوباره اعمال شود: قبلاً متن جستجو
        در باکس می‌مانست ولی فیلتر از بین می‌رفت و «همهٔ همسایه‌ها» نمایش
        داده می‌شدند (گزارش کاربر روی v2.8.2) */
+    /* قاعدهٔ مخفی‌سازی قطعی؛ از inline style به‌تنهایی استفاده نمی‌کنیم تا
+       استایل‌های بعدی/بازسازی DOM نتوانند ردیف نامنطبق را دوباره نشان دهند. */
+    if (!document.getElementById('nav-search-persistent-style')) {
+        var searchStyle = document.createElement('style');
+        searchStyle.id = 'nav-search-persistent-style';
+        searchStyle.textContent = '#sidebar-nav .nav-search-hidden{display:none!important}';
+        document.head.appendChild(searchStyle);
+    }
+
     function _filterNavByQuery(q) {
         var navRoot = document.getElementById('sidebar-nav');
         if (navRoot) navRoot.classList.add('search-results-only');
@@ -253,12 +264,14 @@ function initSidebarSearch() {
                         var label = _normFaSearch((ch.querySelector('.nav-item-label') || {}).textContent);
                         var matched = !!(label && label.indexOf(q) !== -1);
                         ch.style.display = matched ? '' : 'none';
+                        ch.classList.toggle('nav-search-hidden', !matched);
                         if (matched) childMatchAny = true;
                     });
                     var kids = row.querySelector('.nav-sub-children');
                     var subBtn = row.querySelector('.nav-sub-btn');
                     if (childMatchAny) {
                         row.style.display = '';
+                        row.classList.remove('nav-search-hidden');
                         if (kids) kids.classList.remove('sub-collapsed');
                         if (subBtn) subBtn.style.display = 'none';
                         anyMatch = true;
@@ -267,6 +280,7 @@ function initSidebarSearch() {
                         /* زیرشاخه فقط ظرفِ نتایج است؛ عنوان پوشه/ماژول
                            هرگز خودش نتیجهٔ جستجو محسوب نمی‌شود. */
                         row.style.display = 'none';
+                        row.classList.add('nav-search-hidden');
                     }
                     row.classList.remove('nav-sec-hidden');
                 } else {
@@ -274,6 +288,7 @@ function initSidebarSearch() {
                     var label = _normFaSearch(labelEl ? labelEl.textContent : '');
                     var matched = !!(label && label.indexOf(q) !== -1);
                     row.style.display = matched ? '' : 'none';
+                    row.classList.toggle('nav-search-hidden', !matched);
                     row.classList.remove('nav-sec-hidden');
                     if (matched) {
                         anyMatch = true;
@@ -283,8 +298,12 @@ function initSidebarSearch() {
             });
 
             /* هنگام جستجو عنوان پوشه/بخش هرگز به‌عنوان نتیجه نشان داده نمی‌شود. */
-            group.querySelectorAll('.nav-sec-label').forEach(function (lb) { lb.style.display = 'none'; });
+            group.querySelectorAll('.nav-sec-label').forEach(function (lb) {
+                lb.style.display = 'none';
+                lb.classList.add('nav-search-hidden');
+            });
             group.style.display = anyMatch ? '' : 'none';
+            group.classList.toggle('nav-search-hidden', !anyMatch);
             group.classList.remove('collapsed');
         });
     }
@@ -315,6 +334,17 @@ function initSidebarSearch() {
     window.applySidebarSearch = function () {
         try { applySidebarSearch(); } catch (e) { console.warn('[nav] reapply search failed', e); }
     };
+
+    /* هر بازسازی/جایگزینی بخشی از منو را رصد کن و فیلتر فعال را دوباره
+       روی DOM جدید اعمال کن. تغییر کلاس/استایل توسط خود فیلتر childList نیست
+       و حلقهٔ بازگشتی ایجاد نمی‌کند. */
+    var navRootForSearch = document.getElementById('sidebar-nav');
+    if (navRootForSearch && !window._sidebarSearchObserver && typeof MutationObserver !== 'undefined') {
+        window._sidebarSearchObserver = new MutationObserver(function () {
+            if (_normFaSearch(inp.value)) window.applySidebarSearch();
+        });
+        window._sidebarSearchObserver.observe(navRootForSearch, { childList: true, subtree: true });
+    }
 
     inp.addEventListener('input', function () {
         applySidebarSearch();
