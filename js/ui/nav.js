@@ -211,6 +211,7 @@ function initSidebarSearch() {
                 if (kids) kids.classList.toggle('sub-collapsed', collapsed);
                 var btn = t.querySelector('.nav-sub-btn');
                 if (btn) btn.classList.toggle('sub-open', !collapsed);
+                if (btn) btn.style.display = '';
                 t.style.display = '';
                 t.classList.remove('nav-sec-hidden');
                 t.querySelectorAll('.nav-sub-child').forEach(function (ch) { ch.style.display = ''; ch.classList.remove('nav-sec-hidden'); });
@@ -235,9 +236,6 @@ function initSidebarSearch() {
         if (navRoot) navRoot.classList.add('search-results-only');
 
         document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (group) {
-            group.classList.add('search-result-group');
-            var head = group.querySelector('.nav-group-head');
-            if (head) head.style.display = 'none';
             var anyMatch = false;
             var secHasVisible = {};
             var itemsBox = group.querySelector('.nav-group-items');
