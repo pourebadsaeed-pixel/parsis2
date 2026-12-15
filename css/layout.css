@@ -593,3 +593,71 @@ select.period-badge option {
   .date-line.greg { display:block !important; }
   .date-line.jalali { font-size:0.75rem; }
 }
+
+
+/* v2.8.27 — قاب‌بندی واضح گروه‌های منو */
+.nav-group {
+  margin-bottom:10px;
+  padding:8px;
+  border:1.5px solid #111827;
+  border-radius:16px;
+  background:var(--card-solid);
+  box-shadow:0 2px 8px rgba(15,23,42,0.06);
+}
+.nav-group-title {
+  border:2px solid #172554 !important;
+  border-radius:12px !important;
+}
+.sidebar-nav.search-results-only .nav-group {
+  padding:0;
+  margin:0;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+  background:transparent;
+}
+.sidebar-nav.search-results-only .nav-group-head,
+.sidebar-nav.search-results-only .nav-sec-label {
+  display:none !important;
+}
+.sidebar-nav.search-results-only .nav-group-items {
+  padding:0;
+  gap:4px;
+}
+.sidebar-nav.search-results-only .nav-group-items > .nav-item-btn,
+.sidebar-nav.search-results-only .nav-group-items > .nav-sub-tree {
+  margin:0 0 4px 0;
+  border-bottom:1px solid var(--border);
+}
+.sidebar-nav.search-results-only .nav-sub-children { padding:0; }
+.sidebar-nav.search-results-only .nav-sub-child { padding-right:22px; }
+
+/* v2.8.27 — عملیات سریع روی ردیف‌های بانک و صندوق */
+.balance-quick-actions {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  flex-wrap:wrap;
+  gap:6px;
+  width:100%;
+  margin-top:10px;
+  padding-top:8px;
+  border-top:1px dashed var(--border);
+}
+.balance-action {
+  border:1px solid #cbd5e1;
+  background:#f8fafc;
+  color:#1e293b;
+  border-radius:9px;
+  padding:6px 10px;
+  min-height:32px;
+  font-family:inherit;
+  font-size:.72rem;
+  font-weight:700;
+  cursor:pointer;
+  white-space:nowrap;
+}
+.balance-action.withdraw { color:#b91c1c; background:#fff1f2; border-color:#fecdd3; }
+.balance-action.deposit { color:#047857; background:#ecfdf5; border-color:#a7f3d0; }
+.balance-action.turnover { color:#1e40af; background:#eff6ff; border-color:#bfdbfe; }
+.balance-action:active { transform:scale(.97); }
