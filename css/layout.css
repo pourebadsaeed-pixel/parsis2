@@ -268,6 +268,20 @@ select.period-badge option {
   transition: all var(--transition);
 }
 .nav-group-title:hover { background:var(--primary-light); }
+
+/* قاب بیرونی گروه‌ها مشکی و قاب عنوان داخلی سرمه‌ای */
+.nav-group[data-nav-group] { border:2px solid #111827 !important; }
+.nav-group[data-nav-group] .nav-group-head .nav-group-title {
+  border:2px solid #172554 !important; color:#172554 !important; background:#f8fafc !important;
+}
+#sidebar-nav.search-results-only .nav-group[data-nav-group] { border:0 !important; box-shadow:none !important; background:transparent !important; margin:0 !important; padding:0 !important; overflow:visible !important; }
+#sidebar-nav.search-results-only .nav-group-head,
+#sidebar-nav.search-results-only .nav-group-title,
+#sidebar-nav.search-results-only .nav-sec-label,
+#sidebar-nav.search-results-only .nav-sub-btn { display:none !important; }
+#sidebar-nav.search-results-only .nav-group-items { padding:0 !important; }
+#sidebar-nav.search-results-only .nav-group-items > .nav-item-btn,
+#sidebar-nav.search-results-only .nav-sub-child { margin:0 !important; border-radius:8px !important; }
 .caret { font-size:0.7rem; transition:transform 0.25s; }
 .nav-group.collapsed .caret { transform:rotate(-90deg); }
 .nav-group.collapsed .nav-group-items { display:none; }
