@@ -299,6 +299,8 @@ function initSidebarSearch() {
         var q = _normFaSearch(inp.value);
 
         if (!q) {
+            var navRoot = document.getElementById('sidebar-nav');
+            if (navRoot) navRoot.classList.remove('search-results-only');
             if (inp._navTreeSnap) { restoreState(inp._navTreeSnap); inp._navTreeSnap = null; }
             return;
         }
@@ -310,6 +312,11 @@ function initSidebarSearch() {
         if (freqNow) freqNow.style.display = 'none';
 
         _filterNavByQuery(q);
+        /* در حالت جستجو فقط خود فرم/گزارش دیده شود؛ نه سرگروه و نه پوشهٔ والد. */
+        document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (group) {
+            var head = group.querySelector(':scope > .nav-group-head');
+            if (head) head.style.display = 'none';
+        });
     }
 
     /* ✅ v2.8.3 — جهانی شود تا buildNavMenu بعد از بازسازی منو صدا بزند */
