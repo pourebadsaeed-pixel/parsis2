@@ -227,7 +227,8 @@ function initSidebarSearch() {
         _navReapplySecCollapse();
     }
 
-    /* ✅ v2.8.3 — منطق فیلتر جدا شد تا بعد از «بازسازی منو» (buildNavMenu —
+    /* ✅ v2.8.29 — فقط آیتم‌های واقعی/برگ جستجو می‌شوند؛ عنوان پوشه‌ها نتیجه نیستند.
+       v2.8.3 — منطق فیلتر جدا شد تا بعد از «بازسازی منو» (buildNavMenu —
        مثلاً با هر بار باز شدن سایدبار) دوباره اعمال شود: قبلاً متن جستجو
        در باکس می‌مانست ولی فیلتر از بین می‌رفت و «همهٔ همسایه‌ها» نمایش
        داده می‌شدند (گزارش کاربر روی v2.8.2) */
@@ -262,13 +263,9 @@ function initSidebarSearch() {
                         if (subBtn) subBtn.style.display = 'none';
                         anyMatch = true;
                         if (secId) secHasVisible[secId] = true;
-                    } else if (parentMatch) {
-                        row.style.display = '';
-                        if (subBtn) subBtn.style.display = '';
-                        if (kids) kids.classList.add('sub-collapsed');
-                        anyMatch = true;
-                        if (secId) secHasVisible[secId] = true;
                     } else {
+                        /* زیرشاخه فقط ظرفِ نتایج است؛ عنوان پوشه/ماژول
+                           هرگز خودش نتیجهٔ جستجو محسوب نمی‌شود. */
                         row.style.display = 'none';
                     }
                     row.classList.remove('nav-sec-hidden');
