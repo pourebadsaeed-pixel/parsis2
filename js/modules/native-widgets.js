@@ -240,8 +240,8 @@
                اگر گوشی چند روز اپ را باز نکرده باشد، ویجت اندروید خودش هفتهٔ جاری را
                از weeks برمی‌گرداند و این فیلد را مقایسه می‌کند */
             today: '',
-            jDate: WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aJ.d) + ' ' + JALALI_MONTHS[aJ.m - 1] + ' ' + toFa(aJ.y),
-            gDate: WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aG.d) + ' ' + GREG_MONTHS[aG.m] + ' ' + toFa(aG.y),
+            jDate: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][aJ.wd] + ' ' + String(aJ.d) + ' ' + JALALI_MONTHS[aJ.m - 1] + ' ' + String(aJ.y),
+            gDate: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][aJ.wd] + ' ' + String(aG.d) + ' ' + GREG_MONTHS[aG.m] + ' ' + String(aG.y),
             days: [],
             events: [],
             /* ✅ v2.7.5 — پنج هفته (‎-۲ تا +۲) برای دکمه‌های «هفتهٔ قبل/بعد» ویجت */
