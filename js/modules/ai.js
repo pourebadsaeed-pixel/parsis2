@@ -2552,7 +2552,7 @@ async function aiSend() {
     if (!text && !img) return;
 
     /* فرمان‌های محلی و قطعیِ ناوبری نباید به کلید API وابسته باشند. */
-    var localCommand = text.replace(/[\\s\\u200c]+/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+    var localCommand = text.replace(/[\s\u200c]+/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
     if (!img && localCommand.indexOf('ماشینحساب') !== -1 &&
         (localCommand.indexOf('باز') !== -1 || localCommand.indexOf('اجرا') !== -1 || localCommand.indexOf('بیار') !== -1)) {
         if (AI_VOICE_ACTIVE) aiStopVoice();
