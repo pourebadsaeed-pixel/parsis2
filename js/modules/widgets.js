@@ -793,7 +793,7 @@ function renderCalendarWidget() {
     html += '<button type="button" class="calw-nav" id="calw-prev" title="هفته قبل">‹</button>';
     html += '<div class="calw-dates">';
     html += '<div class="calw-j">' + WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aJ.d) + ' ' + JALALI_MONTHS[aJ.m - 1] + ' ' + toFa(aJ.y) + '</div>';
-    html += '<div class="calw-g">' + WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aG.d) + ' ' + GREG_MONTHS[aG.m] + ' ' + toFa(aG.y) + '</div>';
+    html += '<div class="calw-g" dir="rtl"><bdi dir="ltr">' + String(aG.d) + ' ' + GREG_MONTHS[aG.m] + ' ' + String(aG.y) + '</bdi></div>';
     html += '</div>';
     html += '<button type="button" class="calw-nav" id="calw-next" title="هفته بعد">›</button>';
     html += '</div>';
