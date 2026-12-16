@@ -53,7 +53,7 @@ var NAV_MENU_GROUPS = [
     },
     {
         id: 'ledger', icon: '📝', color: '#f59e0b', title: 'دفتر مالی',
-        secs: [ { id: 'docs', label: 'اسناد حسابداری' }, { id: 'base', label: 'اطلاعات پایه' }, { id: 'tools', label: 'ابزارها' }, { id: 'rep', label: 'گزارش‌ها' } ],
+        secs: [ { id: 'docs', label: 'اسناد حسابداری', subLabel: 'فهرست‌ها' }, { id: 'base', label: 'اطلاعات پایه', subLabel: 'فهرست‌ها' }, { id: 'tools', label: 'ابزارها' }, { id: 'rep', label: 'گزارش‌ها' } ],
         items: [
             { page: 'voucher-list', icon: '📄', color: '#d97706', label: 'فهرست اسناد حسابداری', list: true, sec: 'docs' },
             { page: 'voucher-new',  icon: '✏️', color: '#dc2626', label: 'صدور سند حسابداری', sec: 'docs' },
@@ -362,6 +362,7 @@ function buildNavMenu() {
                 listHead.type = 'button';
                 listHead.className = 'nav-list-label' + (listCollapsed[listKey] ? ' list-collapsed' : '');
                 listHead.setAttribute('data-nav-list-sec', sec);
+                listHead.setAttribute('data-nav-sec', sec);
                 listHead.setAttribute('data-nav-group-list', listKey);
                 listHead.innerHTML = '<span class="nav-list-caret">▾</span><span>' + esc(secsSubMap[sec]) + '</span>';
                 listHead.title = 'باز/بسته کردن ' + secsSubMap[sec];
@@ -827,7 +828,7 @@ var _navDragWasDrag = false;
         c[key] = willCollapse;
         _navSaveSecCollapsed(c);
 
-        Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > .nav-item-btn[data-sec], .nav-group-items > .nav-sub-tree[data-sec]')).forEach(function (b) {
+        Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > .nav-item-btn[data-sec], .nav-group-items > .nav-sub-tree[data-sec], .nav-group-items > .nav-list-label[data-nav-sec]')).forEach(function (b) {
             if (b.getAttribute('data-sec') === secId) b.classList.toggle('nav-sec-hidden', willCollapse);
         });
     });
@@ -970,7 +971,7 @@ window.NAV_MENU_GROUPS = NAV_MENU_GROUPS;
     + '.nav-sec-label.sec-collapsed .nav-sec-caret { transform:rotate(-90deg); }'
     + '.nav-sec-label.sec-collapsed { opacity:.75; }'
     + '.nav-item-btn.nav-sec-hidden, .nav-list-hidden { display:none !important; }'
-    + '.nav-list-label { display:flex; align-items:center; gap:5px; width:calc(100% - 14px); margin:3px 7px; padding:6px 24px 6px 8px; border:0; border-radius:4px; background:rgba(148,163,184,.10); color:#64748b; font:800 .72rem inherit; text-align:right; cursor:pointer; }'
+    + '.nav-list-label { display:flex; align-items:center; gap:5px; width:calc(100% - 14px); margin:3px 7px; padding:6px 24px 6px 8px; border:0; border-radius:4px; background:rgba(148,163,184,.10); color:#64748b; font-family:inherit; font-size:.72rem; font-weight:800; text-align:right; cursor:pointer; }'
     + '.nav-list-label:hover { color:var(--primary-dark,#1e40af); background:rgba(59,130,246,.08); }'
     + '.nav-list-caret { display:inline-block; width:12px; font-size:.65rem; transition:transform .18s; }'
     + '.nav-list-label.list-collapsed .nav-list-caret { transform:rotate(-90deg); }'
