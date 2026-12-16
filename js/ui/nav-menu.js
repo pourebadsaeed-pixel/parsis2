@@ -971,8 +971,10 @@ var _navDragWasDrag = false;
     }
 
     document.addEventListener('click', function (e) {
-        if (e.target && e.target.id === 'side-expand') _navSetAllExpanded(true);
-        if (e.target && e.target.id === 'side-collapse') _navSetAllExpanded(false);
+        var expandControl = e.target.closest ? e.target.closest('#side-expand') : null;
+        var collapseControl = e.target.closest ? e.target.closest('#side-collapse') : null;
+        if (expandControl) _navSetAllExpanded(true);
+        else if (collapseControl) _navSetAllExpanded(false);
     });
 
     /* بازنشانی ترتیب */
