@@ -81,22 +81,22 @@ var NAV_MENU_GROUPS = [
     },
     {
         id: 'treasury', icon: '💧', color: '#14b8a6', title: 'خزانه',
-        secs: [ { id: 'pay', label: 'دریافت و پرداخت' }, { id: 'fac', label: 'تسهیلات مالی' }, { id: 'base', label: 'اطلاعات پایه' }, { id: 'plan', label: 'برآوردها' }, { id: 'rep', label: 'گزارش‌های خزانه' } ],
+        secs: [ { id: 'pay', label: 'دریافت و پرداخت', icon: '💳', color: '#0d9488', subLabel: 'فهرست‌ها' }, { id: 'fac', label: 'تسهیلات مالی', icon: '🏦', color: '#0891b2', subLabel: 'فهرست‌ها' }, { id: 'base', label: 'اطلاعات پایه', icon: '📋', color: '#0891b2', subLabel: 'فهرست‌ها' }, { id: 'plan', label: 'برآوردها', icon: '🧮', color: '#d97706' }, { id: 'rep', label: 'گزارش‌های خزانه', icon: '📊', color: '#6366f1' } ],
         items: [
-            { page: 'treasury', tab: 'tr-list', icon: '📄', color: '#0d9488', label: 'فهرست دریافت و پرداخت', sec: 'pay' },
+            { page: 'treasury', tab: 'tr-list', icon: '📄', color: '#0d9488', label: 'فهرست دریافت و پرداخت', list: true, sec: 'pay' },
             { page: 'treasury', tab: 'tr-add', preset: 'in',  icon: '📥', color: '#059669', label: 'ثبت دریافت', sec: 'pay' },
             { page: 'treasury', tab: 'tr-add', preset: 'out', icon: '📤', color: '#dc2626', label: 'ثبت پرداخت', sec: 'pay' },
-            { page: 'facilities', tab: 'fac-list', icon: '🏦', color: '#0891b2', label: 'فهرست تسهیلات', sec: 'fac' },
+            { page: 'facilities', tab: 'fac-list', icon: '🏦', color: '#0891b2', label: 'فهرست تسهیلات', list: true, sec: 'fac' },
             { page: 'facilities', tab: 'fac-add',  icon: '➕', color: '#06b6d4', label: 'ایجاد تسهیلات', sec: 'fac' },
-            { page: 'bank-types',          icon: '🏦', color: '#f59e0b', label: 'انواع حساب بانکی', sec: 'base' },
-            { page: 'cash-types',          icon: '💰', color: '#10b981', label: 'انواع صندوق', sec: 'base' },
+            { page: 'bank-types',          icon: '🏦', color: '#f59e0b', label: 'انواع حساب بانکی', list: true, sec: 'base' },
+            { page: 'cash-types',          icon: '💰', color: '#10b981', label: 'انواع صندوق', list: true, sec: 'base' },
             /* ✅ v2.8.10 — ابزار تبدیل کارت/حساب/شبا برای همهٔ بانک‌ها */
             { page: 'sheba-convert',       icon: '🔄', color: '#0ea5e9', label: 'عملیات تبدیل شبا', sec: 'base' },
-            { page: 'bank-accounts', tab: 'ba-list', icon: '🏦', color: '#f59e0b', label: 'فهرست حساب‌های بانکی', sec: 'base',
+            { page: 'bank-accounts', tab: 'ba-list', icon: '🏦', color: '#f59e0b', label: 'فهرست حساب‌های بانکی', list: true, sec: 'base',
               children: [
                 { page: 'bank-accounts', tab: 'ba-add', icon: '➕', color: '#f97316', label: 'ایجاد حساب بانکی' }
               ] },
-            { page: 'cash-boxes', tab: 'cb-list', icon: '💰', color: '#10b981', label: 'فهرست صندوق‌ها', sec: 'base',
+            { page: 'cash-boxes', tab: 'cb-list', icon: '💰', color: '#10b981', label: 'فهرست صندوق‌ها', list: true, sec: 'base',
               children: [
                 { page: 'cash-boxes', tab: 'cb-add', icon: '➕', color: '#22c55e', label: 'ایجاد صندوق' }
               ] },
@@ -108,43 +108,46 @@ var NAV_MENU_GROUPS = [
     },
     {
         id: 'planning', icon: '🗓', color: '#8b5cf6', title: 'برنامه‌ریزی',
+        secs: [ { id: 'tools', label: 'ابزارها', icon: '🧰', color: '#8b5cf6' } ],
         items: [
-            { page: 'jalali-calendar', icon: '📅', color: '#8b5cf6', label: 'مدیریت تقویم' },
+            { page: 'jalali-calendar', icon: '📅', color: '#8b5cf6', label: 'مدیریت تقویم', sec: 'tools' },
             /* ✅ v2.8.0 — دفترچه تلفن از عمومی به برنامه‌ریزی منتقل شد */
-            { page: 'phonebook', icon: '📞', color: '#14b8a6', label: 'دفترچه تلفن' },
-            { page: 'notes', icon: '📔', color: '#a855f7', label: 'دفترچه یادداشت' },
-            { page: 'calculator', icon: '🧮', color: '#0ea5e9', label: 'ماشین‌حساب حرفه‌ای' }
+            { page: 'phonebook', icon: '📞', color: '#14b8a6', label: 'دفترچه تلفن', sec: 'tools' },
+            { page: 'notes', icon: '📔', color: '#a855f7', label: 'دفترچه یادداشت', sec: 'tools' },
+            { page: 'calculator', icon: '🧮', color: '#0ea5e9', label: 'ماشین‌حساب حرفه‌ای', sec: 'tools' }
         ]
     },
     {
         id: 'assets', icon: '🏗', color: '#e11d48', title: 'اموال',
+        secs: [ { id: 'assets', label: 'اموال', icon: '🏗️', color: '#e11d48', subLabel: 'فهرست‌ها' } ],
         items: [
-            { page: 'assets', tab: 'as-list', icon: '📋', color: '#e11d48', label: 'فهرست اموال' },
-            { page: 'assets', tab: 'as-add',  icon: '➕', color: '#f43f5e', label: 'ثبت دارایی' }
+            { page: 'assets', tab: 'as-list', icon: '📋', color: '#e11d48', label: 'فهرست اموال', list: true, sec: 'assets' },
+            { page: 'assets', tab: 'as-add',  icon: '➕', color: '#f43f5e', label: 'ثبت دارایی', sec: 'assets' }
         ]
     },
     {
         id: 'purchase', icon: '🛒', color: '#059669', title: 'خرید و انبار',
-        secs: [ { id: 'buy', label: 'خرید' }, { id: 'store', label: 'انبار' }, { id: 'rep', label: 'گزارش‌ها و تنظیمات' } ],
+        secs: [ { id: 'buy', label: 'خرید', icon: '🛒', color: '#059669', subLabel: 'فهرست‌ها' }, { id: 'store', label: 'انبار', icon: '📦', color: '#2563eb', subLabel: 'فهرست‌ها' }, { id: 'rep', label: 'گزارش‌ها و تنظیمات', icon: '📊', color: '#6366f1' } ],
         items: [
-            { page: 'purchase-req',      icon: '📝', color: '#059669', label: 'درخواست خرید', sec: 'buy' },
-            { page: 'purchase-orders',   icon: '🧾', color: '#047857', label: 'سفارش خرید', sec: 'buy' },
-            { page: 'purchase-invoices', icon: '📄', color: '#065f46', label: 'فاکتور خرید', sec: 'buy' },
-            { page: 'purchase-returns',  icon: '↩️', color: '#dc2626', label: 'برگشت از خرید', sec: 'buy' },
-            { page: 'inventory-items',  icon: '📦', color: '#2563eb', label: 'کالاها', sec: 'store' },
-            { page: 'stock-requests',   icon: '📋', color: '#0891b2', label: 'درخواست کالا', sec: 'store' },
-            { page: 'inventory-moves',  icon: '🔄', color: '#d97706', label: 'رسید و حواله انبار', sec: 'store' },
-            { page: 'stock-card',       icon: '📚', color: '#4f46e5', label: 'کارت موجودی', sec: 'store' },
-            { page: 'stock-valuation',  icon: '💰', color: '#16a34a', label: 'ارزش‌گذاری و قیمت‌گذاری', sec: 'store' },
+            { page: 'purchase-req',      icon: '📝', color: '#059669', label: 'درخواست خرید', list: true, sec: 'buy' },
+            { page: 'purchase-orders',   icon: '🧾', color: '#047857', label: 'سفارش خرید', list: true, sec: 'buy' },
+            { page: 'purchase-invoices', icon: '📄', color: '#065f46', label: 'فاکتور خرید', list: true, sec: 'buy' },
+            { page: 'purchase-returns',  icon: '↩️', color: '#dc2626', label: 'برگشت از خرید', list: true, sec: 'buy' },
+            { page: 'inventory-items',  icon: '📦', color: '#2563eb', label: 'کالاها', list: true, sec: 'store' },
+            { page: 'stock-requests',   icon: '📋', color: '#0891b2', label: 'درخواست کالا', list: true, sec: 'store' },
+            { page: 'inventory-moves',  icon: '🔄', color: '#d97706', label: 'رسید و حواله انبار', list: true, sec: 'store' },
+            { page: 'stock-card',       icon: '📚', color: '#4f46e5', label: 'کارت موجودی', list: true, sec: 'store' },
+            { page: 'stock-valuation',  icon: '💰', color: '#16a34a', label: 'ارزش‌گذاری و قیمت‌گذاری', list: true, sec: 'store' },
             { page: 'purchase-reports',  icon: '📊', color: '#7c3aed', label: 'گزارش‌های خرید', sec: 'rep' },
             { page: 'purchase-settings', icon: '⚙️', color: '#64748b', label: 'اتصال به حسابداری', sec: 'rep' }
         ]
     },
     {
         id: 'sales', icon: '🛍', color: '#6366f1', title: 'فروش',
+        secs: [ { id: 'invoices', label: 'فاکتورها', icon: '🧾', color: '#4f46e5', subLabel: 'فهرست‌ها' } ],
         items: [
-            { page: 'sales', tab: 'si-list', icon: '📄', color: '#4f46e5', label: 'فهرست فاکتورها' },
-            { page: 'sales', tab: 'si-add',  icon: '➕', color: '#4338ca', label: 'صدور فاکتور' }
+            { page: 'sales', tab: 'si-list', icon: '📄', color: '#4f46e5', label: 'فهرست فاکتورها', list: true, sec: 'invoices' },
+            { page: 'sales', tab: 'si-add',  icon: '➕', color: '#4338ca', label: 'صدور فاکتور', sec: 'invoices' }
         ]
     }
 ];
