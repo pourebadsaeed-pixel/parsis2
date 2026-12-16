@@ -425,6 +425,7 @@ function buildNavMenu() {
     });
 
     nav.appendChild(frag);
+    navApplyGroupVisibility();
     navSetSidebarTitle();
 
     /* ✅ v2.8.3 — بعد از بازسازی منو، جستجوی فعالِ باکسِ جستجو دوباره
@@ -952,3 +953,12 @@ window.NAV_MENU_GROUPS = NAV_MENU_GROUPS;
 })();
 
 console.log('✅ [ui/nav-menu.js] loaded — v2.8.0 (منوی درختی الگوی راهکاران: اطلاعات پایه + حذف عملیات + دفتر مالی + خزانهٔ کامل)');
+
+
+/* نمایش/عدم نمایش گروه‌های ماژول از تنظیمات */
+function navApplyGroupVisibility() {
+    var hidden = DB.load('navHiddenGroups', {});
+    document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (el) {
+        el.style.display = hidden[el.getAttribute('data-nav-group')] ? 'none' : '';
+    });
+}
