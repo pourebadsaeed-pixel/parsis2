@@ -34,17 +34,17 @@ var NAV_MENU_GROUPS = [
             { id: 'security', label: 'امنیت', subLabel: 'فهرست‌ها' }
         ],
         items: [
-            { page: 'language', icon: '🌐', color: '#0ea5e9', label: 'زبان', sec: 'base' },
-            { page: 'account-types', icon: '📑', color: '#6366f1', label: 'لیست نوع حساب', sec: 'base' },
-            { page: 'currency', icon: '💱', color: '#8b5cf6', label: 'ارز و واحد پول', sec: 'base' },
-            { page: 'persons', tab: 'persons-list', icon: '👥', color: '#3b82f6', label: 'فهرست اشخاص', sec: 'base' },
-            { page: 'companies', tab: 'comp-list', icon: '🏢', color: '#6366f1', label: 'فهرست شرکت‌ها', sec: 'base' },
-            { page: 'projects', tab: 'proj-list', icon: '📁', color: '#a855f7', label: 'فهرست پروژه‌ها', sec: 'base' },
+            { page: 'language', icon: '🌐', color: '#0ea5e9', label: 'زبان', list: true, sec: 'base' },
+            { page: 'account-types', icon: '📑', color: '#6366f1', label: 'لیست نوع حساب', list: true, sec: 'base' },
+            { page: 'currency', icon: '💱', color: '#8b5cf6', label: 'ارز و واحد پول', list: true, sec: 'base' },
+            { page: 'persons', tab: 'persons-list', icon: '👥', color: '#3b82f6', label: 'فهرست اشخاص', list: true, sec: 'base' },
+            { page: 'companies', tab: 'comp-list', icon: '🏢', color: '#6366f1', label: 'فهرست شرکت‌ها', list: true, sec: 'base' },
+            { page: 'projects', tab: 'proj-list', icon: '📁', color: '#a855f7', label: 'فهرست پروژه‌ها', list: true, sec: 'base' },
             { page: 'persons', tab: 'persons-add', icon: '➕', color: '#06b6d4', label: 'ایجاد شخص', sec: 'base' },
             { page: 'companies', tab: 'comp-add', icon: '➕', color: '#8b5cf6', label: 'ایجاد شرکت', sec: 'base' },
             { page: 'projects', tab: 'proj-add', icon: '➕', color: '#d946ef', label: 'ایجاد پروژه', sec: 'base' },
-            { page: 'users', tab: 'users-list', icon: '👤', color: '#3b82f6', label: 'فهرست کاربران', sec: 'security' },
-            { page: 'sec-groups', tab: 'sg-list', icon: '👥', color: '#8b5cf6', label: 'فهرست گروه‌های کاربری', sec: 'security' },
+            { page: 'users', tab: 'users-list', icon: '👤', color: '#3b82f6', label: 'فهرست کاربران', list: true, sec: 'security' },
+            { page: 'sec-groups', tab: 'sg-list', icon: '👥', color: '#8b5cf6', label: 'فهرست گروه‌های کاربری', list: true, sec: 'security' },
             { page: 'sec-perms', icon: '🔐', color: '#d97706', label: 'حقوق دسترسی', sec: 'security' },
             { page: 'sec-limits', icon: '🚫', color: '#dc2626', label: 'محدودیت حقوق دسترسی', sec: 'security' },
             { page: 'users', tab: 'users-add', icon: '➕', color: '#2563eb', label: 'ایجاد کاربر', sec: 'security' },
@@ -55,15 +55,15 @@ var NAV_MENU_GROUPS = [
         id: 'ledger', icon: '📝', color: '#f59e0b', title: 'دفتر مالی',
         secs: [ { id: 'docs', label: 'اسناد حسابداری' }, { id: 'base', label: 'اطلاعات پایه' }, { id: 'tools', label: 'ابزارها' }, { id: 'rep', label: 'گزارش‌ها' } ],
         items: [
-            { page: 'voucher-list', icon: '📄', color: '#d97706', label: 'فهرست اسناد حسابداری', sec: 'docs' },
+            { page: 'voucher-list', icon: '📄', color: '#d97706', label: 'فهرست اسناد حسابداری', list: true, sec: 'docs' },
             { page: 'voucher-new',  icon: '✏️', color: '#dc2626', label: 'صدور سند حسابداری', sec: 'docs' },
-            { page: 'templates', tab: 'tpl-list', icon: '🧩', color: '#f59e0b', label: 'فهرست الگوهای سند', sec: 'base',
+            { page: 'templates', tab: 'tpl-list', icon: '🧩', color: '#f59e0b', label: 'فهرست الگوهای سند', list: true, sec: 'base',
               children: [
                 { page: 'templates', tab: 'tpl-add', icon: '➕', color: '#f97316', label: 'ایجاد الگوی سند' }
               ] },
             { page: 'templates', tab: 'desc-list', icon: '💬', color: '#eab308', label: 'شرح‌های استاندارد', sec: 'base' },
             { page: 'chart-define',        icon: '✏️', color: '#ef4444', label: 'تعریف حساب‌ها', sec: 'base' },
-            { page: 'fiscal', tab: 'fiscal-list', icon: '📅', color: '#f97316', label: 'فهرست دوره‌های مالی', sec: 'base',
+            { page: 'fiscal', tab: 'fiscal-list', icon: '📅', color: '#f97316', label: 'فهرست دوره‌های مالی', list: true, sec: 'base',
               children: [
                 { page: 'fiscal', tab: 'fiscal-add', icon: '➕', color: '#22c55e', label: 'ایجاد دوره مالی' }
               ] },
