@@ -15,6 +15,7 @@ function bindSettingsButtons() {
             if (overlay) overlay.classList.add('show');
             if (typeof renderWidgetOrderUI === 'function') renderWidgetOrderUI();
             if (typeof renderDashboardOrderUI === 'function') renderDashboardOrderUI();
+            if (typeof renderNavModuleVisibilityUI === 'function') renderNavModuleVisibilityUI();
             if (typeof updateBiometricUI === 'function') updateBiometricUI(); // ✅ این خط اضافه شود
             if (typeof buildNavMenu === 'function') buildNavMenu(); // ✅ v2.7.0 — منوی داده‌محور
             
@@ -304,4 +305,26 @@ if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
 } else {
     init();
+}
+
+
+function renderNavModuleVisibilityUI() {
+    var host = document.getElementById('nav-module-visibility-list');
+    if (!host || typeof NAV_MENU_GROUPS === 'undefined') return;
+    var hidden = DB.load('navHiddenGroups', {});
+    host.innerHTML = NAV_MENU_GROUPS.map(function (g) {
+        return '<label class="checkbox-item"><input type="checkbox" data-nav-visibility="' + esc(g.id) + '" ' +
+            (!hidden[g.id] ? 'checked' : '') + '> <span>' + esc(g.title) + '</span></label>';
+    }).join('');
+    if (host.dataset.bound) return;
+    host.dataset.bound = '1';
+    host.addEventListener('change', function (e) {
+        var input = e.target;
+        if (!input || !input.matches('[data-nav-visibility]')) return;
+        var id = input.getAttribute('data-nav-visibility');
+        var current = DB.load('navHiddenGroups', {});
+        if (input.checked) delete current[id]; else current[id] = true;
+        DB.save('navHiddenGroups', current);
+        if (typeof navApplyGroupVisibility === 'function') navApplyGroupVisibility();
+    });
 }
