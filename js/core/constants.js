@@ -5,7 +5,7 @@
 'use strict';
 
 var APP_NAME    = 'پارسیس';
-var APP_VERSION = '2.8.31';
+var APP_VERSION = '2.8.32';
 
 var JALALI_MONTHS = [
     'فروردین', 'اردیبهشت', 'خرداد',
