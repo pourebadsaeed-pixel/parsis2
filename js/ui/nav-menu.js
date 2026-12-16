@@ -1000,6 +1000,7 @@ window.NAV_MENU_GROUPS = NAV_MENU_GROUPS;
     + '.nav-list-txt { flex:1; text-align:right; }'
     + '.nav-list-caret { flex:none; width:14px; text-align:center; color:#64748b; transition:transform .18s; }'
     + '.nav-list-label:hover { background:#fef3c7; color:#713f12; }'
+    + '.nav-list-label.nav-sec-hidden { display:none !important; }'
     + '.nav-list-label.list-collapsed { background:#f1f5f9; }'
     + '.nav-group-items .nav-item-btn { border-radius:0; }'
     + '/* قفل ترتیب: دستگیره‌های جابه‌جایی کاملاً پنهان می‌شوند */'
