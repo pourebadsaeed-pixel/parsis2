@@ -896,9 +896,11 @@ var _navDragWasDrag = false;
         var state = DB.load('navListCollapsed', {}) || {};
         state[key] = willCollapse;
         DB.save('navListCollapsed', state);
-        Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > [data-list-sec]')).forEach(function (el) {
+        Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > .nav-item-btn[data-list-sec], .nav-group-items > .nav-sub-tree[data-list-sec]')).forEach(function (el) {
             if (el.getAttribute('data-list-sec') === secId) el.classList.toggle('nav-list-hidden', willCollapse);
         });
+        /* عنوان «فهرست‌ها» هرگز نباید توسط وضعیت جمع‌شدن آیتم‌ها مخفی شود. */
+        listBtn.classList.remove('nav-list-hidden');
     });
 
     /* ✅ v2.7.2 — قفل/باز کردن ترتیب منو */
@@ -952,11 +954,13 @@ var _navDragWasDrag = false;
             lb.classList.toggle('list-collapsed', !expanded);
             if (key) listState[key] = !expanded;
             if (gEl && secId) {
-                gEl.querySelectorAll('.nav-group-items > [data-list-sec]').forEach(function (el) {
+                gEl.querySelectorAll('.nav-group-items > .nav-item-btn[data-list-sec], .nav-group-items > .nav-sub-tree[data-list-sec]').forEach(function (el) {
                     if (el.getAttribute('data-list-sec') === secId) {
                         el.classList.toggle('nav-list-hidden', !expanded);
                     }
                 });
+                /* پاک‌سازی کلاس قدیمی که در نسخهٔ قبل اشتباهاً روی خود عنوان می‌نشست. */
+                lb.classList.remove('nav-list-hidden');
             }
         });
         navRoot.querySelectorAll('.nav-sub-tree').forEach(function (tree) {
