@@ -381,6 +381,7 @@ function buildNavMenu() {
                 listHead.setAttribute('data-nav-sec', sec);
                 listHead.setAttribute('data-nav-group-list', listKey);
                 listHead.setAttribute('data-sec', sec);
+                listHead.setAttribute('data-list-sec', sec);
                 listHead.innerHTML = '<span class="nav-list-txt">' + esc(secsSubMap[sec]) + '</span><span class="nav-list-caret">▾</span>';
                 listHead.title = 'باز/بسته کردن ' + secsSubMap[sec];
                 itemsBox.appendChild(listHead);
@@ -916,42 +917,59 @@ var _navDragWasDrag = false;
         });
     });
 
-    /* ✅ v2.8.9 — «باز کردن همه» کامل و هم‌راستا: گروه‌ها + برچسب بخش‌ها
-       (هم sec-collapsed حذف می‌شود هم nav-sec-hidden از آیتم‌های همان بخش)
-       + همهٔ زیرشاخه‌های درختی، هر عمقی که باشند، باز می‌شوند. */
-    document.addEventListener('click', function (e) {
-        if (!e.target || e.target.id !== 'side-expand') return;
-        document.querySelectorAll('#sidebar-nav .nav-group').forEach(function (g) { g.classList.remove('collapsed'); });
-        document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) { lb.classList.remove('sec-collapsed'); });
-        document.querySelectorAll('#sidebar-nav .nav-sec-hidden').forEach(function (el) { el.classList.remove('nav-sec-hidden'); });
-        document.querySelectorAll('#sidebar-nav .nav-sub-tree').forEach(function (t) { _navApplySubState(t, false); });
-        try { _navSaveCollapsedFromDOM(); } catch (eSe) {}
-    });
+    /* باز/بستن همه: همهٔ سطوح منو، شامل گروه، بخش، فهرست و درخت‌های تو‌در‌تو */
+    function _navSetAllExpanded(expanded) {
+        var navRoot = document.getElementById('sidebar-nav');
+        if (!navRoot) return;
+        var secState = _navLoadSecCollapsed();
+        var listState = DB.load('navListCollapsed', {}) || {};
+        var subState = _navLoadSubCollapsed();
 
-    /* ✅ v2.8.9 — «بستن همه» واقعاً همه را می‌بندد (گزارش کاربر: «پوشهٔ اسناد
-       حسابداری و هر پوشه‌ای که زیرمجموعه دارد و زیرمجموعهٔ آن هم زیرمجموعه
-       دارد بسته بشه»):
-       ۱) همهٔ گروه‌ها جمع می‌شوند؛
-       ۲) هر برچسب بخش (مثل «اسناد حسابداری» زیر «دفتر مالی») هم sec-collapsed
-          می‌شود و هم آیتم‌های همان بخش nav-sec-hidden می‌گیرند — قبلاً فقط
-          برچسب کم‌رنگ می‌شد و آیتم‌ها با باز شدن گروه دوباره ظاهر می‌شدند؛
-       ۳) همهٔ درخت‌های زیرمجموعه (هر عمق) جمع می‌شوند؛
-       ۴) وضعیت هر سه سطح ذخیره می‌شود تا بعد از بازسازی منو هم بسته بماند. */
-    document.addEventListener('click', function (e) {
-        if (!e.target || e.target.id !== 'side-collapse') return;
-        document.querySelectorAll('#sidebar-nav .nav-group').forEach(function (g) { g.classList.add('collapsed'); });
-        document.querySelectorAll('#sidebar-nav .nav-sec-label').forEach(function (lb) {
-            lb.classList.add('sec-collapsed');
-            /* آیتم‌های همان بخش در همان گروه مخفی شوند — مثل هندلر کلیک روی برچسب */
+        navRoot.querySelectorAll('.nav-group').forEach(function (g) {
+            g.classList.toggle('collapsed', !expanded);
+        });
+        navRoot.querySelectorAll('.nav-sec-label').forEach(function (lb) {
+            var key = lb.getAttribute('data-nav-group-sec');
             var secId = lb.getAttribute('data-nav-sec');
             var gEl = lb.closest('.nav-group');
-            if (!gEl || !secId) return;
-            Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > .nav-item-btn[data-sec], .nav-group-items > .nav-sub-tree[data-sec]')).forEach(function (b) {
-                if (b.getAttribute('data-sec') === secId) b.classList.add('nav-sec-hidden');
-            });
+            lb.classList.toggle('sec-collapsed', !expanded);
+            if (key) secState[key] = !expanded;
+            if (gEl && secId) {
+                gEl.querySelectorAll('.nav-group-items > [data-sec]').forEach(function (el) {
+                    if (el.getAttribute('data-sec') === secId) {
+                        el.classList.toggle('nav-sec-hidden', !expanded);
+                    }
+                });
+            }
         });
-        document.querySelectorAll('#sidebar-nav .nav-sub-tree').forEach(function (t) { _navApplySubState(t, true); });
-        try { _navSaveCollapsedFromDOM(); } catch (eSc) {}
+        navRoot.querySelectorAll('.nav-list-label').forEach(function (lb) {
+            var key = lb.getAttribute('data-nav-group-list');
+            var secId = lb.getAttribute('data-nav-list-sec');
+            var gEl = lb.closest('.nav-group');
+            lb.classList.toggle('list-collapsed', !expanded);
+            if (key) listState[key] = !expanded;
+            if (gEl && secId) {
+                gEl.querySelectorAll('.nav-group-items > [data-list-sec]').forEach(function (el) {
+                    if (el.getAttribute('data-list-sec') === secId) {
+                        el.classList.toggle('nav-list-hidden', !expanded);
+                    }
+                });
+            }
+        });
+        navRoot.querySelectorAll('.nav-sub-tree').forEach(function (tree) {
+            _navApplySubState(tree, !expanded);
+            subState[_navSubKey(tree)] = !expanded;
+        });
+
+        _navSaveSecCollapsed(secState);
+        DB.save('navListCollapsed', listState);
+        _navSaveSubCollapsed(subState);
+        try { _navSaveCollapsedFromDOM(); } catch (eSaveAll) {}
+    }
+
+    document.addEventListener('click', function (e) {
+        if (e.target && e.target.id === 'side-expand') _navSetAllExpanded(true);
+        if (e.target && e.target.id === 'side-collapse') _navSetAllExpanded(false);
     });
 
     /* بازنشانی ترتیب */
