@@ -30,8 +30,8 @@ var NAV_MENU_GROUPS = [
     {
         id: 'general', icon: '🗂', color: '#3b82f6', title: 'عمومی',
         secs: [
-            { id: 'base', label: 'اطلاعات پایه', subLabel: 'فهرست‌ها' },
-            { id: 'security', label: 'امنیت', subLabel: 'فهرست‌ها' }
+            { id: 'base', label: 'اطلاعات پایه', icon: 'ℹ️', color: '#0891b2', subLabel: 'فهرست‌ها' },
+            { id: 'security', label: 'امنیت', icon: '🛡️', color: '#22c55e', subLabel: 'فهرست‌ها' }
         ],
         items: [
             { page: 'language', icon: '🌐', color: '#0ea5e9', label: 'زبان', list: true, sec: 'base' },
@@ -53,7 +53,7 @@ var NAV_MENU_GROUPS = [
     },
     {
         id: 'ledger', icon: '📝', color: '#f59e0b', title: 'دفتر مالی',
-        secs: [ { id: 'docs', label: 'اسناد حسابداری', subLabel: 'فهرست‌ها' }, { id: 'base', label: 'اطلاعات پایه', subLabel: 'فهرست‌ها' }, { id: 'tools', label: 'ابزارها' }, { id: 'rep', label: 'گزارش‌ها' } ],
+        secs: [ { id: 'docs', label: 'اسناد حسابداری', icon: '📄', color: '#d97706', subLabel: 'فهرست‌ها' }, { id: 'base', label: 'اطلاعات پایه', icon: '📋', color: '#0891b2', subLabel: 'فهرست‌ها' }, { id: 'tools', label: 'ابزارها', icon: '🧰', color: '#0d9488' }, { id: 'rep', label: 'گزارش‌ها', icon: '📊', color: '#6366f1' } ],
         items: [
             { page: 'voucher-list', icon: '📄', color: '#d97706', label: 'فهرست اسناد حسابداری', list: true, sec: 'docs' },
             { page: 'voucher-new',  icon: '✏️', color: '#dc2626', label: 'صدور سند حسابداری', sec: 'docs' },
@@ -341,6 +341,18 @@ function buildNavMenu() {
         var listCollapsed = DB.load('navListCollapsed', {}) || {};
         var seenKeys = {};
         list = list.filter(function (it) { var k = _navItemKey(it); if (seenKeys[k]) return false; seenKeys[k] = true; return true; });
+        /* گروه‌بندی قطعی: آیتم‌های هر بخش کنار هم و فهرست‌ها پیش از فرم‌های عملیاتی.
+           ترتیب سفارشی داخل هر بخش حفظ می‌شود، اما بخش‌ها دیگر در هم نمی‌آمیزند. */
+        var secRank = {};
+        (g.secs || []).forEach(function (s, i) { secRank[s.id] = i; });
+        list = list.map(function (it, index) { return { item: it, index: index }; })
+            .sort(function (a, b) {
+                var ar = Object.prototype.hasOwnProperty.call(secRank, a.item.sec) ? secRank[a.item.sec] : 999;
+                var br = Object.prototype.hasOwnProperty.call(secRank, b.item.sec) ? secRank[b.item.sec] : 999;
+                if (ar !== br) return ar - br;
+                if (!!a.item.list !== !!b.item.list) return a.item.list ? -1 : 1;
+                return a.index - b.index;
+            }).map(function (x) { return x.item; });
         list.forEach(function (it) {
             /* ✅ v2.7.1 — درخواست کاربر: «فهرست‌ها در یک بخش و عملیات زیر بخش کلی
                فهرست‌ها» — هر گروه به بخش‌های کوچکِ نام‌دار تقسیم می‌شود */
@@ -352,7 +364,11 @@ function buildNavMenu() {
                 lb.setAttribute('data-nav-sec', sec);
                 lb.setAttribute('data-nav-group-sec', gid + ':' + sec);
                 lb.title = 'باز/بسته کردن «' + secsMap[sec] + '»';
-                lb.innerHTML = '<span class="nav-sec-caret">▾</span><span class="nav-sec-txt">' + esc(secsMap[sec]) + '</span>';
+                var secCfg = (g.secs || []).filter(function (s) { return s.id === sec; })[0] || {};
+                lb.innerHTML =
+                    '<span class="nav-sec-ico" style="background:' + (secCfg.color || '#64748b') + '">' + (secCfg.icon || '•') + '</span>' +
+                    '<span class="nav-sec-txt">' + esc(secsMap[sec]) + '</span>' +
+                    '<span class="nav-sec-caret">▾</span>';
                 itemsBox.appendChild(lb);
                 lastListSec = null;
             }
@@ -364,7 +380,8 @@ function buildNavMenu() {
                 listHead.setAttribute('data-nav-list-sec', sec);
                 listHead.setAttribute('data-nav-sec', sec);
                 listHead.setAttribute('data-nav-group-list', listKey);
-                listHead.innerHTML = '<span class="nav-list-caret">▾</span><span>' + esc(secsSubMap[sec]) + '</span>';
+                listHead.setAttribute('data-sec', sec);
+                listHead.innerHTML = '<span class="nav-list-txt">' + esc(secsSubMap[sec]) + '</span><span class="nav-list-caret">▾</span>';
                 listHead.title = 'باز/بسته کردن ' + secsSubMap[sec];
                 itemsBox.appendChild(listHead);
                 lastListSec = sec;
