@@ -57,16 +57,12 @@ var NAV_MENU_GROUPS = [
         items: [
             { page: 'voucher-list', icon: '📄', color: '#d97706', label: 'فهرست اسناد حسابداری', list: true, sec: 'docs' },
             { page: 'voucher-new',  icon: '✏️', color: '#dc2626', label: 'صدور سند حسابداری', sec: 'docs' },
-            { page: 'templates', tab: 'tpl-list', icon: '🧩', color: '#f59e0b', label: 'فهرست الگوهای سند', list: true, sec: 'base',
-              children: [
-                { page: 'templates', tab: 'tpl-add', icon: '➕', color: '#f97316', label: 'ایجاد الگوی سند' }
-              ] },
+            { page: 'templates', tab: 'tpl-list', icon: '🧩', color: '#f59e0b', label: 'فهرست الگوهای سند', list: true, sec: 'base' },
+            { page: 'fiscal', tab: 'fiscal-list', icon: '📅', color: '#f97316', label: 'فهرست دوره‌های مالی', list: true, sec: 'base' },
+            { page: 'templates', tab: 'tpl-add', icon: '➕', color: '#f97316', label: 'ایجاد الگوی سند', sec: 'base' },
+            { page: 'fiscal', tab: 'fiscal-add', icon: '➕', color: '#22c55e', label: 'ایجاد دوره مالی', sec: 'base' },
             { page: 'templates', tab: 'desc-list', icon: '💬', color: '#eab308', label: 'شرح‌های استاندارد', sec: 'base' },
             { page: 'chart-define',        icon: '✏️', color: '#ef4444', label: 'تعریف حساب‌ها', sec: 'base' },
-            { page: 'fiscal', tab: 'fiscal-list', icon: '📅', color: '#f97316', label: 'فهرست دوره‌های مالی', list: true, sec: 'base',
-              children: [
-                { page: 'fiscal', tab: 'fiscal-add', icon: '➕', color: '#22c55e', label: 'ایجاد دوره مالی' }
-              ] },
             { page: 'sms', icon: '📱', color: '#22c55e', label: 'پیامک بانکی', sec: 'tools',
               extraHtml: ' <span class="nav-badge hidden" id="sms-nav-badge">۰</span>' },
             { page: 'dashboard',            icon: '🎯', color: '#0891b2', label: 'داشبورد مالی', sec: 'rep' },
