@@ -29,33 +29,26 @@ var NAV_MENU_GROUPS = [
        ایجادها زیرمجموعهٔ فهرست خودشان (children) */
     {
         id: 'general', icon: '🗂', color: '#3b82f6', title: 'عمومی',
-        secs: [ { id: 'base', label: 'اطلاعات پایه' } ],
+        secs: [
+            { id: 'base', label: 'اطلاعات پایه', subLabel: 'فهرست‌ها' },
+            { id: 'security', label: 'امنیت', subLabel: 'فهرست‌ها' }
+        ],
         items: [
-            { page: 'language',            icon: '🌐', color: '#0ea5e9', label: 'زبان', sec: 'base' },
-            { page: 'account-types',       icon: '📑', color: '#6366f1', label: 'لیست نوع حساب', sec: 'base' },
-            { page: 'currency',            icon: '💱', color: '#8b5cf6', label: 'ارز و واحد پول', sec: 'base' },
-            { page: 'persons', tab: 'persons-list', icon: '👥', color: '#3b82f6', label: 'فهرست اشخاص', sec: 'base',
-              children: [
-                { page: 'persons', tab: 'persons-add', icon: '➕', color: '#06b6d4', label: 'ایجاد شخص' }
-              ] },
-            { page: 'companies', tab: 'comp-list',  icon: '🏢', color: '#6366f1', label: 'فهرست شرکت‌ها', sec: 'base',
-              children: [
-                { page: 'companies', tab: 'comp-add', icon: '➕', color: '#8b5cf6', label: 'ایجاد شرکت' }
-              ] },
-            { page: 'projects', tab: 'proj-list', icon: '📁', color: '#a855f7', label: 'فهرست پروژه‌ها', sec: 'base',
-              children: [
-                { page: 'projects', tab: 'proj-add', icon: '➕', color: '#d946ef', label: 'ایجاد پروژه' }
-              ] },
-            { page: 'users', tab: 'users-list', icon: '👤', color: '#3b82f6', label: 'فهرست کاربران', sec: 'base',
-              children: [
-                { page: 'users', tab: 'users-add', icon: '➕', color: '#2563eb', label: 'ایجاد کاربر' }
-              ] },
-            { page: 'sec-groups', tab: 'sg-list', icon: '👥', color: '#8b5cf6', label: 'فهرست گروه‌های کاربری', sec: 'base',
-              children: [
-                { page: 'sec-groups', tab: 'sg-add', icon: '➕', color: '#7c3aed', label: 'ایجاد گروه کاربری' }
-              ] },
-            { page: 'sec-perms',  icon: '🔐', color: '#d97706', label: 'حقوق دسترسی', sec: 'base' },
-            { page: 'sec-limits', icon: '🚫', color: '#dc2626', label: 'محدودیت حقوق دسترسی', sec: 'base' }
+            { page: 'language', icon: '🌐', color: '#0ea5e9', label: 'زبان', sec: 'base' },
+            { page: 'account-types', icon: '📑', color: '#6366f1', label: 'لیست نوع حساب', sec: 'base' },
+            { page: 'currency', icon: '💱', color: '#8b5cf6', label: 'ارز و واحد پول', sec: 'base' },
+            { page: 'persons', tab: 'persons-list', icon: '👥', color: '#3b82f6', label: 'فهرست اشخاص', sec: 'base' },
+            { page: 'companies', tab: 'comp-list', icon: '🏢', color: '#6366f1', label: 'فهرست شرکت‌ها', sec: 'base' },
+            { page: 'projects', tab: 'proj-list', icon: '📁', color: '#a855f7', label: 'فهرست پروژه‌ها', sec: 'base' },
+            { page: 'persons', tab: 'persons-add', icon: '➕', color: '#06b6d4', label: 'ایجاد شخص', sec: 'base' },
+            { page: 'companies', tab: 'comp-add', icon: '➕', color: '#8b5cf6', label: 'ایجاد شرکت', sec: 'base' },
+            { page: 'projects', tab: 'proj-add', icon: '➕', color: '#d946ef', label: 'ایجاد پروژه', sec: 'base' },
+            { page: 'users', tab: 'users-list', icon: '👤', color: '#3b82f6', label: 'فهرست کاربران', sec: 'security' },
+            { page: 'sec-groups', tab: 'sg-list', icon: '👥', color: '#8b5cf6', label: 'فهرست گروه‌های کاربری', sec: 'security' },
+            { page: 'sec-perms', icon: '🔐', color: '#d97706', label: 'حقوق دسترسی', sec: 'security' },
+            { page: 'sec-limits', icon: '🚫', color: '#dc2626', label: 'محدودیت حقوق دسترسی', sec: 'security' },
+            { page: 'users', tab: 'users-add', icon: '➕', color: '#2563eb', label: 'ایجاد کاربر', sec: 'security' },
+            { page: 'sec-groups', tab: 'sg-add', icon: '➕', color: '#7c3aed', label: 'ایجاد گروه کاربری', sec: 'security' }
         ]
     },
     {
@@ -314,7 +307,11 @@ function buildNavMenu() {
 
         /* برچسب بخش‌های داخل گروه («فهرست‌ها» / «عملیات» / ...) — ✅ v2.7.1 */
         var secsMap = {};
-        (g.secs || []).forEach(function (s) { secsMap[s.id] = s.label; });
+        var secsSubMap = {};
+        (g.secs || []).forEach(function (s) {
+            secsMap[s.id] = s.label;
+            if (s.subLabel) secsSubMap[s.id] = s.subLabel;
+        });
 
         var groupEl = document.createElement('div');
         groupEl.className = 'nav-group' + (collapsed[gid] ? ' collapsed' : '');
@@ -353,6 +350,12 @@ function buildNavMenu() {
                 lb.title = 'باز/بسته کردن «' + secsMap[sec] + '»';
                 lb.innerHTML = '<span class="nav-sec-caret">▾</span><span class="nav-sec-txt">' + esc(secsMap[sec]) + '</span>';
                 itemsBox.appendChild(lb);
+                if (secsSubMap[sec]) {
+                    var subLabel = document.createElement('div');
+                    subLabel.className = 'nav-subsection-label';
+                    subLabel.textContent = secsSubMap[sec];
+                    itemsBox.appendChild(subLabel);
+                }
             }
             if (sec) lastSec = sec;
 
