@@ -337,6 +337,10 @@ function buildNavMenu() {
         var subCollapsed = _navLoadSubCollapsed();
 
         var lastSec = null;
+        var lastListSec = null;
+        var listCollapsed = DB.load('navListCollapsed', {}) || {};
+        var seenKeys = {};
+        list = list.filter(function (it) { var k = _navItemKey(it); if (seenKeys[k]) return false; seenKeys[k] = true; return true; });
         list.forEach(function (it) {
             /* ✅ v2.7.1 — درخواست کاربر: «فهرست‌ها در یک بخش و عملیات زیر بخش کلی
                فهرست‌ها» — هر گروه به بخش‌های کوچکِ نام‌دار تقسیم می‌شود */
@@ -350,14 +354,20 @@ function buildNavMenu() {
                 lb.title = 'باز/بسته کردن «' + secsMap[sec] + '»';
                 lb.innerHTML = '<span class="nav-sec-caret">▾</span><span class="nav-sec-txt">' + esc(secsMap[sec]) + '</span>';
                 itemsBox.appendChild(lb);
-                if (secsSubMap[sec]) {
-                    var subLabel = document.createElement('div');
-                    subLabel.className = 'nav-subsection-label';
-                    subLabel.setAttribute('data-sec', sec);
-                    subLabel.style.cssText = 'padding:5px 28px 4px 8px;font-size:.72rem;font-weight:800;color:#64748b;background:rgba(148,163,184,.10);';
-                    subLabel.textContent = secsSubMap[sec];
-                    itemsBox.appendChild(subLabel);
-                }
+                lastListSec = null;
+            }
+            if (sec && it.list && secsSubMap[sec] && lastListSec !== sec) {
+                var listKey = gid + ':' + sec;
+                var listHead = document.createElement('button');
+                listHead.type = 'button';
+                listHead.className = 'nav-list-label' + (listCollapsed[listKey] ? ' list-collapsed' : '');
+                listHead.setAttribute('data-nav-list-sec', sec);
+                listHead.setAttribute('data-nav-group-list', listKey);
+                listHead.innerHTML = '<span class="nav-list-caret">▾</span><span>' + esc(secsSubMap[sec]) + '</span>';
+                listHead.title = 'باز/بسته کردن ' + secsSubMap[sec];
+                itemsBox.appendChild(listHead);
+                lastListSec = sec;
+            }
             }
             if (sec) lastSec = sec;
 
@@ -370,6 +380,8 @@ function buildNavMenu() {
                 tree.className = 'nav-sub-tree' + ((sec && secCollapsed[gid + ':' + sec]) ? ' nav-sec-hidden' : '');
                 tree.setAttribute('data-nav-sub', _navItemKey(it));
                 if (sec) tree.setAttribute('data-sec', sec);
+                if (it.list && sec) tree.setAttribute('data-list-sec', sec);
+                if (it.list && sec && listCollapsed[gid + ':' + sec]) tree.classList.add('nav-list-hidden');
 
                 var nb = document.createElement('button');
                 nb.type = 'button';
@@ -410,12 +422,13 @@ function buildNavMenu() {
             } else {
                 var b = document.createElement('button');
                 b.type = 'button';
-                b.className = 'nav-item-btn' + ((sec && secCollapsed[gid + ':' + sec]) ? ' nav-sec-hidden' : '');
+                b.className = 'nav-item-btn' + ((sec && secCollapsed[gid + ':' + sec]) ? ' nav-sec-hidden' : '') + ((it.list && sec && listCollapsed[gid + ':' + sec]) ? ' nav-list-hidden' : '');
                 b.setAttribute('data-page', it.page);
                 b.setAttribute('data-nav-key', _navItemKey(it));
                 if (it.tab) b.setAttribute('data-tab', it.tab);
                 if (it.preset) b.setAttribute('data-preset', it.preset);
                 if (sec) b.setAttribute('data-sec', sec);
+                if (it.list && sec) b.setAttribute('data-list-sec', sec);
                 b.innerHTML =
                     '<span class="nav-drag" data-drag="item" title="جابه‌جایی">⋮⋮</span>' +
                     '<span class="nav-ico" style="background:' + it.color + '">' + it.icon + '</span>' +
@@ -847,6 +860,26 @@ var _navDragWasDrag = false;
         if (tree) _navToggleSubTree(tree);
     }, true);
 
+    /* فهرست‌ها: فلش مستقل؛ فقط ردیف‌های فهرستی همان بخش را جمع می‌کند */
+    document.addEventListener('click', function (e) {
+        var listBtn = e.target.closest ? e.target.closest('.nav-list-label') : null;
+        if (!listBtn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var key = listBtn.getAttribute('data-nav-group-list');
+        var secId = listBtn.getAttribute('data-nav-list-sec');
+        var gEl = listBtn.closest('.nav-group');
+        if (!key || !secId || !gEl) return;
+        var willCollapse = !listBtn.classList.contains('list-collapsed');
+        listBtn.classList.toggle('list-collapsed', willCollapse);
+        var state = DB.load('navListCollapsed', {}) || {};
+        state[key] = willCollapse;
+        DB.save('navListCollapsed', state);
+        Array.prototype.slice.call(gEl.querySelectorAll('.nav-group-items > [data-list-sec]')).forEach(function (el) {
+            if (el.getAttribute('data-list-sec') === secId) el.classList.toggle('nav-list-hidden', willCollapse);
+        });
+    });
+
     /* ✅ v2.7.2 — قفل/باز کردن ترتیب منو */
     document.addEventListener('click', function (e) {
         var btn = e.target.closest ? e.target.closest('#nav-lock-order') : null;
@@ -936,7 +969,11 @@ window.NAV_MENU_GROUPS = NAV_MENU_GROUPS;
     + '.nav-sec-caret { display:inline-block; font-size:.6rem; color:#94a3b8; transition:transform .18s; width:12px; text-align:center; }'
     + '.nav-sec-label.sec-collapsed .nav-sec-caret { transform:rotate(-90deg); }'
     + '.nav-sec-label.sec-collapsed { opacity:.75; }'
-    + '.nav-item-btn.nav-sec-hidden { display:none !important; }'
+    + '.nav-item-btn.nav-sec-hidden, .nav-list-hidden { display:none !important; }'
+    + '.nav-list-label { display:flex; align-items:center; gap:5px; width:calc(100% - 14px); margin:3px 7px; padding:6px 24px 6px 8px; border:0; border-radius:4px; background:rgba(148,163,184,.10); color:#64748b; font:800 .72rem inherit; text-align:right; cursor:pointer; }'
+    + '.nav-list-label:hover { color:var(--primary-dark,#1e40af); background:rgba(59,130,246,.08); }'
+    + '.nav-list-caret { display:inline-block; width:12px; font-size:.65rem; transition:transform .18s; }'
+    + '.nav-list-label.list-collapsed .nav-list-caret { transform:rotate(-90deg); }'
     + '/* قفل ترتیب: دستگیره‌های جابه‌جایی کاملاً پنهان می‌شوند */'
     + 'body.nav-order-locked .nav-drag { display:none !important; }'
     + 'body.nav-order-locked .nav-item-btn { cursor:pointer !important; }'
