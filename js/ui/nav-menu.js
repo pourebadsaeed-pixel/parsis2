@@ -353,6 +353,8 @@ function buildNavMenu() {
                 if (secsSubMap[sec]) {
                     var subLabel = document.createElement('div');
                     subLabel.className = 'nav-subsection-label';
+                    subLabel.setAttribute('data-sec', sec);
+                    subLabel.style.cssText = 'padding:5px 28px 4px 8px;font-size:.72rem;font-weight:800;color:#64748b;background:rgba(148,163,184,.10);';
                     subLabel.textContent = secsSubMap[sec];
                     itemsBox.appendChild(subLabel);
                 }
