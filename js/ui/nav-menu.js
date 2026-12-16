@@ -369,7 +369,6 @@ function buildNavMenu() {
                 itemsBox.appendChild(listHead);
                 lastListSec = sec;
             }
-            }
             if (sec) lastSec = sec;
 
             /* ✅ v2.8.0 — آیتم‌های دارای children به‌صورت درخت رندر می‌شوند:
