@@ -629,7 +629,7 @@ var sortState = {
     vouchers: { col: 'number', dir: 'desc' },
     facilities: { col: 'name', dir: 'asc' },
     rf: { col: 'name', dir: 'asc' },
-    rff: { col: 'name', dir: 'asc' }
+    rff: { col: 'firstUnpaidDate', dir: 'asc' }
 };
 
 function compareVals(a, b) {

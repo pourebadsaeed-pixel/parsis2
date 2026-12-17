@@ -28,6 +28,7 @@ on:
       - 'fix/password-recovery-modal-2.8.18'
       - 'feature/home-widgets-calculator-nav-fixes'
       - 'fix/android-widgets-sms-reliability'
+      - 'feature/2.8.31-user-requests'
     tags:
       - 'v*'
 
@@ -1307,7 +1308,7 @@ jobs:
               public void handwritingPrepare(PluginCall call) {
                   final String lang = call.getString("lang", "fa");
                   final com.google.mlkit.vision.digitalink.DigitalInkRecognitionModel model = _hwrModel(lang);
-                  if (model == null) { call.reject("unsupported-language", "no model for " + lang); return; }
+                  if (model == null) { call.reject("no model for " + lang, "unsupported-language"); return; }
 
                   com.google.mlkit.common.model.RemoteModelManager.getInstance()
                       .isModelDownloaded(model)
@@ -1330,9 +1331,9 @@ jobs:
                                   res.put("fresh", true);
                                   call.resolve(res);
                               })
-                              .addOnFailureListener(e -> call.reject("download-failed", e.getMessage() == null ? "download failed" : e.getMessage()));
+                              .addOnFailureListener(e -> call.reject(e.getMessage() == null ? "download failed" : e.getMessage(), "download-failed"));
                       })
-                      .addOnFailureListener(e -> call.reject("check-failed", e.getMessage() == null ? "check failed" : e.getMessage()));
+                      .addOnFailureListener(e -> call.reject(e.getMessage() == null ? "check failed" : e.getMessage(), "check-failed"));
               }
 
               /** تشخیص متن از خطوط قلم — همیشه روی دستگاه اجرا می‌شود. */
@@ -8373,6 +8374,7 @@ jobs:
 
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
               <!-- ✅ v2.7.3 — تنظیم تقویم هفتگی به‌عنوان پس‌زمینهٔ قفل/صفحه اصلی -->
               <uses-permission android:name="android.permission.SET_WALLPAPER" />

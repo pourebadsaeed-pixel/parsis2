@@ -1091,11 +1091,20 @@ function openAccountTurnover(accountId, detailInfo) {
         });
     });
 
+    /* مانده‌ها بر مبنای ترتیب زمانی واقعی محاسبه می‌شوند؛ سپس فقط ترتیب نمایش معکوس می‌شود. */
     rows.sort(function (a, b) {
         var c = compareVals(a.voucher.date, b.voucher.date);
         if (c !== 0) return c;
-        return compareVals(a.voucher.number, b.voucher.number);
+        c = compareVals(a.voucher.number, b.voucher.number);
+        if (c !== 0) return c;
+        return compareVals(a.line.id || '', b.line.id || '');
     });
+    var runningBalance = 0;
+    rows.forEach(function (r) {
+        runningBalance += (Number(r.line.debit) || 0) - (Number(r.line.credit) || 0);
+        r.runningBalance = runningBalance;
+    });
+    rows.reverse();
 
     var titleEl = document.getElementById('turnover-title');
     if (titleEl) titleEl.textContent = title;
@@ -1103,9 +1112,22 @@ function openAccountTurnover(accountId, detailInfo) {
     var body = document.getElementById('turnover-body');
     if (!body) { alert('خطا: پنجره گردش یافت نشد.'); return; }
 
-    if (rows.length === 0) {
-        body.innerHTML = '<p class="muted" style="text-align:center;padding:20px">گردشی در این بازه یافت نشد.</p>';
-    } else {
+    var pageSize = 50;
+    var currentPage = 1;
+    var totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+
+    function renderTurnoverPage() {
+        totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+        if (currentPage < 1) currentPage = 1;
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        if (rows.length === 0) {
+            body.innerHTML = '<p class="muted" style="text-align:center;padding:20px">گردشی در این بازه یافت نشد.</p>';
+            return;
+        }
+
+        var startIdx = (currentPage - 1) * pageSize;
+        var pageRows = rows.slice(startIdx, startIdx + pageSize);
         var html = '<div class="list-header" data-col-table="turnover-table" data-hide-key="turnover" style="margin-bottom:12px">'
                  + '<span class="count-badge">' + toFa(rows.length) + '</span>'
                  + '<span style="font-weight:800;color:var(--primary-dark)">📊 ریز تراکنش‌ها</span>'
@@ -1113,19 +1135,16 @@ function openAccountTurnover(accountId, detailInfo) {
                  + '<button class="share-btn" onclick="printHtmlReport(\'#turnover-body\', \'گردش حساب\')" title="چاپ">🖨</button>'
                  + '</div>'
                  + '<div class="table-wrap"><table class="report-table turnover-table" id="turnover-table"><thead><tr>'
-                 +  '<th style="width:50px">#</th><th style="width:100px">تاریخ</th><th style="width:80px">شماره</th>'
-                 +  '<th style="min-width:140px">شرح سند</th><th style="min-width:140px">حساب</th>'
-                 +  '<th style="min-width:140px">تفصیلی</th><th style="min-width:140px">شرح قلم</th>'
-                 +  '<th style="width:120px">بدهکار</th><th style="width:120px">بستانکار</th>'
-                 +  '<th style="width:120px">مانده</th><th style="width:110px">عملیات</th>'
-                 +  '</tr></thead><tbody>';
+                 + '<th style="width:50px">#</th><th style="width:100px">تاریخ</th><th style="width:80px">شماره</th>'
+                 + '<th style="min-width:140px">شرح سند</th><th style="min-width:140px">حساب</th>'
+                 + '<th style="min-width:140px">تفصیلی</th><th style="min-width:140px">شرح قلم</th>'
+                 + '<th style="width:120px">بدهکار</th><th style="width:120px">بستانکار</th>'
+                 + '<th style="width:120px">مانده</th><th style="width:110px">عملیات</th>'
+                 + '</tr></thead><tbody>';
 
-        var runBal = 0;
-        for (var i = 0; i < rows.length; i++) {
-            var r = rows[i], v = r.voucher, l = r.line;
-            var d = Number(l.debit) || 0, c = Number(l.credit) || 0;
-            runBal += d - c;
-
+        for (var i = 0; i < pageRows.length; i++) {
+            var r = pageRows[i], v = r.voucher, l = r.line;
+            var d = Number(l.debit) || 0, cr = Number(l.credit) || 0;
             var detailsStr = '';
             if (l.details) {
                 Object.keys(l.details).forEach(function (lt) {
@@ -1137,25 +1156,50 @@ function openAccountTurnover(accountId, detailInfo) {
                 });
             }
             var accLabel = getAccountLabel(l.account, accounts);
-            var balText = runBal < 0 ? '<span class="neg-money">(' + formatMoney(Math.abs(runBal)) + ')</span>' : formatMoney(runBal);
+            var bal = Number(r.runningBalance) || 0;
+            var balText = bal < 0 ? '<span class="neg-money">(' + formatMoney(Math.abs(bal)) + ')</span>' : formatMoney(bal);
+            var rowNumber = startIdx + i + 1;
 
-            html += '<tr><td class="num">' + toFa(i + 1) + '</td>'
-                 +  '<td dir="ltr">' + toFa(esc(v.date || '—')) + '</td>'
-                 +  '<td dir="ltr">' + toFa(esc(v.number || '—')) + '</td>'
-                 +  '<td>' + esc(v.desc || '') + '</td>'
-                 +  '<td>' + esc(accLabel) + '</td>'
-                 +  '<td>' + (detailsStr ? esc(detailsStr) : '—') + '</td>'
-                 +  '<td>' + esc(l.description || '') + '</td>'
-                 +  '<td class="num dr">' + (hide ? '—' : (d ? formatMoney(d) : '—')) + '</td>'
-                 +  '<td class="num cr">' + (hide ? '—' : (c ? formatMoney(c) : '—')) + '</td>'
-                 +  '<td class="num" style="font-weight:bold">' + (hide ? '—' : balText) + '</td>'
-                 +  '<td><div class="ar-turnover-actions">'
-                 +    '<button class="row-btn open" data-vid="' + v.id + '" data-act="preview" title="مشاهده سند">👁</button>'
-                 +    '<button class="row-btn edit" data-vid="' + v.id + '" data-act="edit" title="ویرایش سند">✎</button>'
-                 +  '</div></td></tr>';
+            html += '<tr><td class="num">' + toFa(rowNumber) + '</td>'
+                 + '<td dir="ltr">' + toFa(esc(v.date || '—')) + '</td>'
+                 + '<td dir="ltr">' + toFa(esc(v.number || '—')) + '</td>'
+                 + '<td>' + esc(v.desc || '') + '</td>'
+                 + '<td>' + esc(accLabel) + '</td>'
+                 + '<td>' + (detailsStr ? esc(detailsStr) : '—') + '</td>'
+                 + '<td>' + esc(l.description || '') + '</td>'
+                 + '<td class="num dr">' + (hide ? '—' : (d ? formatMoney(d) : '—')) + '</td>'
+                 + '<td class="num cr">' + (hide ? '—' : (cr ? formatMoney(cr) : '—')) + '</td>'
+                 + '<td class="num" style="font-weight:bold">' + (hide ? '—' : balText) + '</td>'
+                 + '<td><div class="ar-turnover-actions">'
+                 + '<button class="row-btn open" data-vid="' + v.id + '" data-act="preview" title="مشاهده سند">👁</button>'
+                 + '<button class="row-btn edit" data-vid="' + v.id + '" data-act="edit" title="ویرایش سند">✎</button>'
+                 + '</div></td></tr>';
         }
         html += '</tbody></table></div>';
+
+        if (totalPages > 1) {
+            html += '<div id="turnover-pagination" style="display:flex;justify-content:center;align-items:center;gap:6px;margin-top:14px;padding:6px 0;flex-wrap:wrap;direction:rtl">';
+            html += '<button type="button" data-page="1" ' + (currentPage === 1 ? 'disabled' : '') + ' title="اولین صفحه">⏭</button>';
+            html += '<button type="button" data-page="' + (currentPage - 1) + '" ' + (currentPage === 1 ? 'disabled' : '') + ' title="صفحه قبل">▶</button>';
+            html += '<span style="padding:0 12px;font-weight:800;color:var(--primary-dark)">صفحه ' + toFa(currentPage) + ' از ' + toFa(totalPages) + '</span>';
+            html += '<button type="button" data-page="' + (currentPage + 1) + '" ' + (currentPage === totalPages ? 'disabled' : '') + ' title="صفحه بعد">◀</button>';
+            html += '<button type="button" data-page="' + totalPages + '" ' + (currentPage === totalPages ? 'disabled' : '') + ' title="آخرین صفحه">⏮</button>';
+            html += '</div>';
+        }
+
         body.innerHTML = html;
+        var pager = document.getElementById('turnover-pagination');
+        if (pager) {
+            pager.querySelectorAll('button[data-page]').forEach(function (btn) {
+                btn.style.cssText = 'min-width:42px;height:38px;padding:0 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--card-solid);color:var(--primary-dark);font-weight:800;font-family:inherit;font-size:1rem;cursor:pointer';
+                if (btn.disabled) { btn.style.opacity = '0.35'; btn.style.cursor = 'not-allowed'; }
+                btn.addEventListener('click', function () {
+                    if (this.disabled) return;
+                    currentPage = Number(this.getAttribute('data-page')) || 1;
+                    renderTurnoverPage();
+                });
+            });
+        }
 
         body.querySelectorAll('[data-act="preview"]').forEach(function (b) {
             b.addEventListener('click', function (e) {
@@ -1183,6 +1227,8 @@ function openAccountTurnover(accountId, detailInfo) {
             if (typeof buildShareButtons === 'function') buildShareButtons();
         }, 100);
     }
+
+    renderTurnoverPage();
 
     var modal = document.getElementById('turnover-modal');
     var overlay = document.getElementById('turnover-overlay');

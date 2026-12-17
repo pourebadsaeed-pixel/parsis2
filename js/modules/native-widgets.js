@@ -241,7 +241,7 @@
                از weeks برمی‌گرداند و این فیلد را مقایسه می‌کند */
             today: '',
             jDate: WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aJ.d) + ' ' + JALALI_MONTHS[aJ.m - 1] + ' ' + toFa(aJ.y),
-            gDate: WEEKDAYS_FA[aJ.wd] + ' ' + toFa(aG.d) + ' ' + GREG_MONTHS[aG.m] + ' ' + toFa(aG.y),
+            gDate: String(aG.d) + ' ' + GREG_MONTHS[aG.m] + ' ' + String(aG.y),
             days: [],
             events: [],
             /* ✅ v2.7.5 — پنج هفته (‎-۲ تا +۲) برای دکمه‌های «هفتهٔ قبل/بعد» ویجت */

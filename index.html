@@ -2287,21 +2287,21 @@
             <div class="field"><label>دسته</label>
                 <select id="rff-category">
                     <option value="">همه</option>
-                    <option value="facility">تسهیلات</option>
+                    <option value="facility" selected>تسهیلات</option>
                     <option value="scheduled">زمانبندی</option>
                 </select>
             </div>
             <div class="field"><label>وضعیت تسویه</label>
                 <select id="rff-status">
                     <option value="">همه</option>
-                    <option value="active">در جریان</option>
+                    <option value="active" selected>در جریان</option>
                     <option value="settled">تسویه شده</option>
                 </select>
             </div>
             <div class="field"><label>وضعیت اقساط</label>
                 <select id="rff-inst-status">
                     <option value="">کل اقساط</option>
-                    <option value="has-unpaid">فقط اقساط پرداخت‌نشده</option>
+                    <option value="has-unpaid" selected>فقط اقساط پرداخت‌نشده</option>
                 </select>
             </div>
         </div>
@@ -2412,6 +2412,11 @@
                 <button id="modal-restore-btn" class="btn-secondary" style="flex:1">📥 بازیابی از فایل</button>
             </div>
             <p id="backup-info" class="muted" style="margin-top:8px;font-size:0.75rem">💡 فایل پشتیبان شامل تمام داده‌های برنامه به‌صورت JSON است.</p>
+        </details>
+        <details class="settings-details admin-only-section">
+            <summary class="settings-summary">🧩 نمایش / عدم نمایش ماژول‌ها</summary>
+            <p class="muted" style="font-size:0.72rem;margin-bottom:8px">گروه‌های موردنظر را برای نمایش در نوار کناری فعال یا غیرفعال کنید.</p>
+            <div id="nav-module-visibility-list" style="display:flex;flex-direction:column;gap:8px"></div>
         </details>
         <details class="settings-details">
             <summary class="settings-summary">🎨 تم ظاهری</summary>
@@ -2834,7 +2839,7 @@
     </div>
 </div>
 
-<script>window.__PARSIS_VER = '2.8.30';</script>
+<script>window.__PARSIS_VER = '2.8.38';;;;;</script>
 <script src="./js/core/db.js?v=2.3.5"></script>
 <script>
 (async function loadApp() {

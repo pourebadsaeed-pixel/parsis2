@@ -922,7 +922,9 @@ async function convertNoteDrawingToText(noteId) {
                 var pr = await P.handwritingPrepare({ lang: 'fa' });
                 if (pr && pr.fresh) showToast('📥 مدل فارسی یک‌بار دانلود شد — از این به بعد تبدیل کاملاً آفلاین است.');
             } catch (eDl) {
-                showToast('⚠️ دانلود مدل فارسی ناموفق بود — اینترنت را وصل کنید و دوباره تلاش کنید. (فقط بار اول؛ بعدش آفلاین)', 6500);
+                var dlDetail = String((eDl && (eDl.message || eDl.code)) || eDl || 'خطای نامشخص');
+                showToast('⚠️ دانلود مدل فارسی انجام نشد. جزئیات: ' + dlDetail + ' — اتصال اینترنت و سرویس‌های Google Play را بررسی کنید و دوباره بزنید.', 9000);
+                console.warn('[notes] Persian handwriting model download failed:', eDl);
                 return;
             }
         }
@@ -949,7 +951,7 @@ async function convertNoteDrawingToText(noteId) {
     } catch (e) {
         var msg = String((e && e.message) || e || '');
         if (msg.indexOf('model-not-downloaded') !== -1) {
-            showToast('⚠️ مدل فارسی هنوز روی دستگاه ذخیره نشده — یک‌بار با اینترنت دکمهٔ تبدیل را بزنید تا مدل دانلود شود؛ بعد از آن همیشه آفلاین است.', 6500);
+            showToast('⚠️ مدل فارسی هنوز روی دستگاه نصب نیست. اتصال اینترنت و سرویس‌های Google Play را بررسی کنید و دوباره تلاش کنید.', 8000);
         } else if (msg.indexOf('no-strokes') !== -1) {
             showToast('نقاشی‌ای برای تبدیل نیست.');
         } else {

@@ -432,7 +432,7 @@ function aiAttachImage(file) {
 /* ============================================================
    بخش ۷ — تشخیص گفتار
    ============================================================ */
-function aiToggleVoice() {
+async function aiToggleVoice() {
     if (AI_VOICE_ACTIVE) { aiStopVoice(); return; }
 
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -488,6 +488,12 @@ function aiToggleVoice() {
             }
         };
 
+        /* در مرورگرها ابتدا مجوز میکروفون را صریحاً درخواست می‌کنیم؛
+           سپس ترک موقت را آزاد می‌کنیم تا SpeechRecognition از همان مجوز استفاده کند. */
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            var micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            micStream.getTracks().forEach(function (track) { track.stop(); });
+        }
         rec.start();
         AI_REC = rec;
     } catch (err) {
@@ -497,7 +503,7 @@ function aiToggleVoice() {
             mb.classList.remove('recording');
             mb.textContent = '🎤';
         }
-        showToast('⚠️ شروع ضبط ناموفق بود.');
+        showToast('⚠️ شروع ضبط ناموفق بود؛ مجوز میکروفون و دسترسی برنامه را بررسی کنید.');
     }
 }
 
@@ -2544,6 +2550,19 @@ async function aiSend() {
     var img = AI_PENDING_IMAGE;
 
     if (!text && !img) return;
+
+    /* فرمان‌های محلی و قطعیِ ناوبری نباید به کلید API وابسته باشند. */
+    var localCommand = text.replace(/[\s\u200c]+/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+    if (!img && localCommand.indexOf('ماشینحساب') !== -1 &&
+        (localCommand.indexOf('باز') !== -1 || localCommand.indexOf('اجرا') !== -1 || localCommand.indexOf('بیار') !== -1)) {
+        if (AI_VOICE_ACTIVE) aiStopVoice();
+        inp.value = '';
+        if (typeof goToPage === 'function') goToPage('calculator');
+        aiClose();
+        showToast('🧮 ماشین‌حساب باز شد.');
+        return;
+    }
+
     if (!AI.apiKey) {
         alert('کلید API را وارد کنید.');
         return;
