@@ -329,7 +329,8 @@ function _ntBindCanvas() {
         var r = c.getBoundingClientRect();
         return {
             nx: Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))),
-            ny: Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)))
+            ny: Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height))),
+            t: Date.now()
         };
     }
     c.addEventListener('pointerdown', function (e) {
@@ -425,12 +426,13 @@ async function saveNote() {
         _ntStrokesOut = [];
         _ntDraw.strokes.forEach(function (s) {
             if (!s || s.tool === 'eraser' || !s.pts || !s.pts.length) return;
-            var sx = [], sy = [];
-            s.pts.forEach(function (p) {
+            var sx = [], sy = [], st = [];
+            s.pts.forEach(function (p, pi) {
                 sx.push(Math.round(p.nx * 1000 * 100) / 100);
                 sy.push(Math.round(p.ny * 1000 * _ntAspect * 100) / 100);
+                st.push(Number(p.t) || (Date.now() - (s.pts.length - pi) * 16));
             });
-            _ntStrokesOut.push({ x: sx, y: sy });
+            _ntStrokesOut.push({ x: sx, y: sy, t: st });
         });
     }
     try {
