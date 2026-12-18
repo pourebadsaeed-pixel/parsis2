@@ -2839,7 +2839,7 @@
     </div>
 </div>
 
-<script>window.__PARSIS_VER = '2.8.38';;;;;</script>
+<script>window.__PARSIS_VER = '2.8.39';;;;;</script>
 <script src="./js/core/db.js?v=2.3.5"></script>
 <script>
 (async function loadApp() {
@@ -2976,6 +2976,14 @@
                 bootLog('✓ همگام‌سازی ابری آماده', 'ok');
             }
         } catch (eLan) {}
+
+        /* سینک اولیه ممکن است تنظیمات navHiddenGroups را بعد از ساخت منو برساند.
+           وضعیت منو را پیش از برداشتن لودر با دادهٔ نهایی دوباره اعمال کن. */
+        try {
+            if (typeof navApplyGroupVisibility === 'function') navApplyGroupVisibility();
+        } catch (eNavVisibilityBoot) {
+            console.warn('[nav] visibility refresh after sync failed:', eNavVisibilityBoot);
+        }
 
         bootLog('✓ همه ماژول‌ها بارگذاری شدند', 'ok');
         bootStatus('راه‌اندازی رابط کاربری...');
