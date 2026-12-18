@@ -1383,7 +1383,8 @@ jobs:
                           if (n == 1) {
                               /* نقطهٔ تکی (دات) — دو نقطهٔ هم‌مکان با فاصلهٔ زمانی */
                               sb.addPoint(com.google.mlkit.vision.digitalink.Ink.Point.create(
-                                  (float) xs.getDouble(0), (float) ys.getDouble(0), base + i * 2000L + 60L));
+                                  (float) xs.getDouble(0), (float) ys.getDouble(0),
+                                  (ts != null && ts.length() > 0 ? ts.optLong(0) + 60L : base + i * 2000L + 60L)));
                           }
                           inkB.addStroke(sb.build());
                       }
