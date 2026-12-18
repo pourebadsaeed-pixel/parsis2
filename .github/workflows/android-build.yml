@@ -29,6 +29,7 @@ on:
       - 'feature/home-widgets-calculator-nav-fixes'
       - 'fix/android-widgets-sms-reliability'
       - 'feature/2.8.31-user-requests'
+      - 'fix/2.8.39-handwriting-and-module-visibility'
     tags:
       - 'v*'
 
