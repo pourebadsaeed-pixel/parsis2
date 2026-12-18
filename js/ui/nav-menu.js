@@ -1054,7 +1054,7 @@ function navApplyGroupVisibility() {
     var hidden = DB.load('navHiddenGroups', {});
     if (!hidden || typeof hidden !== 'object' || Array.isArray(hidden)) hidden = {};
     document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (el) {
-        var isHidden = hidden[el.getAttribute('data-nav-group')] === true;
+        var isHidden = !!hidden[el.getAttribute('data-nav-group')];
         el.hidden = isHidden;
         el.style.display = isHidden ? 'none' : '';
         if (isHidden) el.setAttribute('aria-hidden', 'true');
