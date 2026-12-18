@@ -1304,6 +1304,22 @@ jobs:
                   return com.google.mlkit.vision.digitalink.DigitalInkRecognitionModel.builder(id).build();
               }
 
+              /* جزئیات کامل خطا برای تشخیص خطای واقعی دانلود مدل (کلاس + زنجیرهٔ علت‌ها). */
+              private static String _hwrErrorDetails(Throwable error) {
+                  StringBuilder out = new StringBuilder();
+                  Throwable current = error;
+                  int depth = 0;
+                  while (current != null && depth < 6) {
+                      if (depth > 0) out.append(" <- ");
+                      out.append(current.getClass().getSimpleName());
+                      String message = current.getMessage();
+                      if (message != null && !message.trim().isEmpty()) out.append(": ").append(message.trim());
+                      current = current.getCause();
+                      depth++;
+                  }
+                  return out.length() == 0 ? "unknown-mlkit-error" : out.toString();
+              }
+
               /** آماده‌سازی مدل فارسی: اگر دانلود نشده باشد یک‌بار دانلود می‌کند (بعدش آفلاین). */
               @PluginMethod
               public void handwritingPrepare(PluginCall call) {
@@ -1332,9 +1348,9 @@ jobs:
                                   res.put("fresh", true);
                                   call.resolve(res);
                               })
-                              .addOnFailureListener(e -> call.reject(e.getMessage() == null ? "download failed" : e.getMessage(), "download-failed"));
+                              .addOnFailureListener(e -> call.reject("Persian model download failed: " + _hwrErrorDetails(e), "download-failed"));
                       })
-                      .addOnFailureListener(e -> call.reject(e.getMessage() == null ? "check failed" : e.getMessage(), "check-failed"));
+                      .addOnFailureListener(e -> call.reject("Persian model status check failed: " + _hwrErrorDetails(e), "check-failed"));
               }
 
               /** تشخیص متن از خطوط قلم — همیشه روی دستگاه اجرا می‌شود. */
@@ -1344,7 +1360,7 @@ jobs:
                   final org.json.JSONArray strokes = call.getArray("strokes");
                   if (strokes == null || strokes.length() == 0) { call.reject("no-strokes"); return; }
                   final com.google.mlkit.vision.digitalink.DigitalInkRecognitionModel model = _hwrModel(lang);
-                  if (model == null) { call.reject("unsupported-language", "no model for " + lang); return; }
+                  if (model == null) { call.reject("No ML Kit Digital Ink model is registered for language tag: " + lang, "unsupported-language"); return; }
 
                   try {
                       com.google.mlkit.vision.digitalink.Ink.Builder inkB = com.google.mlkit.vision.digitalink.Ink.builder();
@@ -1398,7 +1414,7 @@ jobs:
                                   out.put("candidates", carr);
                                   call.resolve(out);
                               } catch (Exception e2) {
-                                  call.reject("parse-failed", e2.getMessage());
+                                  call.reject("Could not parse handwriting recognition result: " + _hwrErrorDetails(e2), "parse-failed");
                               }
                           })
                           .addOnFailureListener(e -> {
@@ -1406,13 +1422,13 @@ jobs:
                               String msg = e.getMessage() == null ? "" : e.getMessage();
                               String low = msg.toLowerCase();
                               if (low.contains("download") || low.contains("model")) {
-                                  call.reject("model-not-downloaded", msg);
+                                  call.reject("Handwriting model is not ready: " + _hwrErrorDetails(e), "model-not-downloaded");
                               } else {
-                                  call.reject("recognize-failed", msg);
+                                  call.reject("Handwriting recognition failed: " + _hwrErrorDetails(e), "recognize-failed");
                               }
                           });
                   } catch (Exception e) {
-                      call.reject("bad-strokes", e.getMessage());
+                      call.reject("Invalid handwriting strokes: " + _hwrErrorDetails(e), "bad-strokes");
                   }
               }
 
