@@ -330,7 +330,7 @@ function _ntBindCanvas() {
         return {
             nx: Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))),
             ny: Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height))),
-            t: Date.now()
+            t: Date.now() // timestamp واقعی برای ترتیب و تشخیص دقیق‌تر strokeها
         };
     }
     c.addEventListener('pointerdown', function (e) {
