@@ -205,6 +205,19 @@ var DB = {
       } catch (e) {}
     });
     if (n > 0) scheduleFlush();
+    /* تنظیمات نمایش ماژول‌ها ممکن است بعد از ساخت اولیه منو از سینک برسند.
+       بلافاصله پس از اعمال snapshot، وضعیت منو را دوباره از کش تازه‌شده بخوان. */
+    if (Object.prototype.hasOwnProperty.call(stores, 'navHiddenGroups')) {
+      setTimeout(function () {
+        try {
+          if (typeof window.navApplyGroupVisibility === 'function') {
+            window.navApplyGroupVisibility();
+          } else {
+            window.dispatchEvent(new Event('parsis:nav-visibility-updated'));
+          }
+        } catch (eNavVisibility) {}
+      }, 0);
+    }
     return n;
   },
 
