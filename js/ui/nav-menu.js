@@ -1052,7 +1052,14 @@ console.log('✅ [ui/nav-menu.js] loaded — v2.8.0 (منوی درختی الگ�
 /* نمایش/عدم نمایش گروه‌های ماژول از تنظیمات */
 function navApplyGroupVisibility() {
     var hidden = DB.load('navHiddenGroups', {});
+    if (!hidden || typeof hidden !== 'object' || Array.isArray(hidden)) hidden = {};
     document.querySelectorAll('#sidebar-nav .nav-group[data-nav-group]').forEach(function (el) {
-        el.style.display = hidden[el.getAttribute('data-nav-group')] ? 'none' : '';
+        var isHidden = hidden[el.getAttribute('data-nav-group')] === true;
+        el.hidden = isHidden;
+        el.style.display = isHidden ? 'none' : '';
+        if (isHidden) el.setAttribute('aria-hidden', 'true');
+        else el.removeAttribute('aria-hidden');
     });
 }
+/* تنظیمات نمایش ممکن است در سینکِ دیررس دریافت شوند. */
+window.addEventListener('parsis:nav-visibility-updated', navApplyGroupVisibility);
