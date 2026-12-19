@@ -269,11 +269,16 @@ function initSidebarSearch() {
                     });
                     var kids = row.querySelector('.nav-sub-children');
                     var subBtn = row.querySelector('.nav-sub-btn');
-                    if (childMatchAny) {
+                    if (parentMatch || childMatchAny) {
                         row.style.display = '';
                         row.classList.remove('nav-search-hidden');
-                        if (kids) kids.classList.remove('sub-collapsed');
-                        if (subBtn) subBtn.style.display = 'none';
+                        if (kids) {
+                            if (childMatchAny && !parentMatch) kids.classList.remove('sub-collapsed');
+                            else kids.classList.add('sub-collapsed');
+                        }
+                        /* تطبیق عنوان خودِ فهرست باید همان ردیف فهرست را نشان دهد؛
+                           تطبیق زیرمجموعه فقط فرزند منطبق را نمایش می‌دهد. */
+                        if (subBtn) subBtn.style.display = parentMatch ? '' : 'none';
                         anyMatch = true;
                         if (secId) secHasVisible[secId] = true;
                     } else {
