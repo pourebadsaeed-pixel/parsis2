@@ -1221,6 +1221,18 @@
     }
     wrapUpdateHomeWidgets();
 
+    /* همگام‌سازی ویجت صفحهٔ اصلی پس از بازگشت برنامه به پیش‌زمینه؛
+       تغییر رویدادها نباید به حذف و افزودن دوبارهٔ ویجت وابسته باشد. */
+    function refreshNativeCalendarOnResume() {
+        if (document.visibilityState === 'visible') {
+            setTimeout(function () { pushCalendarWidget(true); }, 500);
+            setTimeout(function () { pushCalendarWidget(true); }, 1800);
+        }
+    }
+    document.addEventListener('visibilitychange', refreshNativeCalendarOnResume);
+    window.addEventListener('pageshow', refreshNativeCalendarOnResume);
+    window.addEventListener('focus', refreshNativeCalendarOnResume);
+
     /* رفرش دوره‌ای (هر ۱۰ دقیقه هنگام باز بودن اپ) */
     setInterval(function () { pushWidgets(true); }, 600000);
     setInterval(function () { pushCalendarWidget(true); }, 600000);
