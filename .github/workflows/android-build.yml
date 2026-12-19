@@ -3094,8 +3094,23 @@ jobs:
                   AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
                   int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, CalendarWidgetProvider.class));
                   if (ids == null || ids.length == 0) return;
-                  JSONObject data = getDataCurrent(ctx);   /* ✅ v2.8.14 — همیشه هفتهٔ جاری */
-                  for (int id : ids) renderWidget(ctx, mgr, data, id);
+                  JSONObject data = getDataCurrent(ctx);   /* همیشه هفتهٔ جاری */
+                  for (int id : ids) {
+                      /* وضعیت fallback قدیمی نباید برای همیشه روی یک نمونهٔ ویجت بماند.
+                         با هر اسنپ‌شات تازه، ListView دوباره آزمایش می‌شود؛ اگر آداپتور
+                         سالم باشد همهٔ رویدادها را می‌خواند، و در صورت شکست دوباره
+                         مکانیزم fallback موجود فعال خواهد شد. */
+                      try {
+                          calwPrefs(ctx).edit()
+                                  .putBoolean("lmode_" + id, true)
+                                  .putInt("lmiss_" + id, 0)
+                                  .putLong("lastTry_" + id, 0L)
+                                  .putLong("bound_" + id, 0L)
+                                  .putLong("nextTry_" + id, 0L)
+                                  .apply();
+                      } catch (Exception eReset) {}
+                      renderWidget(ctx, mgr, data, id);
+                  }
               }
 
               /* ✅ v2.8.15 — مسیر مرکزی رندر: ارزیابی حالت ← ساخت ← به‌کارگیری */
