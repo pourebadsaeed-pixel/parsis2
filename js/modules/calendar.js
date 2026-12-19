@@ -225,6 +225,13 @@ function calLoadUserEvents() {
 
 function calSaveUserEvents(l) {
     DB.save('calendarUserEvents', l);
+    /* رویدادهای ذخیره‌شده باید بی‌درنگ به ویجت صفحهٔ اصلی هم برسند؛
+       همگام‌سازی صرفاً به بازگشت برنامه یا رفرش دوره‌ای موکول نشود. */
+    try {
+        if (window.ParsisNativeWidgets && typeof window.ParsisNativeWidgets.pushCalendarWidget === 'function') {
+            window.ParsisNativeWidgets.pushCalendarWidget(true);
+        }
+    } catch (e) {}
 }
 
 function makeOccurrence41(u, date, time) {
