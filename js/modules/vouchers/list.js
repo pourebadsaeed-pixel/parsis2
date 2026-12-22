@@ -554,7 +554,44 @@ function openVoucherPreview(v) {
     if (td === tc && td > 0) html += '<div class="vp-balance-ok">✓ متوازن</div>';
     else html += '<div class="vp-balance-err">⚠️ اختلاف: ' + formatMoney(Math.abs(td - tc)) + '</div>';
 
+    /* نمایش یادداشت و پیوست‌ها در پیش‌نمایش مستقل سند؛
+       این مسیر برای اسناد تأییدشده نیز فعال است و به فرم ویرایش وابسته نیست. */
+    html += '<section class="vp-extra" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:12px">';
+    html += '<h4 style="margin:0 0 8px">📝 یادداشت سند</h4>';
+    html += '<div class="vp-note-content" style="white-space:pre-wrap;line-height:1.9">' + (v.notes ? esc(v.notes) : '<span class="muted">یادداشتی ثبت نشده است.</span>') + '</div>';
+    html += '<h4 style="margin:14px 0 8px">📎 پیوست‌ها</h4>';
+    var vpa = Array.isArray(v.attachments) ? v.attachments.filter(function (p) { return p && p.data; }) : [];
+    if (vpa.length) {
+        html += '<div class="vp-attachments" style="display:flex;flex-wrap:wrap;gap:10px">';
+        vpa.forEach(function (p, pi) {
+            html += '<img data-vp-attachment="' + pi + '" src="' + p.data + '" alt="پیوست سند ' + (pi + 1) + '" style="width:92px;height:92px;object-fit:cover;border-radius:10px;border:1px solid var(--border);cursor:zoom-in">';
+        });
+        html += '</div>';
+    } else {
+        html += '<div class="muted">پیوستی ثبت نشده است.</div>';
+    }
+    html += '</section>';
+
     body.innerHTML = html;
+    body.querySelectorAll('[data-vp-attachment]').forEach(function (img) {
+        img.addEventListener('click', function () {
+            var idx = Number(img.getAttribute('data-vp-attachment'));
+            var photo = vpa[idx];
+            if (photo && photo.data) {
+                var viewer = document.getElementById('voucher-photo-viewer');
+                if (!viewer) {
+                    viewer = document.createElement('div');
+                    viewer.id = 'voucher-photo-viewer';
+                    viewer.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:999999;display:none;align-items:center;justify-content:center;padding:16px;cursor:zoom-out';
+                    viewer.innerHTML = '<img style="max-width:100%;max-height:92%;object-fit:contain;border-radius:12px">';
+                    viewer.addEventListener('click', function () { viewer.style.display = 'none'; });
+                    document.body.appendChild(viewer);
+                }
+                viewer.querySelector('img').src = photo.data;
+                viewer.style.display = 'flex';
+            }
+        });
+    });
     var m = document.getElementById('vpreview-modal'); var o = document.getElementById('vpreview-overlay');
     if (m) m.classList.add('show'); if (o) o.classList.add('show'); window._currentPreviewVoucher = v;
 
