@@ -30,6 +30,7 @@ on:
       - 'fix/android-widgets-sms-reliability'
       - 'feature/2.8.31-user-requests'
       - 'fix/2.8.39-handwriting-and-module-visibility'
+      - 'feature/2.8.41-offline-assistant-voucher-preview-hwr'
     tags:
       - 'v*'
 
@@ -1374,10 +1375,15 @@ jobs:
                           com.google.mlkit.vision.digitalink.Ink.Stroke.Builder sb =
                               com.google.mlkit.vision.digitalink.Ink.Stroke.builder();
                           int n = xs.length();
+                          long lastStrokeTime = Long.MIN_VALUE / 2L;
                           for (int p = 0; p < n; p++) {
                               float x = (float) xs.getDouble(p);
                               float y = (float) ys.getDouble(p);
-                              long t = (ts != null && p < ts.length()) ? ts.optLong(p) : (base + i * 2000L + p * 20L);
+                              long rawT = (ts != null && p < ts.length()) ? ts.optLong(p) : (base + i * 2000L + p * 20L);
+                              /* ML Kit expects strictly increasing event times within each stroke.
+                                 WebView Date.now() may return identical millisecond values for adjacent points. */
+                              long t = p == 0 ? rawT : Math.max(rawT, lastStrokeTime + 1L);
+                              lastStrokeTime = t;
                               sb.addPoint(com.google.mlkit.vision.digitalink.Ink.Point.create(x, y, t));
                           }
                           if (n == 1) {
