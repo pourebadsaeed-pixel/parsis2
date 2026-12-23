@@ -1405,8 +1405,8 @@ jobs:
                       org.json.JSONObject area = call.getData().optJSONObject("writingArea");
                       float areaWidth = (float) (area != null ? area.optDouble("width", 1000.0) : 1000.0);
                       float areaHeight = (float) (area != null ? area.optDouble("height", 260.0) : 260.0);
-                      if (!Float.isFinite(areaWidth) || areaWidth <= 0f) areaWidth = 1000f;
-                      if (!Float.isFinite(areaHeight) || areaHeight <= 0f) areaHeight = 260f;
+                      if (Float.isNaN(areaWidth) || Float.isInfinite(areaWidth) || areaWidth <= 0f) areaWidth = 1000f;
+                      if (Float.isNaN(areaHeight) || Float.isInfinite(areaHeight) || areaHeight <= 0f) areaHeight = 260f;
                       com.google.mlkit.vision.digitalink.RecognitionContext recognitionContext =
                           com.google.mlkit.vision.digitalink.RecognitionContext.builder()
                               .setWritingArea(new com.google.mlkit.vision.digitalink.WritingArea(areaWidth, areaHeight))
