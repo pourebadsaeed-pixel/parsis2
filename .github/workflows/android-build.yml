@@ -31,6 +31,7 @@ on:
       - 'feature/2.8.31-user-requests'
       - 'fix/2.8.39-handwriting-and-module-visibility'
       - 'feature/2.8.41-offline-assistant-voucher-preview-hwr'
+      - 'feature/2.8.42-offline-assistant-persian-voice'
     tags:
       - 'v*'
 
