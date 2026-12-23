@@ -501,7 +501,10 @@ function newVoucherForm() {
     document.getElementById('v-time').value = getCurrentTimeHHMM();
     document.getElementById('v-type').value = 'general';
     document.getElementById('v-desc').value = '';
-    var noteEl = document.getElementById('v-notes'); if (noteEl) noteEl.value = '';
+    var noteEl = document.getElementById('v-notes');
+    if (noteEl) { noteEl.value = ''; noteEl.readOnly = false; noteEl.setAttribute('aria-readonly', 'false'); }
+    var attachBtn = document.getElementById('v-attach-btn');
+    if (attachBtn) { attachBtn.disabled = false; attachBtn.title = 'افزودن عکس'; }
     setVoucherFormTab('main');
     currentVoucherStatus = 'draft';
     voucherLines = [{ id: uid(), account: '', details: {}, debit: 0, credit: 0, description: '' }];
