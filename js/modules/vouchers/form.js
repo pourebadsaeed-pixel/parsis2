@@ -560,7 +560,19 @@ function loadVoucherForEdit(v) {
             var setVal = function(id, val) { var e = activePage.querySelector('#' + id); if (e) e.value = val; };
             setVal('v-id', v.id); setVal('v-number', v.number); setVal('v-date', v.date);
             setVal('v-time', v.time || getCurrentTimeHHMM()); setVal('v-type', v.type || 'general'); setVal('v-desc', v.desc || ''); setVal('v-notes', v.notes || '');
-            setVoucherFormTab('main', activePage.querySelector('.voucher-form-tabs'));
+            /* اسناد تأییدشده برای مشاهده باز می‌شوند؛ تب یادداشت/پیوست در دسترس و فقط‌خواندنی است. */
+            var isApprovedReadOnly = v.status === 'approved';
+            setVoucherFormTab(isApprovedReadOnly ? 'notes' : 'main', activePage.querySelector('.voucher-form-tabs'));
+            var noteField = activePage.querySelector('#v-notes');
+            if (noteField) {
+                noteField.readOnly = isApprovedReadOnly;
+                noteField.setAttribute('aria-readonly', isApprovedReadOnly ? 'true' : 'false');
+            }
+            var attachmentButton = activePage.querySelector('#v-attach-btn');
+            if (attachmentButton) {
+                attachmentButton.disabled = isApprovedReadOnly;
+                attachmentButton.title = isApprovedReadOnly ? 'سند تأیید شده است؛ پیوست‌ها فقط قابل مشاهده هستند.' : 'افزودن عکس';
+            }
 
             if (typeof bindVoucherForm === 'function') { activePage.dataset.rebound = '1'; bindVoucherForm(); }
             if (typeof setVoucherStatusBar === 'function') setVoucherStatusBar(v.status === 'approved' ? 'approved' : 'draft', v.id);
