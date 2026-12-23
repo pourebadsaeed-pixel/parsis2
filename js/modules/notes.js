@@ -931,7 +931,15 @@ async function convertNoteDrawingToText(noteId) {
             }
         }
 
-        var r = await P.handwritingRecognize({ lang: 'fa', strokes: strokes });
+        /* مختصات قلم هنگام ذخیره در فضای ۱۰۰۰×(۱۰۰۰×نسبت بوم) نرمال شده‌اند؛
+           اعلام WritingArea به ML Kit برای تشخیص چندخطی فارسی مهم است. */
+        var drawingAspect = Number(n.drawingAspect) || 0.26;
+        var writingHeight = Math.max(120, Math.min(1200, Math.round(1000 * drawingAspect)));
+        var r = await P.handwritingRecognize({
+            lang: 'fa',
+            strokes: strokes,
+            writingArea: { width: 1000, height: writingHeight }
+        });
         var txt = '';
         if (r && typeof r.text === 'string') txt = r.text;
         txt = String(txt || '').trim();
