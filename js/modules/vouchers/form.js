@@ -511,6 +511,7 @@ function newVoucherForm() {
     renderVoucherLines();
     window._voucherFormSavedAndClean = false;
     setVoucherStatusBar(null);
+    if (window.__setVoucherAttachmentsReadOnly) window.__setVoucherAttachmentsReadOnly(false);
     if (window.__resetVoucherAttachments) window.__resetVoucherAttachments();
 }
 
@@ -534,6 +535,7 @@ function loadVoucherForEdit(v) {
     voucherLines = JSON.parse(JSON.stringify(srcLines));
     window._voucherFormSavedAndClean = true;
     if (window.__setVoucherAttachments) window.__setVoucherAttachments(v.attachments || []);
+    if (window.__setVoucherAttachmentsReadOnly) window.__setVoucherAttachmentsReadOnly(v.status === 'approved');
 
     if (typeof TAB_STATE !== 'undefined' && Array.isArray(TAB_STATE.tabs)) {
         TAB_STATE.tabs.forEach(function(t) { if (t.page === 'voucher-new') t.context = null; });
@@ -571,6 +573,7 @@ function loadVoucherForEdit(v) {
                 noteField.readOnly = isApprovedReadOnly;
                 noteField.setAttribute('aria-readonly', isApprovedReadOnly ? 'true' : 'false');
             }
+            if (window.__setVoucherAttachmentsReadOnly) window.__setVoucherAttachmentsReadOnly(isApprovedReadOnly);
             var attachmentButton = activePage.querySelector('#v-attach-btn');
             if (attachmentButton) {
                 attachmentButton.disabled = isApprovedReadOnly;
