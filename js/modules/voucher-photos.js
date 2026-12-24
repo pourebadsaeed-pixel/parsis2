@@ -25,6 +25,8 @@
 
     var MAX_PHOTOS = 3;
     var current = [];
+    /* حالت فقط‌خواندنی برای پیوست‌های اسناد تأییدشده */
+    var attachmentsReadOnly = false;
 
     function isNative() {
         try {
@@ -169,18 +171,21 @@
                 var del = document.createElement('button');
                 del.type = 'button';
                 del.textContent = '×';
-                del.title = 'حذف عکس';
+                del.title = attachmentsReadOnly ? 'پیوست سند تأییدشده قابل حذف نیست.' : 'حذف عکس';
+                del.disabled = attachmentsReadOnly;
                 del.style.cssText = 'position:absolute;top:-7px;left:-7px;width:22px;height:22px;border-radius:50%;background:#dc2626;color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer;line-height:1';
-                del.addEventListener('click', function (e) { e.stopPropagation(); removePhoto(p.id); });
+                if (attachmentsReadOnly) del.style.display = 'none';
+                del.addEventListener('click', function (e) { e.stopPropagation(); if (!attachmentsReadOnly) removePhoto(p.id); });
                 wrap.appendChild(img);
                 wrap.appendChild(del);
                 strip.appendChild(wrap);
             });
         });
         document.querySelectorAll('#v-attach-btn').forEach(function (btn) {
-            btn.disabled = current.length >= MAX_PHOTOS;
+            btn.disabled = attachmentsReadOnly || current.length >= MAX_PHOTOS;
             btn.style.opacity = btn.disabled ? '0.5' : '1';
-            btn.textContent = '📷 افزودن عکس' + (current.length ? ' (' + toFa(current.length) + '/' + toFa(MAX_PHOTOS) + ')' : '');
+            btn.title = attachmentsReadOnly ? 'سند تأیید شده است؛ پیوست‌ها فقط قابل مشاهده هستند.' : 'افزودن عکس';
+            btn.textContent = attachmentsReadOnly ? '📎 پیوست‌ها (فقط مشاهده)' : '📷 افزودن عکس' + (current.length ? ' (' + toFa(current.length) + '/' + toFa(MAX_PHOTOS) + ')' : '');
         });
     }
 
@@ -195,6 +200,7 @@
             var btn = e.target && e.target.closest ? e.target.closest('#v-attach-btn') : null;
             if (!btn) return;
             e.preventDefault();
+            if (attachmentsReadOnly || btn.disabled) return;
             addPhotoSafe();
         }, true);
     }
@@ -211,7 +217,13 @@
         renderStrip();
     };
     window.__resetVoucherAttachments = function () {
+        attachmentsReadOnly = false;
         window.__setVoucherAttachments([]);
+    };
+    /* فرم سند هنگام بازکردن سند تأییدشده این حالت را فعال می‌کند. */
+    window.__setVoucherAttachmentsReadOnly = function (readOnly) {
+        attachmentsReadOnly = !!readOnly;
+        renderStrip();
     };
 
     if (document.readyState === 'loading') {
