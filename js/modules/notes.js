@@ -925,8 +925,26 @@ async function convertNoteDrawingToText(noteId) {
                 if (pr && pr.fresh) showToast('📥 مدل فارسی یک‌بار دانلود شد — از این به بعد تبدیل کاملاً آفلاین است.');
             } catch (eDl) {
                 var dlDetail = String((eDl && (eDl.message || eDl.code)) || eDl || 'خطای نامشخص');
-                showToast('⚠️ دانلود مدل فارسی انجام نشد. جزئیات: ' + dlDetail + ' — اتصال اینترنت و سرویس‌های Google Play را بررسی کنید و دوباره بزنید.', 9000);
-                console.warn('[notes] Persian handwriting model download failed:', eDl);
+                var diagnostic = null;
+                try {
+                    if (typeof P.handwritingDiagnostics === 'function') {
+                        diagnostic = await P.handwritingDiagnostics({ lang: 'fa' });
+                    }
+                } catch (eDiag) {
+                    console.warn('[notes] handwriting diagnostics failed:', eDiag);
+                }
+                var diagnosticText = diagnostic ? (
+                    ' | مدل فارسی: ' + (diagnostic.modelResolved ? 'شناسایی شد' : 'شناسایی نشد') +
+                    ' | مدل نصب: ' + (diagnostic.modelDownloaded ? 'بله' : 'خیر') +
+                    ' | Android API: ' + (diagnostic.androidSdk || '?') +
+                    ' | Google Play services: ' + (diagnostic.googlePlayServicesInstalled ? (diagnostic.googlePlayServicesVersion || 'نصب') : 'یافت نشد') +
+                    (diagnostic.modelStatusError ? ' | وضعیت مدل: ' + diagnostic.modelStatusError : '') +
+                    (diagnostic.googlePlayServicesError ? ' | خطای سرویس گوگل: ' + diagnostic.googlePlayServicesError : '')
+                ) : '';
+                showToast('⚠️ آماده‌سازی مدل فارسی ناموفق بود. خطا: ' + dlDetail + diagnosticText, 12000);
+                console.error('[notes] Persian handwriting model preparation failed:', {
+                    error: eDl, diagnostic: diagnostic
+                });
                 return;
             }
         }
