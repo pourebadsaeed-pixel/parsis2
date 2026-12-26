@@ -1322,6 +1322,49 @@ jobs:
                   return out.length() == 0 ? "unknown-mlkit-error" : out.toString();
               }
 
+              /** گزارش تشخیصی مدل دست‌خط و سرویس‌های دستگاه؛ بدون ارسال اطلاعات به شبکه. */
+              @PluginMethod
+              public void handwritingDiagnostics(PluginCall call) {
+                  final String lang = call.getString("lang", "fa");
+                  final Context ctx = getContext();
+                  final com.google.mlkit.vision.digitalink.DigitalInkRecognitionModel model = _hwrModel(lang);
+                  final JSObject out = new JSObject();
+                  out.put("languageTag", lang);
+                  out.put("modelResolved", model != null);
+                  out.put("androidSdk", Build.VERSION.SDK_INT);
+                  out.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
+                  out.put("device", Build.MODEL == null ? "" : Build.MODEL);
+                  if (ctx == null) {
+                      out.put("contextAvailable", false);
+                      call.resolve(out);
+                      return;
+                  }
+                  out.put("contextAvailable", true);
+                  try {
+                      android.content.pm.PackageInfo pi = ctx.getPackageManager().getPackageInfo("com.google.android.gms", 0);
+                      out.put("googlePlayServicesInstalled", true);
+                      out.put("googlePlayServicesVersion", pi.versionName == null ? "" : pi.versionName);
+                  } catch (Exception e) {
+                      out.put("googlePlayServicesInstalled", false);
+                      out.put("googlePlayServicesError", _hwrErrorDetails(e));
+                  }
+                  if (model == null) {
+                      out.put("modelDownloaded", false);
+                      call.resolve(out);
+                      return;
+                  }
+                  com.google.mlkit.common.model.RemoteModelManager.getInstance().isModelDownloaded(model)
+                      .addOnSuccessListener(downloaded -> {
+                          out.put("modelDownloaded", Boolean.TRUE.equals(downloaded));
+                          call.resolve(out);
+                      })
+                      .addOnFailureListener(error -> {
+                          out.put("modelDownloaded", false);
+                          out.put("modelStatusError", _hwrErrorDetails(error));
+                          call.resolve(out);
+                      });
+              }
+
               /** آماده‌سازی مدل فارسی: اگر دانلود نشده باشد یک‌بار دانلود می‌کند (بعدش آفلاین). */
               @PluginMethod
               public void handwritingPrepare(PluginCall call) {
