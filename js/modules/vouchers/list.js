@@ -455,7 +455,13 @@ function handleVoucherRowAction() {
     var v = findVoucherById(id);
     if (!v) { showToast('سند یافت نشد.'); return; }
 
-    if (action === 'preview') { openVoucherPreview(v); return; }
+    /* اسناد تأییدشده باید در فرم فقط‌خواندنی باز شوند تا تب «یادداشت و پیوست» نیز در دسترس باشد.
+       پیش‌نمایش سریع فقط برای پیش‌نویس‌ها باقی می‌ماند؛ مسیر loadVoucherForEdit وضعیت تأیید را
+       تشخیص می‌دهد، تب یادداشت را باز می‌کند و ویرایش یادداشت/پیوست را مسدود می‌سازد. */
+    if (action === 'preview') {
+        if (v.status === 'approved') { loadVoucherForEdit(v); return; }
+        openVoucherPreview(v); return;
+    }
     if (action === 'edit')    { loadVoucherForEdit(v); return; }
 
     if (action === 'copy') {
