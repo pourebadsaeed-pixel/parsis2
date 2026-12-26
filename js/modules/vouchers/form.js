@@ -562,6 +562,9 @@ function loadVoucherForEdit(v) {
         var renderedCount = linesBox.querySelectorAll('.voucher-line').length;
 
         if (renderedCount > 0) {
+            /* صفحهٔ سند ممکن است توسط سیستم تب‌ها clone شود؛ داده‌های پیوست را
+               پس از آماده‌شدن clone دوباره روی DOM فعال اعمال می‌کنیم. */
+            if (window.__setVoucherAttachments) window.__setVoucherAttachments(v.attachments || []);
             var setVal = function(id, val) { var e = activePage.querySelector('#' + id); if (e) e.value = val; };
             setVal('v-id', v.id); setVal('v-number', v.number); setVal('v-date', v.date);
             setVal('v-time', v.time || getCurrentTimeHHMM()); setVal('v-type', v.type || 'general'); setVal('v-desc', v.desc || ''); setVal('v-notes', v.notes || '');
