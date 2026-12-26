@@ -568,6 +568,17 @@ function loadVoucherForEdit(v) {
             /* اسناد تأییدشده برای مشاهده باز می‌شوند؛ تب یادداشت/پیوست در دسترس و فقط‌خواندنی است. */
             var isApprovedReadOnly = v.status === 'approved';
             setVoucherFormTab(isApprovedReadOnly ? 'notes' : 'main', activePage.querySelector('.voucher-form-tabs'));
+            /* در حالت مشاهدهٔ سند تأییدشده، پنل اطلاعات اصلی قابل تغییر نباشد؛
+               تب‌ها بیرون از این پنل هستند و همچنان قابل استفاده می‌مانند. */
+            var mainPanel = activePage.querySelector('[data-voucher-panel="main"]');
+            if (mainPanel) {
+                mainPanel.style.pointerEvents = isApprovedReadOnly ? 'none' : '';
+                mainPanel.style.opacity = isApprovedReadOnly ? '0.92' : '';
+                mainPanel.setAttribute('aria-disabled', isApprovedReadOnly ? 'true' : 'false');
+                mainPanel.querySelectorAll('.form-buttons').forEach(function (bar) {
+                    bar.style.display = isApprovedReadOnly ? 'none' : '';
+                });
+            }
             var noteField = activePage.querySelector('#v-notes');
             if (noteField) {
                 noteField.readOnly = isApprovedReadOnly;
