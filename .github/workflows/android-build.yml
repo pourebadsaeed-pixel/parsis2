@@ -8645,13 +8645,16 @@ jobs:
               print('icon replace failed:', e)
           PY
 
+      - name: Setup Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+
       - name: Configure optional local LLM engine
         env:
           LLAMA_CPP_COMMIT: 533fce6b4d613fcd1dc9ed64510d41608aee9cb7
         run: |
           set -euo pipefail
           echo "Installing pinned Android CMake toolchain"
-          yes | sdkmanager --install "cmake;3.22.1" >/dev/null
+          sdkmanager --install "cmake;3.22.1"
           git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git /tmp/parsis-llama.cpp
           git -C /tmp/parsis-llama.cpp checkout "$LLAMA_CPP_COMMIT"
           test "$(git -C /tmp/parsis-llama.cpp rev-parse HEAD)" = "$LLAMA_CPP_COMMIT"
