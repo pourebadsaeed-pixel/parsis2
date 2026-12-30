@@ -270,6 +270,7 @@ function startApp() {
     }
 
     try { if (typeof aiInit === 'function') aiInit(); } catch(e){}
+    try { if (typeof offlineAssistantInit === 'function') offlineAssistantInit(); } catch(e){ console.warn('Offline assistant init error:', e); }
 
     /* ✅ v2.4.0 — بایند ثابت پنجره «تاریخچه تغییر وضعیت» */
     try { if (typeof Hist !== 'undefined' && Hist.bindModalStatic) Hist.bindModalStatic(); } catch(e){ console.warn('Hist modal bind error:', e); }
