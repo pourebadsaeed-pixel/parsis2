@@ -8662,7 +8662,7 @@ jobs:
           cp native/offline-assistant/offline_stub.cpp android/app/src/main/cpp/offline_stub.cpp
           cp -a /tmp/parsis-llama.cpp android/app/src/main/cpp/llama.cpp
           mkdir -p android/app/src/main/java/ir/parsis/app
-          cp android/OfflineAssistantPlugin.java android/app/src/main/java/ir/parsis/app/OfflineAssistantPlugin.java
+          cp native/offline-assistant/OfflineAssistantPlugin.java android/app/src/main/java/ir/parsis/app/OfflineAssistantPlugin.java
 
           python3 - <<'PY'
           from pathlib import Path
