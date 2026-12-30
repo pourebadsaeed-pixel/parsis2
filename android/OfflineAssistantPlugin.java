@@ -279,7 +279,7 @@ public class OfflineAssistantPlugin extends Plugin {
                 if (!ok) throw new java.io.IOException("پاک‌کردن فایل‌های مدل ناموفق بود.");
                 call.resolve(statusObject());
             } catch (Throwable error) {
-                call.reject("حذف مدل ناموفق بود.", error);
+                call.reject("حذف مدل ناموفق بود: " + String.valueOf(error.getMessage()));
             }
         });
     }
