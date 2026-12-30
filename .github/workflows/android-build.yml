@@ -32,6 +32,7 @@ on:
       - 'fix/2.8.39-handwriting-and-module-visibility'
       - 'feature/2.8.41-offline-assistant-voucher-preview-hwr'
       - 'feature/2.8.42-offline-assistant-persian-voice'
+      - 'fix/2.8.43-hwr-reliability'
     tags:
       - 'v*'
 
@@ -1398,6 +1399,62 @@ jobs:
                       .addOnFailureListener(e -> call.reject("Persian model status check failed: " + _hwrErrorDetails(e), "check-failed"));
               }
 
+              /* پاسخ یکنواخت به خروجی تشخیص؛ recognizer در تمام مسیرها بسته می‌شود. */
+              private void _hwrRespond(
+                  PluginCall call,
+                  com.google.mlkit.vision.digitalink.DigitalInkRecognizer recognizer,
+                  com.google.mlkit.vision.digitalink.RecognitionResult result,
+                  boolean usedDefaultWritingArea) {
+                  try {
+                      java.util.ArrayList<String> cands = new java.util.ArrayList<>();
+                      java.util.List<com.google.mlkit.vision.digitalink.RecognitionCandidate> cs = result.getCandidates();
+                      if (cs != null) {
+                          for (int i = 0; i < cs.size(); i++) {
+                              String candidate = cs.get(i).getText();
+                              if (candidate == null || candidate.trim().length() == 0) continue;
+                              cands.add(candidate);
+                          }
+                      }
+                      JSObject out = new JSObject();
+                      out.put("text", cands.isEmpty() ? "" : cands.get(0));
+                      out.put("count", cands.size());
+                      out.put("usedDefaultWritingArea", usedDefaultWritingArea);
+                      JSArray carr = new JSArray();
+                      for (int i = 0; i < Math.min(cands.size(), 5); i++) carr.put(cands.get(i));
+                      out.put("candidates", carr);
+                      call.resolve(out);
+                  } catch (Exception e) {
+                      call.reject("Could not parse handwriting recognition result: " + _hwrErrorDetails(e), "parse-failed");
+                  } finally {
+                      try { recognizer.close(); } catch (Exception ignored) { /* بی‌اثر */ }
+                  }
+              }
+
+              /* اگر ناحیهٔ نوشتن سفارشی مناسب نبود، یک بار با زمینهٔ پیش‌فرض ML Kit تلاش می‌کنیم. */
+              private void _hwrRetryWithoutArea(
+                  PluginCall call,
+                  com.google.mlkit.vision.digitalink.DigitalInkRecognizer recognizer,
+                  com.google.mlkit.vision.digitalink.Ink ink,
+                  String firstAttemptError) {
+                  try {
+                      recognizer.recognize(ink)
+                          .addOnSuccessListener(result -> _hwrRespond(call, recognizer, result, true))
+                          .addOnFailureListener(fallbackError -> {
+                              try { recognizer.close(); } catch (Exception ignored) { /* بی‌اثر */ }
+                              call.reject(
+                                  "Handwriting recognition failed. WritingArea attempt: " + firstAttemptError
+                                      + "; default-area attempt: " + _hwrErrorDetails(fallbackError),
+                                  "recognize-failed");
+                          });
+                  } catch (Exception fallbackError) {
+                      try { recognizer.close(); } catch (Exception ignored) { /* بی‌اثر */ }
+                      call.reject(
+                          "Handwriting fallback failed. WritingArea attempt: " + firstAttemptError
+                              + "; default-area attempt: " + _hwrErrorDetails(fallbackError),
+                          "recognize-failed");
+                  }
+              }
+
               /** تشخیص متن از خطوط قلم — همیشه روی دستگاه اجرا می‌شود. */
               @PluginMethod
               public void handwritingRecognize(PluginCall call) {
@@ -1457,36 +1514,31 @@ jobs:
 
                       recognizer.recognize(ink, recognitionContext)
                           .addOnSuccessListener(res -> {
-                              recognizer.close();
-                              try {
-                                  java.util.ArrayList<String> cands = new java.util.ArrayList<>();
-                                  java.util.List<com.google.mlkit.vision.digitalink.RecognitionCandidate> cs = res.getCandidates();
-                                  if (cs != null) {
-                                      for (int i = 0; i < cs.size(); i++) {
-                                          String t = cs.get(i).getText();
-                                          if (t == null || t.trim().length() == 0) continue;
-                                          cands.add(t);
+                              boolean hasTextCandidate = false;
+                              java.util.List<com.google.mlkit.vision.digitalink.RecognitionCandidate> cs = res.getCandidates();
+                              if (cs != null) {
+                                  for (int i = 0; i < cs.size(); i++) {
+                                      String candidate = cs.get(i).getText();
+                                      if (candidate != null && candidate.trim().length() > 0) {
+                                          hasTextCandidate = true;
+                                          break;
                                       }
                                   }
-                                  JSObject out = new JSObject();
-                                  out.put("text", cands.isEmpty() ? "" : cands.get(0));
-                                  out.put("count", cands.size());
-                                  JSArray carr = new JSArray();
-                                  for (int i = 0; i < Math.min(cands.size(), 5); i++) carr.put(cands.get(i));
-                                  out.put("candidates", carr);
-                                  call.resolve(out);
-                              } catch (Exception e2) {
-                                  call.reject("Could not parse handwriting recognition result: " + _hwrErrorDetails(e2), "parse-failed");
+                              }
+                              if (hasTextCandidate) {
+                                  _hwrRespond(call, recognizer, res, false);
+                              } else {
+                                  _hwrRetryWithoutArea(call, recognizer, ink, "custom WritingArea returned no text candidates");
                               }
                           })
                           .addOnFailureListener(e -> {
-                              try { recognizer.close(); } catch (Exception e3) { /* بی‌اثر */ }
                               String msg = e.getMessage() == null ? "" : e.getMessage();
                               String low = msg.toLowerCase();
                               if (low.contains("download") || low.contains("model")) {
+                                  try { recognizer.close(); } catch (Exception ignored) { /* بی‌اثر */ }
                                   call.reject("Handwriting model is not ready: " + _hwrErrorDetails(e), "model-not-downloaded");
                               } else {
-                                  call.reject("Handwriting recognition failed: " + _hwrErrorDetails(e), "recognize-failed");
+                                  _hwrRetryWithoutArea(call, recognizer, ink, _hwrErrorDetails(e));
                               }
                           });
                   } catch (Exception e) {

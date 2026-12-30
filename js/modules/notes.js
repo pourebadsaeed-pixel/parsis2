@@ -359,8 +359,36 @@ function _ntBindCanvas() {
         x.stroke();
         _ntDraw.dirty = true;
     });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
-        c.addEventListener(ev, function () { _ntDraw.drawing = false; });
+    function finishDrawing(e) {
+        if (!_ntDraw.drawing) return;
+        /* آخرین مختصات قبل از رهاکردن انگشت هم باید در دادهٔ برداری ثبت شود. */
+        if (e && e.type === 'pointerup') {
+            var s = _ntDraw.strokes[_ntDraw.strokes.length - 1];
+            if (s && s.pts && s.pts.length) {
+                var p = pos(e);
+                var lp = s.pts[s.pts.length - 1];
+                var dx = lp ? Math.abs(lp.nx - p.nx) : 1;
+                var dy = lp ? Math.abs(lp.ny - p.ny) : 1;
+                if (dx >= 0.0005 || dy >= 0.0005) {
+                    s.pts.push(p);
+                    var ctx = c.getContext('2d');
+                    ctx.strokeStyle = (s.tool === 'eraser') ? '#ffffff' : (s.color || '#111827');
+                    ctx.lineWidth = (s.tool === 'eraser') ? s.w * 3 : s.w;
+                    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(lp.nx * c.width, lp.ny * c.height);
+                    ctx.lineTo(p.nx * c.width, p.ny * c.height);
+                    ctx.stroke();
+                    _ntDraw.dirty = true;
+                }
+            }
+        }
+        _ntDraw.drawing = false;
+    }
+    /* pointerleave در بعضی WebViewها با وجود pointer capture هم زودتر می‌رسد؛
+       پایان stroke را فقط به رویدادهای واقعی پایان/لغو قلم بسپار. */
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) {
+        c.addEventListener(ev, finishDrawing);
     });
     var penB = document.getElementById('nt-draw-pen');
     var erB = document.getElementById('nt-draw-eraser');
