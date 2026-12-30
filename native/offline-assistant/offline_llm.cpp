@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <unistd.h>
 
 #define PARSIS_TAG "ParsisOfflineAI"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, PARSIS_TAG, __VA_ARGS__)
