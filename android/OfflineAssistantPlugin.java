@@ -125,7 +125,7 @@ public class OfflineAssistantPlugin extends Plugin {
 
     @PluginMethod
     public void downloadModel(PluginCall call) {
-        if (activeConnection != null) {
+        if (downloadInProgress) {
             call.reject("دانلود مدل از قبل در حال انجام است.");
             return;
         }
@@ -144,6 +144,7 @@ public class OfflineAssistantPlugin extends Plugin {
         }
 
         downloadCancelled = false;
+        downloadInProgress = true;
         DOWNLOAD_EXECUTOR.execute(() -> {
             HttpURLConnection connection = null;
             try {
@@ -165,6 +166,12 @@ public class OfflineAssistantPlugin extends Plugin {
                 }
 
                 boolean append = code == HttpURLConnection.HTTP_PARTIAL && offset > 0;
+                if (append) {
+                    String contentRange = connection.getHeaderField("Content-Range");
+                    if (contentRange == null || !contentRange.startsWith("bytes " + offset + "-")) {
+                        throw new java.io.IOException("سرور محدودهٔ ادامهٔ دانلود را تأیید نکرد.");
+                    }
+                }
                 if (!append && code != HttpURLConnection.HTTP_OK) {
                     throw new java.io.IOException("HTTP " + code);
                 }
@@ -223,6 +230,7 @@ public class OfflineAssistantPlugin extends Plugin {
                 call.reject("دریافت مدل ناموفق بود: " + (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
             } finally {
                 activeConnection = null;
+                downloadInProgress = false;
                 if (connection != null) connection.disconnect();
                 notifyDownloadProgress(partialFile().isFile() ? partialFile().length() : 0L, -1L);
             }
