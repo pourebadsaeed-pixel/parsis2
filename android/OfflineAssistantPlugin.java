@@ -40,6 +40,7 @@ public class OfflineAssistantPlugin extends Plugin {
     private static volatile boolean modelLoaded = false;
     private static volatile boolean downloadCancelled = false;
     private static volatile HttpURLConnection activeConnection;
+    private static volatile boolean downloadInProgress = false;
 
     static {
         try {
@@ -109,7 +110,7 @@ public class OfflineAssistantPlugin extends Plugin {
         result.put("arm64Supported", arm64);
         result.put("androidSdk", Build.VERSION.SDK_INT);
         result.put("modelName", MODEL_FILE);
-        result.put("downloadInProgress", activeConnection != null);
+        result.put("downloadInProgress", downloadInProgress);
         return result;
     }
 
@@ -118,7 +119,7 @@ public class OfflineAssistantPlugin extends Plugin {
         try {
             call.resolve(statusObject());
         } catch (Throwable error) {
-            call.reject("offline-status-failed", error);
+            call.reject("offline-status-failed: " + error.getMessage());
         }
     }
 
@@ -330,7 +331,7 @@ public class OfflineAssistantPlugin extends Plugin {
             try {
                 String answer = nativeGenerate(selectedPrompt, selectedTokens);
                 if (answer == null || answer.trim().isEmpty()) throw new java.io.IOException("empty-answer");
-                if (answer.startsWith("__PARSIS_ERROR__:")) throw new java.io.IOException(answer.substring(18));
+                if (answer.startsWith("__PARSIS_ERROR__:")) throw new java.io.IOException(answer.substring("__PARSIS_ERROR__:".length()));
                 JSObject result = new JSObject();
                 result.put("text", answer.trim());
                 result.put("offline", true);
@@ -351,7 +352,7 @@ public class OfflineAssistantPlugin extends Plugin {
                 modelLoaded = false;
                 call.resolve(statusObject());
             } catch (Throwable error) {
-                call.reject("آزادسازی مدل ناموفق بود.", error);
+                call.reject("آزادسازی مدل ناموفق بود: " + String.valueOf(error.getMessage()));
             }
         });
     }
