@@ -33,6 +33,7 @@ on:
       - 'feature/2.8.41-offline-assistant-voucher-preview-hwr'
       - 'feature/2.8.42-offline-assistant-persian-voice'
       - 'fix/2.8.43-hwr-reliability'
+      - 'feature/2.8.44-offline-assistant'
     tags:
       - 'v*'
 
@@ -8642,6 +8643,54 @@ jobs:
               print('icons replaced:', n)
           except Exception as e:
               print('icon replace failed:', e)
+          PY
+
+      - name: Configure optional local LLM engine
+        env:
+          LLAMA_CPP_COMMIT: 533fce6b4d613fcd1dc9ed64510d41608aee9cb7
+        run: |
+          set -euo pipefail
+          echo "Installing pinned Android CMake toolchain"
+          yes | sdkmanager --install "cmake;3.22.1" >/dev/null
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git /tmp/parsis-llama.cpp
+          git -C /tmp/parsis-llama.cpp checkout "$LLAMA_CPP_COMMIT"
+          test "$(git -C /tmp/parsis-llama.cpp rev-parse HEAD)" = "$LLAMA_CPP_COMMIT"
+
+          mkdir -p android/app/src/main/cpp
+          cp native/offline-assistant/CMakeLists.txt android/app/src/main/cpp/CMakeLists.txt
+          cp native/offline-assistant/offline_llm.cpp android/app/src/main/cpp/offline_llm.cpp
+          cp native/offline-assistant/offline_stub.cpp android/app/src/main/cpp/offline_stub.cpp
+          cp -a /tmp/parsis-llama.cpp android/app/src/main/cpp/llama.cpp
+          mkdir -p android/app/src/main/java/ir/parsis/app
+          cp android/OfflineAssistantPlugin.java android/app/src/main/java/ir/parsis/app/OfflineAssistantPlugin.java
+
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path('android/app/build.gradle')
+          text = gradle.read_text(encoding='utf-8')
+          if 'src/main/cpp/CMakeLists.txt' not in text:
+              marker = 'android {'
+              if text.count(marker) != 1:
+                  raise SystemExit('Could not locate android block in app/build.gradle')
+              text = text.replace(marker, marker + """
+              externalNativeBuild {
+                  cmake {
+                      path file('src/main/cpp/CMakeLists.txt')
+                      version '3.22.1'
+                  }
+              }
+              """, 1)
+              gradle.write_text(text, encoding='utf-8')
+
+          main = Path('android/app/src/main/java/ir/parsis/app/MainActivity.java')
+          source = main.read_text(encoding='utf-8')
+          register = 'registerPlugin(ParsisPlugin.class);'
+          if 'registerPlugin(OfflineAssistantPlugin.class);' not in source:
+              if source.count(register) != 1:
+                  raise SystemExit('Could not locate Parsis plugin registration in MainActivity')
+              source = source.replace(register, 'registerPlugin(OfflineAssistantPlugin.class);\n                  ' + register, 1)
+              main.write_text(source, encoding='utf-8')
+          print('Local LLM native build and Capacitor plugin configured.')
           PY
 
       - name: Sync web assets into Android project
