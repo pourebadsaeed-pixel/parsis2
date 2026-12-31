@@ -356,7 +356,8 @@
         var wantsVouchers = /(سند|هزینه|درآمد|گردش|تراز|حسابدار|بدهکار|بستانکار|پرداخت|دریافت|سود|زیان)/.test(q);
         var wantsNotes = /(یادداشت|نوشته|چک.?لیست)/.test(q);
         var wantsAccounts = /(حساب|کد حساب|معین|تفصیلی|چارت)/.test(q);
-        var wantsPeople = /(شخص|اشخاص|مشتری|تامین.?کننده|شرکت)/.test(q);\n        var wantsDefault = !wantsBanks && !wantsLoans && !wantsVouchers && !wantsNotes && !wantsAccounts && !wantsPeople;
+        var wantsPeople = /(شخص|اشخاص|مشتری|تامین.?کننده|شرکت)/.test(q);
+        var wantsDefault = !wantsBanks && !wantsLoans && !wantsVouchers && !wantsNotes && !wantsAccounts && !wantsPeople;
 
         if (wantsBanks || wantsDefault) {
             context.scope.push('bank_accounts_and_cash_boxes');
