@@ -39,8 +39,22 @@
         fab.id = 'offline-ai-fab';
         fab.className = 'offline-ai-fab';
         fab.type = 'button';
-        fab.title = 'دستیار کاملاً آفلاین پارسیس';
-        fab.textContent = '🔒';
+        fab.title = 'باز کردن دستیار هوشمند آفلاین پارسیس';
+        fab.setAttribute('aria-label', 'دستیار هوشمند آفلاین پارسیس');
+        fab.textContent = '🤖';
+        // جایگاه و نمایش مستقل از استایل‌های عمومی و نوارهای شناور برنامه
+        fab.style.setProperty('position', 'fixed', 'important');
+        fab.style.setProperty('right', '16px', 'important');
+        fab.style.setProperty('left', 'auto', 'important');
+        fab.style.setProperty('bottom', '92px', 'important');
+        fab.style.setProperty('width', '58px', 'important');
+        fab.style.setProperty('height', '58px', 'important');
+        fab.style.setProperty('display', 'flex', 'important');
+        fab.style.setProperty('align-items', 'center', 'important');
+        fab.style.setProperty('justify-content', 'center', 'important');
+        fab.style.setProperty('z-index', '2147483000', 'important');
+        fab.style.setProperty('visibility', 'visible', 'important');
+        fab.style.setProperty('opacity', '1', 'important');
         document.body.appendChild(fab);
 
         var root = document.createElement('div');
