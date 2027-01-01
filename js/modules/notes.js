@@ -984,6 +984,9 @@ async function convertNoteDrawingToText(noteId) {
         var r = await P.handwritingRecognize({
             lang: 'fa',
             strokes: strokes,
+            // ML Kit Digital Ink در نسخهٔ فعلی context را الزامی می‌داند؛
+            // برای یادداشت مستقل، متن پیشین وجود ندارد و رشتهٔ خالی معتبر است.
+            preContext: '',
             writingArea: { width: 1000, height: writingHeight }
         });
         var txt = '';
