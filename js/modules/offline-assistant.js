@@ -41,7 +41,10 @@
         fab.type = 'button';
         fab.title = 'باز کردن دستیار هوشمند آفلاین پارسیس';
         fab.setAttribute('aria-label', 'دستیار هوشمند آفلاین پارسیس');
-        fab.textContent = '🤖';
+        fab.innerHTML = '<svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" fill="none" stroke="#1565c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6M2 12h2M20 12h2"/></svg>';
+        fab.style.setProperty('color', '#1565c0', 'important');
+        fab.style.setProperty('background', '#e3f2fd', 'important');
+        fab.style.setProperty('border', '2px solid #1565c0', 'important');
         // جایگاه و نمایش مستقل از استایل‌های عمومی و نوارهای شناور برنامه
         fab.style.setProperty('position', 'fixed', 'important');
         fab.style.setProperty('right', '16px', 'important');
